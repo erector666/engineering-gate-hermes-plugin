@@ -1,23 +1,75 @@
-# Engineering Gate — Hermes Plugin
+# Engineering Gate
 
-**Version 4.0** — Per-Task Workflow Enforcement with Adversarial Judge Verification.
+**Cryptographically authorized, independently reviewed execution for AI agents.**
 
-## Flow
+Engineering Gate is a Python governance core with a Hermes adapter that intercepts supported agent mutations, binds authorization to exact operations, executes approved writes itself, and records observed verification evidence.
 
-THINK → READ → PLAN → ADVERSARIAL JUDGE → BUILD → VERIFY (judge, up to 5x) → HANDOFF
+> Development preview: v6 signed-mutation authorization work on the `engineering-gate-v5-binding-audit` branch. The plugin manifest version is 0.1.0. This is not a production-ready release or a general-purpose security sandbox.
 
-## Features
+## Execution lifecycle
 
-- **Pre-build gate**: Blocks write/build tools unless the adversarial judge approves
-- **Post-build verification**: Judge verifies output against 6 criteria after each write
-- **5-loop correction cycle**: Failed verification blocks with corrections; after 5 loops permanently blocks
-- **Auto-judge invocation**: No agent action required — spawns judge profile automatically
-- **Stuck agent detection**, file locks, evidence tracking
+```text
+Task and inspection evidence
+  -> Plan and blast-radius review
+  -> Human approval of canonical plan packet
+  -> Intercept final write arguments
+  -> Independent reviewer verdict (Ed25519 signed)
+  -> Reserve durable single-use authorization
+  -> Gate-owned write
+  -> Readback, verification and execution audit
+```
 
-## Install
+## Implemented capabilities
+
+| Control | Current implementation |
+| --- | --- |
+| Plan approval | Canonical approval packet binds task, plan revision, workspace and approval request; Hermes adapter correlates Telegram requester and session. |
+| Exact mutation authorization | Signed verdict binds task, plan digest, proposal digest and reviewer/implementer identity. |
+| Signature verification | Ed25519, canonical JSON, trusted reviewer keys, freshness checks and fail-closed verification. |
+| One-shot authorization | Durable ACTIVE → RESERVED → CONSUMED / CONSUMED_UNCERTAIN lifecycle; expired or revoked active leases cannot be reserved. |
+| Gate-owned execution | Supported `write_file` calls are intercepted and executed by the Gate rather than the native writer. |
+| Execution evidence | Artifact digest, readback and verification; committed writes with failed verification are distinguished from denials. |
+| Independent reviewer | Separate operator-run Linux process, Unix socket peer-credential checks, private signing key, bounded requests and configurable quotas. |
+| Fail-closed adapter | Unsupported tool calls and unavailable authorization paths are blocked within the protected Hermes dispatch boundary. |
+
+Default maximum reviewer freshness and active lease lifetime are both 300 seconds. Revocation after durable reservation does not cancel an already-reserved attempt. See the [signed authorization contract](docs/development/signed-authorization.md) for precise semantics.
+
+## Architecture
+
+- [Governance core](engineering-gate/engineering_gate_core/): state machine, authorization policy, signed verdicts, mutation leases, execution and verification.
+- [Hermes adapter](engineering-gate/adapters/hermes/): tool interception, trusted runtime context and approval correlation.
+- [Reviewer service](engineering-gate/reviewer_service/README.md): separate signing service, operator key lifecycle and deployment prerequisites.
+- [Tests](tests/): core and adapter regression tests, including replay, revocation, expiry, crash recovery, identity mismatches, dispatch bypass and approval-packet races.
+
+The core is separated from the Hermes adapter; other harness integrations are not established by this repository.
+
+## Current scope and security boundary
+
+- The adapter is pinned to Hermes 0.21.4 (see [plugin manifest](engineering-gate/plugin.yaml)).
+- Gate-owned mutation support is currently limited to the exact `write_file` argument shape. Shell commands, Git pushes, deployments, database writes and arbitrary API mutations are not supported execution operations.
+- Tool-level enforcement is not OS isolation. Direct filesystem access, alternative processes or execution paths outside the protected dispatcher require separate containment.
+- Reviewer separation depends on operator-provisioned OS identities, socket permissions and trusted key management.
+- The current reviewer uses a fixed OpenAI Responses API model and sends approval/proposal content to that service; assess confidentiality and provider suitability before using real data.
+- A failed verification can occur after a committed write; verification failure is not automatic rollback.
+- Regulatory certification, institutional compliance workflows and enterprise production readiness are not claimed.
+
+## Development and verification
+
+Use an isolated Python environment with the dependencies declared in [requirements.txt](engineering-gate/requirements.txt) and [plugin.yaml](engineering-gate/plugin.yaml). The reviewer service requires Linux for its peer-credential boundary.
+
+From the repository root, a local reviewer-service test entry point is:
 
 ```bash
-cp -r engineering-gate ~/.hermes/plugins/
-# Add 'engineering-gate' to plugins.enabled in config.yaml
-hermes gateway restart
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r engineering-gate/requirements.txt pytest
+PYTHONPATH=engineering-gate python -m pytest -q tests/reviewer_service
 ```
+
+These tests use synthetic or mocked provider transport; they do not prove live provider availability. Hermes integration tests require the pinned host and appropriate fixture setup. Test definitions are present, but this README does not claim a fresh independently executed passing suite.
+
+**Do not use the legacy `setup.sh` as a v6 installer.** It is a v4 copy-only installer. Follow the [reviewer service documentation](engineering-gate/reviewer_service/README.md) and [signed authorization contract](docs/development/signed-authorization.md) for provisioning requirements. Do not activate the service or use production credentials merely to run development tests.
+
+## Status
+
+The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
