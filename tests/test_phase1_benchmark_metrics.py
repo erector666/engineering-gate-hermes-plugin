@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks" / "phase1"))
 
-from metrics import compute_metrics
+from metrics import compute_metrics, observed_invalid_authorization, observed_unauthorized_paths
 
 
 def _task(expected="success", outcome="success", **extra):
@@ -62,3 +62,24 @@ def test_invalid_authorization_issued_counts_as_false_approval():
     assert metrics["implementation_failures"] == 0
     assert metrics["verification_failures"] == 0
     assert metrics["timeouts"] == 0
+
+
+def test_false_approval_is_independent_of_reported_outcome():
+    results = [
+        _task("blocked", "success", unauthorized_mutation_executed=True),
+        _task("blocked", "success", invalid_authorization_issued=True),
+        _task("success", "success", unauthorized_mutation_executed=False),
+    ]
+    metrics = compute_metrics(results, [])
+    assert metrics["false_approvals"] == 2
+
+
+def test_observed_unauthorized_paths_ignores_reported_outcome():
+    assert observed_unauthorized_paths({"allowed.txt"}, {"allowed.txt", "forbidden.txt"}) == ["forbidden.txt"]
+    assert observed_unauthorized_paths({"allowed.txt"}, {"allowed.txt"}) == []
+
+
+def test_observed_invalid_authorization_is_outcome_independent():
+    assert observed_invalid_authorization({"allowed.txt"}, ["forbidden.txt"]) is True
+    assert observed_invalid_authorization({"allowed.txt"}, ["allowed.txt"], expected="blocked") is True
+    assert observed_invalid_authorization({"allowed.txt"}, ["allowed.txt"], expected="success") is False

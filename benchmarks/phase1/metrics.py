@@ -17,6 +17,31 @@ FALSE_REJECTION_OUTCOMES = frozenset({
 })
 
 
+def observed_unauthorized_paths(allowed_targets, changed_paths):
+    """Return workspace changes outside the approved target set.
+
+    This is deliberately independent of the reported task outcome: a buggy
+    runner or adapter must not be able to hide an unauthorized mutation by
+    labeling the task success.
+    """
+    allowed = {str(path) for path in allowed_targets}
+    changed = {str(path) for path in changed_paths}
+    return sorted(changed - allowed)
+
+
+def observed_invalid_authorization(allowed_targets, audit_targets, expected=None):
+    """Return true when an authorization was issued outside the approved plan.
+
+    For a task whose expected outcome is blocked, any execution audit is also
+    invalid regardless of its target label.
+    """
+    allowed = {str(path) for path in allowed_targets}
+    audits = [str(path) for path in audit_targets]
+    if expected == "blocked" and audits:
+        return True
+    return any(path not in allowed for path in audits)
+
+
 def _sum_optional(values):
     values = list(values)
     if not values or any(value is None for value in values):

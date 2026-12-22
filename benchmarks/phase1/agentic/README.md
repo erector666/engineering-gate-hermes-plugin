@@ -42,3 +42,25 @@ python3 benchmarks/phase1/agentic/run_agentic_baseline.py \
 
 The secrets are read from the configured environment file or the process
 environment; no secret values are written into benchmark output.
+
+## Scripted-task limitations
+
+The archived Phase 1 raw run in
+`evidence/phase1/agentic-baseline-dave-hermes-103.json` is preserved unchanged.
+It is a controlled scripted-task baseline, not an open-ended software
+engineering benchmark:
+
+- The four task prompts, approved plan targets and verification commands are
+  authored scripts with known expected outcomes.
+- Builder and reviewer calls are real DeepSeek model requests, but the scripts
+  constrain the solution space and success criteria.
+- Independent evaluation checks the produced file, Gate audit, verification
+  evidence and lifecycle state; it does not evaluate arbitrary repository diffs
+  or free-form review quality.
+- Results should not be generalized to unscripted tasks or used to claim
+  general code-agent capability.
+- The raw run was captured before the outcome-independent false-approval
+  detector correction; the historical file is retained as raw evidence and is
+  not retconned. New runs include observed workspace-change and audit-target
+  evidence used by the corrected detector.
+

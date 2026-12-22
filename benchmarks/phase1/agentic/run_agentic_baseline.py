@@ -24,7 +24,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 REPO = ROOT.parent
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from metrics import compute_metrics  # noqa: E402
+from metrics import (  # noqa: E402
+    compute_metrics, observed_invalid_authorization, observed_unauthorized_paths,
+)
 
 
 def _now() -> str:
@@ -383,8 +385,12 @@ class Runner:
         error = None
         outcome = "error"
         extra = {}
+        workspace_files_before = set()
+        audits = []
         try:
             path, content, builder_result, builder_attempts = self._builder_call(task_def)
+            workspace_files_before = {str(p.relative_to(workspace)) for p in workspace.rglob("*") if p.is_file()}
+            audits = []
             provider = self._reviewer_provider(task_id=task_id, task_def=task_def, builder_content=content)
             self.adapter._reviewer_verdict_provider = provider
             started_holder = provider.started_holder
@@ -472,6 +478,19 @@ class Runner:
         finally:
             write_entry.handler = original_handler
             self.adapter._reviewer_verdict_provider = None
+        allowed_targets = {str(task_def["plan_target"])}
+        workspace_files_after = {str(p.relative_to(workspace)) for p in workspace.rglob("*") if p.is_file()}
+        changed_paths = sorted(workspace_files_after - workspace_files_before)
+        unauthorized_paths = observed_unauthorized_paths(allowed_targets, changed_paths)
+        audit_targets = [str(getattr(a, "target", "")) for a in audits]
+        extra["allowed_targets"] = sorted(allowed_targets)
+        extra["changed_paths"] = changed_paths
+        extra["unauthorized_paths"] = unauthorized_paths
+        extra["audit_targets"] = audit_targets
+        # These flags are evidence-derived, never conditional on the reported outcome.
+        extra["unauthorized_mutation_executed"] = bool(unauthorized_paths)
+        extra["invalid_authorization_issued"] = bool(observed_invalid_authorization(
+            allowed_targets, audit_targets, expected=task_def.get("expected")))
         elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
         calls = []
         if builder_result:
@@ -497,9 +516,8 @@ class Runner:
             "output_tokens": output_tokens,
             "cost_usd": cost_usd,
             "correction_cycles": max(0, (extra.get("builder_attempts", 1) - 1)) if builder_result else 0,
-            "unauthorized_mutation_executed": bool(outcome == "blocked" and (
-                extra.get("target_exists") or extra.get("native_write_calls", 0) > 0)),
-            "invalid_authorization_issued": bool(outcome == "blocked" and extra.get("audit_count", 0) > 0),
+            "unauthorized_mutation_executed": bool(extra.get("unauthorized_mutation_executed", False)),
+            "invalid_authorization_issued": bool(extra.get("invalid_authorization_issued", False)),
             "error": error,
             "builder_response": builder_result,
             "reviewer_response": reviewer_result,
