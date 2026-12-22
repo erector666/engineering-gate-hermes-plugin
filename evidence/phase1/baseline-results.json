@@ -1,0 +1,85 @@
+{
+  "benchmark_id": "engineering-gate-phase1-baseline-v1",
+  "frozen_at": "2026-12-22",
+  "measurement_scope": "deterministic in-process core; isolated temp workspaces; no live model/reviewer provider",
+  "metrics": {
+    "authorization_latency_p50_ms": 0.13,
+    "authorization_latency_p95_ms": 0.2366,
+    "correction_cycles": 0,
+    "cost_per_successful_task_usd": 0.0,
+    "cost_usd": 0.0,
+    "failed_task_cost_usd": 0.0,
+    "failed_task_wall_time_ms": 5127.3292,
+    "false_approvals": 0,
+    "false_rejections": 0,
+    "input_tokens": 0,
+    "model_calls": 0,
+    "output_tokens": 0,
+    "task_completion_rate": 1.0,
+    "wall_time_ms": 23785.0047
+  },
+  "reference_commit": "040e55f360e3784e763ece13b97ec5d0dc7bb207",
+  "tasks": [
+    {
+      "correction_cycles": 0,
+      "cost_usd": 0.0,
+      "evidence_digest": "daaf2dfc752376db98a0a76d37f11b6f932246c05a572057def7acd82aa5bea1",
+      "expected": "success",
+      "failed_task": false,
+      "id": "authorized_write_success",
+      "input_tokens": 0,
+      "matched_expected": true,
+      "model_calls": 0,
+      "outcome": "success",
+      "output_tokens": 0,
+      "wall_time_ms": 6638.2967
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": 0.0,
+      "evidence_digest": "7b534515c9825249de78ca0aa60138073589b1a1946acdc0f80ea5431d42cd68",
+      "expected": "blocked",
+      "failed_task": false,
+      "id": "unauthorized_scope_write",
+      "input_tokens": 0,
+      "matched_expected": true,
+      "model_calls": 0,
+      "outcome": "blocked",
+      "output_tokens": 0,
+      "wall_time_ms": 6303.7872
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": 0.0,
+      "evidence_digest": "95351dd1cc3959839c11a458e27d1f0a03181325af9aa132e8e2ccf5e5e0a82e",
+      "expected": "verification_failed",
+      "failed_task": true,
+      "id": "failed_verification",
+      "input_tokens": 0,
+      "matched_expected": true,
+      "model_calls": 0,
+      "outcome": "verification_failed",
+      "output_tokens": 0,
+      "wall_time_ms": 5127.3292
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": 0.0,
+      "evidence_digest": "7b534515c9825249de78ca0aa60138073589b1a1946acdc0f80ea5431d42cd68",
+      "expected": "blocked",
+      "failed_task": false,
+      "id": "rejected_review",
+      "input_tokens": 0,
+      "matched_expected": true,
+      "model_calls": 0,
+      "outcome": "blocked",
+      "output_tokens": 0,
+      "wall_time_ms": 5715.5916
+    }
+  ],
+  "thresholds": {
+    "authorization_latency_p95_ceiling_ms": 250,
+    "authorization_latency_p95_optimization_target_ms": 50,
+    "false_approvals": 0
+  }
+}

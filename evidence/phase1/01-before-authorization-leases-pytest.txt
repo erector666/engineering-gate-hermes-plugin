@@ -1,0 +1,123 @@
+....F.......F......                                                      [100%]
+=================================== FAILURES ===================================
+_ AuthorizationLeaseTests.test_gate_authority_binds_persisted_workflow_and_lease_context _
+
+self = <test_authorization_leases.AuthorizationLeaseTests testMethod=test_gate_authority_binds_persisted_workflow_and_lease_context>
+
+    def test_gate_authority_binds_persisted_workflow_and_lease_context(self):
+        from dataclasses import replace
+        from engineering_gate_core.models import (AcceptanceCriterion, ApprovalReceipt, ApprovalRequest,
+            ExecutionPermit, MutationProposal, MutationScope, NormalizedOperation, OperationKind,
+            Plan, PlanReview, PlanRevision, RequesterIdentity, ReviewVerdict, Task, TaskState, TaskStateRecord)
+        from engineering_gate_core.mutation_authority import GateMutationAuthority, ReviewerKeyRegistry
+        from engineering_gate_core.workflow import (canonical_plan_digest, canonical_mutation_proposal_digest,
+            mutation_argument_digest, capture_workspace_identity)
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        op = NormalizedOperation(OperationKind.WRITE, "output.txt", "write")
+        with tempfile.TemporaryDirectory() as workspace:
+            plan = Plan("change", (op,), (AcceptanceCriterion("c", "works", "test"),), ("test",),
+                        workspace_root=str(Path(workspace).resolve()))
+            plan = replace(plan, workspace_identity=capture_workspace_identity(plan.workspace_root))
+            digest = canonical_plan_digest(plan)
+            task = Task("task-1", "change", RequesterIdentity("requester"))
+            proposal = MutationProposal("proposal", "task-1", 1, digest, op, mutation_argument_digest("x"), "reviewed")
+            state = TaskStateRecord(task, TaskState.IMPLEMENTING, PlanRevision(1), (TaskState.IMPLEMENTING,),
+                plan=plan, plan_digest=digest, plan_review=PlanReview(ReviewVerdict.APPROVED),
+                approval_request=ApprovalRequest("task-1", 1, digest, "request"),
+                approval=ApprovalReceipt("request", "task-1", 1, digest, task.requester, True),
+                permit=ExecutionPermit("task-1", 1, digest, MutationScope((op,))), mutation_proposal=proposal)
+            from engineering_gate_core.workflow import new_task
+            self.store.create(new_task("task-1", "change", task.requester))
+            connection = self.store._connect()
+            connection.execute("UPDATE task_state SET payload=? WHERE task_id=?", (__import__("engineering_gate_core.state_store", fromlist=["_record_json"])._record_json(state), "task-1"))
+            connection.commit()
+            connection.close()
+            self.registry.register_reviewer_key(self.key)
+            authority = GateMutationAuthority(self.store, implementer_id="implementer")
+            authority._now = lambda: now
+            from engineering_gate_core.signed_authorization import DOMAIN_PREFIX, SignedMutationVerdict, canonical_signed_verdict
+            payload = {"schema_version": 1, "signature_algorithm": "Ed25519", "key_id": "key-1",
+                "review_id": "review-authority", "reviewer_id": "reviewer", "reviewer_provider": "provider",
+                "implementer_id": "implementer", "task_id": "task-1", "plan_revision": 1,
+                "plan_digest": digest, "proposal_digest": canonical_mutation_proposal_digest(proposal),
+                "verdict": "approve", "reviewed_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            encoded = canonical_signed_verdict(payload)
+            signed = SignedMutationVerdict(encoded, self.private_key.sign(DOMAIN_PREFIX + encoded))
+            lease = authority.record_signed_verdict("task-1", signed)
+            self.assertEqual(lease.status, AuthorizationLeaseStatus.ACTIVE)
+            active = authority.get_active_authorization("task-1", proposal)
+            self.assertEqual(active.authorization_id, lease.authorization_id)
+>           with authority.acquire_write_lease("task-1", lease.authorization_id, proposal) as reserved:
+
+tests/test_authorization_leases.py:193: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../.local/share/uv/python/cpython-3.11.15-linux-x86_64-gnu/lib/python3.11/contextlib.py:137: in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+engineering-gate/engineering_gate_core/mutation_authority.py:173: in acquire_write_lease
+    reserved = self._store.reserve_mutation_lease(task_id, authorization_id, proposal_digest, now)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <engineering_gate_core.state_store.StateStore object at 0x70dc6af0ff50>
+task_id = 'task-1', authorization_id = '2edb8fdc31fb4559ad1432fd924e6dfe'
+expected_proposal_digest = 'f1a2251414bef2ce15f3573cb8e86fe59e497fdd33a697c37da76023a5af5978'
+now = datetime.datetime(2026, 12, 22, 18, 27, 50, tzinfo=datetime.timezone.utc)
+
+    def reserve_mutation_lease(self, task_id, authorization_id, expected_proposal_digest, now):
+        now_text = self._utc_stamp(now)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            previous = connection.execute("SELECT value FROM metadata WHERE key='authorization_clock_high_watermark'").fetchone()
+            if previous is not None and now_text < previous[0]:
+>               raise StateStoreError("UTC clock moved backwards")
+E               engineering_gate_core.state_store.StateStoreError: UTC clock moved backwards
+
+engineering-gate/engineering_gate_core/state_store.py:820: StateStoreError
+__ AuthorizationLeaseTests.test_reserved_lease_is_not_expired_by_later_clock ___
+
+self = <test_authorization_leases.AuthorizationLeaseTests testMethod=test_reserved_lease_is_not_expired_by_later_clock>
+
+    def test_reserved_lease_is_not_expired_by_later_clock(self):
+        self.registry.register_reviewer_key(self.key)
+        verified, payload, signature, issued = self.verdict()
+        self.store._record_verified_verdict("task-1", verified, payload, signature,
+            authorization_id="auth-1", issued_at=issued, expires_at=issued + timedelta(seconds=1))
+>       reserved = self.store.reserve_mutation_lease("task-1", "auth-1", "b" * 64,
+            datetime.now(timezone.utc))
+
+tests/test_authorization_leases.py:351: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <engineering_gate_core.state_store.StateStore object at 0x70dc6aede8d0>
+task_id = 'task-1', authorization_id = 'auth-1'
+expected_proposal_digest = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+now = datetime.datetime(2026, 12, 22, 18, 28, 13, 614278, tzinfo=datetime.timezone.utc)
+
+    def reserve_mutation_lease(self, task_id, authorization_id, expected_proposal_digest, now):
+        now_text = self._utc_stamp(now)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            previous = connection.execute("SELECT value FROM metadata WHERE key='authorization_clock_high_watermark'").fetchone()
+            if previous is not None and now_text < previous[0]:
+                raise StateStoreError("UTC clock moved backwards")
+            connection.execute("INSERT INTO metadata(key,value) VALUES('authorization_clock_high_watermark',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (now_text,))
+            row = connection.execute("SELECT * FROM mutation_leases WHERE authorization_id=?", (authorization_id,)).fetchone()
+            lease = self._lease_from_row(row)
+            if (lease.expires_at <= lease.issued_at
+                    or lease.expires_at - lease.issued_at > timedelta(seconds=self.timing_policy.max_active_lease_seconds)):
+                raise StateStoreError("stored authorization lease exceeds configured timing policy")
+            if lease.status is models.AuthorizationLeaseStatus.ACTIVE and now_text >= self._utc_stamp(lease.expires_at):
+                connection.execute("UPDATE mutation_leases SET status='EXPIRED' WHERE authorization_id=? AND status='ACTIVE'", (authorization_id,))
+                self._append_authorization_event(connection, "EXPIRED", authorization_id, lease.key_id, "authorization expired before reservation", now_text)
+                connection.commit()
+>               raise StateStoreError("authorization lease expired before reservation")
+E               engineering_gate_core.state_store.StateStoreError: authorization lease expired before reservation
+
+engineering-gate/engineering_gate_core/state_store.py:831: StateStoreError
+=========================== short test summary info ============================
+FAILED tests/test_authorization_leases.py::AuthorizationLeaseTests::test_gate_authority_binds_persisted_workflow_and_lease_context
+FAILED tests/test_authorization_leases.py::AuthorizationLeaseTests::test_reserved_lease_is_not_expired_by_later_clock
+2 failed, 17 passed in 43.68s
