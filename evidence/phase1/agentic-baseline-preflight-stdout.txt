@@ -1,0 +1,14 @@
+{
+  "benchmark_id": "engineering-gate-phase1-controlled-agentic-baseline-v1",
+  "benchmark_type": "controlled_agentic_baseline",
+  "metrics": null,
+  "missing": [
+    "real builder model configuration",
+    "real reviewer model configuration"
+  ],
+  "notes": "No fake/offline-substituted metrics are emitted.",
+  "reason": "required controlled agentic environment/models unavailable or incomplete",
+  "status": "blocked",
+  "tasks": []
+}
+
