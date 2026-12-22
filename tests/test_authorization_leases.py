@@ -177,7 +177,10 @@ class AuthorizationLeaseTests(unittest.TestCase):
             connection.close()
             self.registry.register_reviewer_key(self.key)
             authority = GateMutationAuthority(self.store, implementer_id="implementer")
-            authority._now = lambda: now
+            # Keep authority time monotonic with the store clock; the earlier
+            # fixed value can legitimately be older than the store's persisted
+            # clock high-watermark after the previous SQLite transaction.
+            authority._now = lambda: datetime.now(timezone.utc).replace(microsecond=0)
             from engineering_gate_core.signed_authorization import DOMAIN_PREFIX, SignedMutationVerdict, canonical_signed_verdict
             payload = {"schema_version": 1, "signature_algorithm": "Ed25519", "key_id": "key-1",
                 "review_id": "review-authority", "reviewer_id": "reviewer", "reviewer_provider": "provider",
@@ -347,9 +350,11 @@ class AuthorizationLeaseTests(unittest.TestCase):
         self.registry.register_reviewer_key(self.key)
         verified, payload, signature, issued = self.verdict()
         self.store._record_verified_verdict("task-1", verified, payload, signature,
-            authorization_id="auth-1", issued_at=issued, expires_at=issued + timedelta(seconds=1))
+            authorization_id="auth-1", issued_at=issued, expires_at=issued + timedelta(seconds=30))
+        # Controlled post-issuance time: earlier 1-second expiry raced SQLite
+        # setup time on slow hosts; finalization must not inspect wall-clock expiry.
         reserved = self.store.reserve_mutation_lease("task-1", "auth-1", "b" * 64,
-            datetime.now(timezone.utc))
+            issued + timedelta(seconds=2))
         # Finalization does not inspect wall-clock expiry after reservation.
         finished = self.store.finish_mutation_lease("auth-1", reserved.reservation_id, outcome="failed")
         self.assertEqual(finished.status, AuthorizationLeaseStatus.CONSUMED)

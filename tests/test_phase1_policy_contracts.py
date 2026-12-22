@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engineering-gate"))
 
@@ -10,13 +12,16 @@ from engineering_gate_core.governance_policy import (
     EscalationPolicy,
     GovernancePolicy,
     HumanApprovalPolicy,
+    OperationReviewContract,
     ReviewMilestone,
     ReviewMilestonePolicy,
     RiskInput,
     RiskLevel,
     TERMINAL_TASK_STATES,
+    TrustedNormalizedRiskInput,
     canonical_evidence_digest,
     classify_risk,
+    high_risk_review_contract,
 )
 
 
@@ -27,12 +32,31 @@ def test_terminal_states_preserved():
     }
 
 
-def test_risk_classification_is_deterministic_and_ordered():
-    assert classify_risk(RiskInput((OperationKind.READ,), 1)) is RiskLevel.LOW
-    assert classify_risk(RiskInput((OperationKind.WRITE,), 1)) is RiskLevel.MEDIUM
-    assert classify_risk(RiskInput((OperationKind.WRITE,), 2)) is RiskLevel.MEDIUM
+def test_risk_classification_covers_every_supported_operation_kind():
+    expected = {
+        OperationKind.READ: RiskLevel.LOW,
+        OperationKind.WRITE: RiskLevel.MEDIUM,
+        OperationKind.PATCH: RiskLevel.MEDIUM,
+        OperationKind.DELETE: RiskLevel.HIGH,
+        OperationKind.RENAME: RiskLevel.HIGH,
+        OperationKind.EXECUTE: RiskLevel.HIGH,
+        OperationKind.DELEGATE: RiskLevel.HIGH,
+    }
+    assert set(expected) == set(OperationKind) - {OperationKind.UNKNOWN}
+    for kind, level in expected.items():
+        assert classify_risk(RiskInput((kind,), 1)) is level
+    with pytest.raises(ValueError):
+        RiskInput((OperationKind.UNKNOWN,), 1)
+    with pytest.raises(ValueError):
+        classify_risk(TrustedNormalizedRiskInput((OperationKind.UNKNOWN,), 1))
+    assert RiskInput is TrustedNormalizedRiskInput
+    assert "Trusted normalized" in TrustedNormalizedRiskInput.__doc__
+
+
+def test_risk_classification_high_risk_flags_and_multi_operation():
     assert classify_risk(RiskInput((OperationKind.WRITE,), 1, touches_remote_resource=True)) is RiskLevel.HIGH
-    assert classify_risk(RiskInput((OperationKind.DELETE,), 1)) is RiskLevel.HIGH
+    assert classify_risk(RiskInput((OperationKind.WRITE,), 2)) is RiskLevel.MEDIUM
+    assert classify_risk(RiskInput((OperationKind.READ, OperationKind.WRITE), 1)) is RiskLevel.HIGH
     assert classify_risk(RiskInput((OperationKind.WRITE,), 1, security_sensitive=True)) is RiskLevel.CRITICAL
     for value in (
         RiskInput((OperationKind.WRITE,), 1, touches_remote_resource=True),
@@ -60,9 +84,27 @@ def test_review_milestones_are_policy_driven_not_per_write():
     assert not policy.semantic_review_required(ReviewMilestone.PLAN_REVIEW, RiskLevel.LOW)
     assert not policy.semantic_review_required(ReviewMilestone.RESULT_REVIEW, RiskLevel.MEDIUM)
 
-    no_result = ReviewMilestonePolicy("review-v2", semantic_milestones=(ReviewMilestone.PLAN_REVIEW,))
-    assert no_result.semantic_review_required(ReviewMilestone.PLAN_REVIEW, RiskLevel.HIGH)
-    assert not no_result.semantic_review_required(ReviewMilestone.RESULT_REVIEW, RiskLevel.HIGH)
+    with pytest.raises(ValueError):
+        ReviewMilestonePolicy("bad-risks", semantic_review_required_for=(RiskLevel.LOW,))
+    with pytest.raises(ValueError):
+        ReviewMilestonePolicy("bad-milestones", semantic_milestones=(ReviewMilestone.PLAN_REVIEW,))
+    with pytest.raises(ValueError):
+        ReviewMilestonePolicy("missing-critical", semantic_review_required_for=(RiskLevel.HIGH,))
+
+
+def test_high_risk_operation_review_contracts():
+    for kind in (OperationKind.DELETE, OperationKind.RENAME, OperationKind.EXECUTE, OperationKind.DELEGATE):
+        contract = high_risk_review_contract(kind)
+        assert isinstance(contract, OperationReviewContract)
+        assert contract.risk_level is RiskLevel.HIGH
+        assert contract.requires_semantic_review(ReviewMilestone.PLAN_REVIEW)
+        assert contract.requires_semantic_review(ReviewMilestone.RESULT_REVIEW)
+    for kind in (OperationKind.READ, OperationKind.WRITE, OperationKind.PATCH):
+        assert high_risk_review_contract(kind) is None
+    with pytest.raises(ValueError):
+        high_risk_review_contract(OperationKind.UNKNOWN)
+    with pytest.raises(ValueError):
+        OperationReviewContract(OperationKind.UNKNOWN, RiskLevel.HIGH, (ReviewMilestone.PLAN_REVIEW,))
 
 
 def test_escalation_policy_requires_independent_observation_and_suspends():
@@ -78,11 +120,10 @@ def test_escalation_policy_requires_independent_observation_and_suspends():
     )
     assert governance.escalation.on_unavailable == "suspend"
 
-    try:
-        EscalationPolicy("bad", on_unavailable="continue")
-        raise AssertionError("unsupported escalation fallback must be rejected")
-    except ValueError:
-        pass
+    with pytest.raises(ValueError):
+        EscalationPolicy("no-observation", require_independent_observation=False)
+    with pytest.raises(ValueError):
+        EscalationPolicy("bad-fallback", on_unavailable="continue")
 
 
 def test_evidence_digest_is_canonical_and_content_sensitive():
@@ -92,11 +133,21 @@ def test_evidence_digest_is_canonical_and_content_sensitive():
     assert first == second
     assert first != changed
     assert len(first) == 64
-    try:
-        canonical_evidence_digest({"bad": float("nan")})
-        raise AssertionError("non-finite values must not be canonical evidence")
-    except ValueError:
-        pass
+
+
+@pytest.mark.parametrize("value", [
+    {"bad": float("nan")},
+    {"bad": float("inf")},
+    {"bad": (1, 2)},
+    {"bad": {1, 2}},
+    {"bad": b"bytes"},
+    {1: "non-string-key"},
+    {"bad": object()},
+    {"bad": {1, 2, 3}},
+])
+def test_evidence_digest_rejects_ambiguous_or_non_json_types(value):
+    with pytest.raises(ValueError):
+        canonical_evidence_digest(value)
 
 
 def test_core_contract_imports_without_vendor_runtime_dependencies():

@@ -27,6 +27,7 @@
 - All existing lifecycle/state/signed-authorization/lease tests pass unchanged.
 - Deterministic policy unit tests cover risk classes, human-approval configuration, semantic-review milestones, escalation policy and default-deny unknown operations.
 - Baseline benchmark harness executes frozen authorized and adversarial task suites on an isolated deployment; raw metrics archived with task/config versions.
+- The deterministic core microbenchmark (offline signatures, unmeasured model/token/cost) is distinct from the controlled agentic baseline, which must use the existing Hermes integration, real builder/reviewer models, repeated trials and independently evaluated tasks; offline signatures are never semantic review.
 - Baseline metrics establish predeclared gates for task completion, false approvals, false rejections, correction cycles, authorization latency, model calls, wall time, tokens and cost per successful task (ADR-0012).
 - Existing guarantees listed in `README.md:22-33` mapped to regression tests; no guarantee dropped.
 - No reviewer private key or model vendor hardcoded in core interfaces.

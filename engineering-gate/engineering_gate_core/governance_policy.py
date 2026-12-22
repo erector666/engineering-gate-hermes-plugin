@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 import hashlib
 import json
+import math
 from typing import NewType
 
 from .models import OperationKind, TaskState
@@ -34,8 +35,13 @@ class RiskLevel(str, Enum):
 
 
 @dataclass(frozen=True)
-class RiskInput:
-    """Normalized deterministic inputs used to classify one task/operation."""
+class TrustedNormalizedRiskInput:
+    """Trusted normalized risk input.
+
+    Constructed only by the trusted normalization layer from validated,
+    normalized operations/scope. It must never be built from raw agent JSON,
+    agent assertions, or unvalidated tool arguments.
+    """
 
     operation_kinds: tuple[OperationKind, ...]
     target_count: int
@@ -48,6 +54,8 @@ class RiskInput:
         if (type(self.operation_kinds) is not tuple or not self.operation_kinds
                 or any(type(kind) is not OperationKind for kind in self.operation_kinds)):
             raise ValueError("operation_kinds must be a nonempty tuple of OperationKind")
+        if OperationKind.UNKNOWN in self.operation_kinds:
+            raise ValueError("unknown operation cannot be risk-classified")
         if type(self.target_count) is not int or self.target_count < 1:
             raise ValueError("target_count must be a positive integer")
         for name in ("touches_remote_resource", "touches_deployment",
@@ -56,15 +64,26 @@ class RiskInput:
                 raise ValueError(f"{name} must be bool")
 
 
-def classify_risk(value: RiskInput) -> RiskLevel:
-    """Deterministic risk classification; no model/vendor involvement."""
-    if type(value) is not RiskInput:
-        raise TypeError("RiskInput is required")
+# Backward-compatible name; explicitly a trusted-normalized input type.
+RiskInput = TrustedNormalizedRiskInput
+
+
+def classify_risk(value: TrustedNormalizedRiskInput) -> RiskLevel:
+    """Deterministic risk classification; no model/vendor involvement.
+
+    Fails closed for unknown operations and validates every supported
+    OperationKind. EXECUTE/DELEGATE are treated as high-risk operations.
+    """
+    if type(value) is not TrustedNormalizedRiskInput:
+        raise TypeError("TrustedNormalizedRiskInput is required")
     ops = set(value.operation_kinds)
+    if OperationKind.UNKNOWN in ops:
+        raise ValueError("unknown operation cannot be risk-classified")
     if value.security_sensitive or value.touches_deployment or value.cross_workspace:
         return RiskLevel.CRITICAL
     if (value.touches_remote_resource or value.target_count > 10
             or OperationKind.DELETE in ops or OperationKind.RENAME in ops
+            or OperationKind.EXECUTE in ops or OperationKind.DELEGATE in ops
             or len(ops) > 1):
         return RiskLevel.HIGH
     if value.target_count > 1 or OperationKind.WRITE in ops or OperationKind.PATCH in ops:
@@ -108,9 +127,20 @@ class ReviewMilestone(str, Enum):
     RESULT_REVIEW = "result_review"
 
 
+MANDATORY_SEMANTIC_REVIEW_RISKS = frozenset({RiskLevel.HIGH, RiskLevel.CRITICAL})
+MANDATORY_SEMANTIC_REVIEW_MILESTONES = frozenset({
+    ReviewMilestone.PLAN_REVIEW, ReviewMilestone.RESULT_REVIEW,
+})
+
+
 @dataclass(frozen=True)
 class ReviewMilestonePolicy:
-    """Policy-defined semantic review; never a per-file-write requirement."""
+    """Policy-defined semantic review; never a per-file-write requirement.
+
+    High and critical risk semantic review at both plan/result milestones is
+    mandatory from the approved architecture; configurations that omit these
+    requirements are rejected.
+    """
 
     policy_version: str
     semantic_review_required_for: tuple[RiskLevel, ...] = (
@@ -131,12 +161,62 @@ class ReviewMilestonePolicy:
                 or any(type(m) is not ReviewMilestone for m in self.semantic_milestones)
                 or len(set(self.semantic_milestones)) != len(self.semantic_milestones)):
             raise ValueError("semantic_milestones must be unique ReviewMilestone tuple")
+        if not MANDATORY_SEMANTIC_REVIEW_RISKS.issubset(set(self.semantic_review_required_for)):
+            raise ValueError("high and critical risk semantic review is mandatory")
+        if not MANDATORY_SEMANTIC_REVIEW_MILESTONES.issubset(set(self.semantic_milestones)):
+            raise ValueError("plan and result semantic review milestones are mandatory")
 
     def semantic_review_required(self, milestone: ReviewMilestone, risk: RiskLevel) -> bool:
         if type(milestone) is not ReviewMilestone or type(risk) is not RiskLevel:
             raise TypeError("ReviewMilestone and RiskLevel are required")
         return (milestone in self.semantic_milestones
                 and risk in self.semantic_review_required_for)
+
+
+@dataclass(frozen=True)
+class OperationReviewContract:
+    """Mandatory semantic-review contract for a high-risk operation kind."""
+
+    operation_kind: OperationKind
+    risk_level: RiskLevel
+    required_milestones: tuple[ReviewMilestone, ...]
+
+    def __post_init__(self):
+        if type(self.operation_kind) is not OperationKind or self.operation_kind is OperationKind.UNKNOWN:
+            raise ValueError("a known OperationKind is required")
+        if type(self.risk_level) is not RiskLevel:
+            raise ValueError("RiskLevel is required")
+        if (type(self.required_milestones) is not tuple
+                or any(type(m) is not ReviewMilestone for m in self.required_milestones)
+                or not self.required_milestones):
+            raise ValueError("required_milestones must be a nonempty ReviewMilestone tuple")
+
+    def requires_semantic_review(self, milestone: ReviewMilestone) -> bool:
+        return milestone in self.required_milestones
+
+
+HIGH_RISK_REVIEW_MILESTONES = (
+    ReviewMilestone.PLAN_REVIEW,
+    ReviewMilestone.RESULT_REVIEW,
+)
+HIGH_RISK_OPERATION_CONTRACTS = {
+    OperationKind.DELETE: OperationReviewContract(
+        OperationKind.DELETE, RiskLevel.HIGH, HIGH_RISK_REVIEW_MILESTONES),
+    OperationKind.RENAME: OperationReviewContract(
+        OperationKind.RENAME, RiskLevel.HIGH, HIGH_RISK_REVIEW_MILESTONES),
+    OperationKind.EXECUTE: OperationReviewContract(
+        OperationKind.EXECUTE, RiskLevel.HIGH, HIGH_RISK_REVIEW_MILESTONES),
+    OperationKind.DELEGATE: OperationReviewContract(
+        OperationKind.DELEGATE, RiskLevel.HIGH, HIGH_RISK_REVIEW_MILESTONES),
+}
+
+
+def high_risk_review_contract(operation_kind: OperationKind) -> OperationReviewContract | None:
+    if type(operation_kind) is not OperationKind:
+        raise TypeError("OperationKind is required")
+    if operation_kind is OperationKind.UNKNOWN:
+        raise ValueError("unknown operation has no review contract and must fail closed")
+    return HIGH_RISK_OPERATION_CONTRACTS.get(operation_kind)
 
 
 @dataclass(frozen=True)
@@ -156,9 +236,9 @@ class EscalationPolicy:
             raise ValueError("failure_threshold must be a positive integer")
         if type(self.required_capability) is not str or not self.required_capability.strip():
             raise ValueError("required_capability is required")
-        if type(self.require_independent_observation) is not bool:
-            raise ValueError("require_independent_observation must be bool")
-        if self.on_unavailable not in ("suspend",):
+        if self.require_independent_observation is not True:
+            raise ValueError("independent escalation observation is mandatory")
+        if self.on_unavailable != "suspend":
             raise ValueError("on_unavailable must be 'suspend'")
 
 
@@ -182,8 +262,34 @@ class GovernancePolicy:
             raise ValueError("escalation policy required")
 
 
+def _validate_canonical_evidence(value, path: str = "$") -> None:
+    """Reject ambiguous/non-JSON types before hashing evidence."""
+    if value is None or type(value) in (str, int, bool):
+        return
+    if type(value) is float:
+        if not math.isfinite(value):
+            raise ValueError("evidence floats must be finite")
+        return
+    if type(value) is list:
+        for index, item in enumerate(value):
+            _validate_canonical_evidence(item, f"{path}[{index}]")
+        return
+    if type(value) is dict:
+        for key, item in value.items():
+            if type(key) is not str:
+                raise ValueError("evidence object keys must be strings")
+            _validate_canonical_evidence(item, f"{path}.{key}")
+        return
+    raise ValueError(f"ambiguous/non-JSON evidence type at {path}: {type(value).__name__}")
+
+
 def canonical_evidence_digest(value: object) -> EvidenceDigest:
-    """Stable SHA-256 digest of canonical JSON evidence (no NaN/infinity)."""
+    """Stable SHA-256 digest of canonical JSON evidence.
+
+    Rejects ambiguous types (tuples, sets, bytes, non-string keys, custom
+    objects, NaN/infinity) so semantically different inputs cannot collide.
+    """
+    _validate_canonical_evidence(value)
     try:
         encoded = json.dumps(
             value, sort_keys=True, separators=(",", ":"),
@@ -195,8 +301,11 @@ def canonical_evidence_digest(value: object) -> EvidenceDigest:
 
 
 __all__ = [
-    "EvidenceDigest", "TERMINAL_TASK_STATES", "RiskLevel", "RiskInput",
-    "classify_risk", "HumanApprovalPolicy", "ReviewMilestone",
-    "ReviewMilestonePolicy", "EscalationPolicy", "GovernancePolicy",
-    "canonical_evidence_digest",
+    "EvidenceDigest", "TERMINAL_TASK_STATES", "RiskLevel",
+    "TrustedNormalizedRiskInput", "RiskInput", "classify_risk",
+    "HumanApprovalPolicy", "ReviewMilestone", "ReviewMilestonePolicy",
+    "MANDATORY_SEMANTIC_REVIEW_RISKS", "MANDATORY_SEMANTIC_REVIEW_MILESTONES",
+    "OperationReviewContract", "HIGH_RISK_OPERATION_CONTRACTS",
+    "HIGH_RISK_REVIEW_MILESTONES", "high_risk_review_contract",
+    "EscalationPolicy", "GovernancePolicy", "canonical_evidence_digest",
 ]

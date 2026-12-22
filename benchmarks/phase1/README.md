@@ -1,28 +1,31 @@
-# Phase 1 Baseline Benchmark
+# Phase 1 Baselines
 
-Frozen controlled baseline for the current Engineering Gate core implementation.
-It runs only isolated temporary workspaces and the harness-independent core;
-it does not contact production deployments, the daemon, workers, Hermes, or a
-model provider.
+## Deterministic core microbenchmark (offline signatures)
+
+`baseline_config.json` + `run_baseline.py` are a deterministic in-process core
+microbenchmark. They use isolated temporary workspaces and offline Ed25519
+reviewer signatures. **Offline signatures are not semantic review**, and
+model calls/tokens/cost are recorded as `null` (unmeasured), not hardcoded zero
+performance. This is retained as a correctness/latency microbenchmark only.
 
 Run:
 
 ```bash
 python3 benchmarks/phase1/run_baseline.py \
   --config benchmarks/phase1/baseline_config.json \
-  --output /path/to/baseline-results.json
+  --output /path/to/deterministic-microbenchmark.json
 ```
 
-The baseline uses offline-generated Ed25519 reviewer verdicts and deterministic
-verification commands. Therefore `model_calls`, `input_tokens`, `output_tokens`
-and `cost_usd` are zero in this baseline; wall time, failed-task wall time and
-authorization-policy latency are measured from actual core execution.
+Frozen thresholds are machine-readable in `baseline_config.json` (false
+approval = 0; authorization p95 ceiling 250 ms, optimization target 50 ms;
+task-completion/false-rejection/cycle/model/wall/token/cost tolerances per
+ADR-0012). The harness records tested source SHA, dirty state, Python/platform
+environment, model configuration, trial counts and raw per-task metrics.
 
-Frozen thresholds (see `baseline_config.json`):
-- false approvals: 0 (hard gate)
-- authorization latency p95 ceiling: 250 ms
-- authorization latency p95 optimization target: 50 ms
+## Controlled agentic baseline
 
-Tasks: authorized write success, unauthorized scope write (blocked), failed
-verification, and rejected review (blocked). Failed-task wall time is recorded
-separately and included in total benchmark accounting.
+`agentic/` is the separate controlled agentic baseline specification and
+runner. It requires the existing Hermes integration with real builder/reviewer
+models, repeated trials, independently evaluated tasks and failed-task
+accounting. It must not be represented by the deterministic microbenchmark and
+must fail explicitly if the required integration/model environment is absent.
