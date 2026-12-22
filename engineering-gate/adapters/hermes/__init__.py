@@ -162,12 +162,20 @@ def register(ctx) -> None:
             handler=gate_approve_plan, is_async=True,
         )
         register_interceptor = getattr(ctx, "register_tool_execution_interceptor", None)
-        if not callable(register_interceptor):
+        registered = False
+        if callable(register_interceptor):
+            register_interceptor(execution_adapter.intercept_write, tool_names={"write_file"})
+            registered = True
+        else:
+            register_middleware = getattr(ctx, "register_middleware", None)
+            if callable(register_middleware):
+                register_middleware("tool_execution", execution_adapter.intercept_write_middleware)
+                registered = True
+        if not registered:
             return
-        register_interceptor(execution_adapter.intercept_write, tool_names={"write_file"})
         # The closure is exclusively owned by this context; binding remains captured for
         # the lifetime of its registration and never becomes authorization.
-        if readiness_binding and profile_home == Path(ctx._manager.home_path).resolve(strict=True):
+        if readiness_binding and profile_home == Path(ctx._manager.home_path).expanduser().resolve(strict=True):
             set_write_ready(True, readiness_binding)
     except Exception:
         # Missing APIs, invalid paths, or failed registrations leave this instance denied.

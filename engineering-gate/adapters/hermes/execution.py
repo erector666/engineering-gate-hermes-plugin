@@ -27,6 +27,16 @@ class GateExecutionAdapter:
             self._last_error = repr(exc)
             return ExecutionDecision.block("Gate write authorization is unavailable.")
 
+    def intercept_write_middleware(self, tool_name, args, next_call, **context):
+        """Hermes 1.x tool_execution middleware entry point; writes stay Gate-owned."""
+        if tool_name != "write_file":
+            return next_call(args)
+        try:
+            return self._execute(tool_name, args, context)
+        except Exception as exc:
+            self._last_error = repr(exc)
+            return json.dumps({"error": "Gate blocked write: authorization unavailable."})
+
     def _execute(self, tool_name, args, context):
         return self._execute_inner(tool_name, args, context)
 
