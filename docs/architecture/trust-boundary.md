@@ -98,7 +98,7 @@ Terminal states are preserved: `COMPLETED`, `CANCELLED`, `REJECTED`, `FAILED` (c
 - Gate-owned `write_file` path with readback
 - Gate verification runner executes approved argv commands and records observed evidence (in-process, not sandbox)
 - SQLite state store with schema validation, private file checks and restart lease reconciliation
-- Hermes 0.21.4 adapter: fail-closed pre-tool hook and Telegram approval correlation
+- Hermes 1.0.3 adapter (Phase 1 reference; legacy 0.21.4 execution-interceptor path retained): fail-closed pre-tool hook and Telegram approval correlation
 - Separate reviewer service over Unix socket (SO_PEERCRED; currently fixed OpenAI model)
 - Exact `write_file` mutation shape only; tool-level enforcement only
 - No automatic PlanReview/ResultReview producer; tests construct artifacts directly

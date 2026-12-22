@@ -45,7 +45,7 @@ The core is separated from the Hermes adapter; other harness integrations are no
 
 ## Current scope and security boundary
 
-- The adapter supports Hermes 0.21.4 through 1.0.x; Hermes 1.0.3 is the tested compatibility target (see [plugin manifest](engineering-gate/plugin.yaml)).
+- This branch is declared compatible and tested only with Hermes 1.0.3 (Dave Hermes Phase 1 reference, source commit `0d1146454c1f98757ec420f14ab480c29dc8367e`). The legacy 0.21.4 interceptor path remains in code but is not claimed as tested by this compatibility declaration. See [plugin manifest](engineering-gate/plugin.yaml).
 - Gate-owned mutation support is currently limited to the exact `write_file` argument shape. Shell commands, Git pushes, deployments, database writes and arbitrary API mutations are not supported execution operations.
 - Tool-level enforcement is not OS isolation. Direct filesystem access, alternative processes or execution paths outside the protected dispatcher require separate containment.
 - Reviewer separation depends on operator-provisioned OS identities, socket permissions and trusted key management.

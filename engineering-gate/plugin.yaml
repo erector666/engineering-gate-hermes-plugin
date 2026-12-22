@@ -6,6 +6,6 @@ description: >
 python_dependencies:
   - "cryptography>=46,<51"
   - "python-telegram-bot>=22.6,<23"
-requires_hermes: ">=0.21.4,<1.1"
+requires_hermes: "==1.0.3"
 hooks:
   - pre_tool_call

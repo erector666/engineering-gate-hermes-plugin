@@ -46,6 +46,9 @@ def seed_approved_fixture(
     task_id: str = "stage2-fixture-task",
     user_id: int = 42,
     chat_id: int | None = None,
+    verify_exit: int = 0,
+    verify_script: str | None = None,
+    verification_timeout_seconds: int = 10,
 ) -> ApprovedFixture:
     """Persist an approved one-WRITE task and its delivered approve_once sidecar."""
     base = Path(base).resolve()
@@ -64,8 +67,11 @@ def seed_approved_fixture(
         ("Run the persisted safe Python check",), workspace_root=str(workspace),
         workspace_identity=capture_workspace_identity(str(workspace)),
         verification_commands=(VerificationCommand(
-            (sys.executable, "-c", f"from pathlib import Path; assert Path({target!r}).exists()"),
-            ("artifact-check",), 10, 4096),),
+            (sys.executable, "-c",
+             (verify_script if verify_script is not None
+              else (f"from pathlib import Path; assert Path({target!r}).exists()" if verify_exit == 0
+                    else f"import sys; from pathlib import Path; sys.exit({verify_exit} if Path({target!r}).exists() else 2)"))),
+            ("artifact-check",), int(verification_timeout_seconds), 4096),),
     )
     store.transition(task_id, Event.PLAN_RECORDED, plan)
     store.transition(task_id, Event.BLAST_RADIUS_RECORDED, Evidence("fixture-blast", "One target only"))
