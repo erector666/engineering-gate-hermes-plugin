@@ -15,6 +15,7 @@ The current release mixes a Hermes plugin, a core package, a reviewer service an
 4. Installation provisions users, directories, sockets, systemd units, workspace restrictions and credential-broker/connector policies. Uninstall/rollback has a documented procedure.
 5. A missing, mismatched or unavailable adapter does not weaken OS/remote-backed enforcement; the installation fails closed for mutations.
 6. The legacy `setup.sh` is not a valid installer for this architecture.
+7. **Second-harness conformance:** before claiming harness-agnostic portability, a second harness adapter must pass the same mandatory conformance suite against the **unchanged core** (no core modifications to accommodate it). Portability is demonstrated by a second adapter, not asserted from the first.
 
 ## Consequences
 
@@ -29,4 +30,5 @@ The current release mixes a Hermes plugin, a core package, a reviewer service an
 - Adapter conformance suite runs per declared capability and negative tests for undeclared/unknown surfaces.
 - Missing/mismatched/disabled adapter still leaves agent unable to write protected workspace or use governed remote resources.
 - Unsupported model escalation produces task suspension and no further mutation.
+- Second-harness conformance runs same suite against unchanged core; core diff/review empty; second adapter covers declared surfaces and fail-closed behavior; no portability claim before it passes.
 - Upgrade/rollback tests preserve state format, keys and audit; no unsupported harness claim.

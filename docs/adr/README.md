@@ -18,6 +18,7 @@ These ADRs record the refactor decisions for making Engineering Gate a harness-a
 | [0009](0009-operational-safeguards.md) | Budgets, progress detection, daemon-policy model escalation, review caching, crash recovery, immutable snapshots, risk policy and prompt-injection resistance |
 | [0010](0010-execution-worker-and-remote-boundaries.md) | Exact worker permissions and local-vs-remote mutation enforcement |
 | [0011](0011-automatic-plan-and-result-review-producers.md) | Automatic PlanReview and ResultReview producers; semantic review at policy milestones |
+| [0012](0012-performance-acceptance-gates.md) | Controlled baseline benchmarks and measurable performance acceptance gates |
 
 Related documents:
 

@@ -36,6 +36,16 @@ The daemon owns governance authority but must not execute untrusted project code
 - Credential brokering must be least-privilege, short-lived and scoped to exact operation; no ambient/harness credentials.
 - If no enforcing connector/capability/policy exists, the operation is denied; OS permission success is irrelevant to remote authorization.
 
+### Permit validation, exact binding, atomic lease and concurrency
+
+- The daemon issues a **one-shot, signed permit** containing at minimum: `permit_id`, `authorization_id`, `task_id`, `plan_revision`, `plan_digest`, normalized operation kind, exact target/resource, parameters/content digest, `issued_at`, `expires_at` and nonce. The worker verifies the daemon signature/trusted daemon public key, permit identity and expiry **before** any action.
+- **Exact operation binding:** worker recomputes the canonical operation/parameter digest and rejects any mismatch with the permit or request. It cannot substitute target/path/resource/action. For local writes it also rejects symlink/path escape and verifies target against the supplied pinned workspace/snapshot expectation. Any mismatch → deny, no side effect.
+- **Atomic reservation/consumption:** the daemon atomically transitions the authorization `ACTIVE → RESERVED` in a SQLite transaction **before** dispatch; a unique database constraint permits at most one reservation per authorization and only one concurrent attempt wins. After worker response the daemon records `CONSUMED` only on exact successful completion; crash/ambiguous/failed-later states become `CONSUMED_UNCERTAIN`; consumed/expired/revoked permits cannot be reused or retried automatically.
+- **Concurrency:** daemon transactions serialize lease reservation and state updates; at most one in-flight reservation per authorization and no concurrent mutation for the same task/target/workspace lock. Worker must reject an expired/already-consumed permit and cannot open a second attempt.
+- **Expiry:** checked atomically at reservation and again by worker immediately before mutation; short-lived permits with bounded clock-skew assumption. Expired or malformed timestamps → deny.
+- **Revocation:** revocation blocks any new reservation immediately. For a reserved/in-flight permit the daemon sends trusted cancellation (ADR-0009); the worker must check cancellation before commit. If cancellation cannot be confirmed or commit has begun, outcome is `CONSUMED_UNCERTAIN`; revocation never triggers automatic retry or rollback.
+- Workers receive no governance state; permit signature and scoped inputs are their authority only. All permit validation failures are audited by daemon and deny mutation.
+
 ### Failure behavior
 
 - Missing worker, connector, policy, authorization or capability → deny/suspend, no mutation.
@@ -53,3 +63,7 @@ The daemon owns governance authority but must not execute untrusted project code
 - Connector rejects unlisted API/MCP/db/deploy resource/action and does not use ambient credentials.
 - Worker/connector crash/restart yields uncertain state, no retry/replay; audit evidence present.
 - Verification worker cannot mutate live workspace; only snapshot read and disposable output.
+- Permit validation: wrong signature/key, wrong task/plan/revision, wrong target/path/resource/parameters digest, expired permit, revoked/consumed/replayed permit → deny; no worker side effect.
+- Atomic lease/concurrency: concurrent attempts on one authorization → exactly one RESERVED; second denied; restart/crash after reservation → CONSUMED_UNCERTAIN; no reuse/retry.
+- Revocation before reservation denies; revocation/cancel during in-flight yields pre-commit abort or post-commit uncertain result; audited.
+- Trusted cancellation before commit prevents local/remote mutation; worker unresponsive blocks further mutation; mutation-budget exhaustion does not claim model-inference termination.

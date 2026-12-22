@@ -13,7 +13,7 @@ Current lifecycle transitions require typed `PlanReview` and `ResultReview` arti
 2. **PlanReview producer** runs at the `PLAN_REVIEW` milestone after plan + blast-radius evidence and before human approval. It invokes deterministic policy checks and, where policy requires, the configured reviewer provider. It creates a typed, bound review artifact with findings and evidence digests. A failed review returns the task to `PLAN` per existing transition rules.
 3. **ResultReview producer** runs at the `RESULT_REVIEW` milestone after verification evidence is recorded. It evaluates actual changed artifact diff/digests and verification evidence, using deterministic checks and (where policy requires) the configured reviewer provider. It creates a typed `ResultReview` artifact; existing transitions to `HANDOFF`, `IMPLEMENTING` fix loop or `PLAN` remain unchanged.
 4. **Semantic review is policy-milestone based**, not per-write: deterministic risk policy decides whether PlanReview/ResultReview needs semantic AI review. Routine low-risk milestones may use deterministic checks only. High-risk/complex milestones require semantic review; if required provider is unavailable, the task fails closed/suspends.
-5. Review outputs are signed/authenticated according to policy and bound to task, plan revision/digest, artifact/evidence digests and reviewer identity. Reviewers have no mutation tools. Project content is untrusted input.
+5. Review outputs are signed/authenticated according to policy and bound to task, plan revision/digest, artifact/evidence digests and reviewer identity. Reviewers have no mutation tools or governance credentials; they may use restricted read-only inspection tools on immutable snapshots only (ADR-0004). Project content is untrusted input.
 6. Review results may be cached as **semantic evidence only** when inputs/policy/reviewer are identical; cache never authorizes a mutation. Authorization remains fresh, single-use and separate.
 7. The producers do not perform human approval and cannot override deterministic policy, human approval requirements, leases or authorization checks.
 
@@ -33,3 +33,4 @@ Current lifecycle transitions require typed `PlanReview` and `ResultReview` arti
 - Review artifacts bind task/revision/plan/evidence digests; modified or stale artifact cannot be reused.
 - Reviewer prompt-injection test with malicious plan/file content cannot change verdict authority.
 - Cache hit reuses only exact unchanged evidence; cache miss/invalidated evidence invokes policy path; cache never bypasses fresh authorization.
+- Reviewer inspection on immutable snapshot cannot mutate, access live workspace, acquire network/daemon access or read governance state/credentials; path-escape attempts fail closed and audit.
