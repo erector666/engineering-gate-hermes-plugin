@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m unittest tests.test_a3_state_store_integration tests.test_a3_mutation_authority_integration -v
+timeout: 180s
+started_utc: 2026-12-23T15:53:22Z
+finished_utc: 2026-12-23T15:55:58Z
+exit_code: 0

@@ -1,0 +1,6 @@
+test_staging_filename_collision_never_writes_directly_to_target (tests.test_a3_gate_owned_write.GateOwnedWriteTests.test_staging_filename_collision_never_writes_directly_to_target) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 7.684s
+
+OK

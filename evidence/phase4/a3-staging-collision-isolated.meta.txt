@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m unittest tests.test_a3_gate_owned_write.GateOwnedWriteTests.test_staging_filename_collision_never_writes_directly_to_target -v
+timeout: 60s
+started_utc: 2026-12-23T16:07:15Z
+finished_utc: 2026-12-23T16:07:24Z
+exit_code: 0
