@@ -261,6 +261,34 @@ class ApprovalStore:
             connection.close()
         return [self._row_to_dict(row) for row in rows]
 
+    def list_waivers(self, task_id=None):
+        connection = self._connect()
+        try:
+            if task_id is None:
+                rows = connection.execute("SELECT * FROM policy_waivers ORDER BY issued_at, waiver_id").fetchall()
+            else:
+                rows = connection.execute("SELECT * FROM policy_waivers WHERE task_id=? ORDER BY issued_at, waiver_id", (str(task_id),)).fetchall()
+        finally:
+            connection.close()
+        return [self._waiver_row(row) for row in rows]
+
+    def receipt_consumption_audited(self, receipt_id, task_id):
+        connection = self._connect()
+        try:
+            return connection.execute("SELECT 1 FROM approval_audit WHERE receipt_id=? AND task_id=? AND event='CONSUMED' LIMIT 1",
+                                      (receipt_id, task_id)).fetchone() is not None
+        finally:
+            connection.close()
+
+    def waiver_consumption_audited(self, waiver_id, task_id):
+        connection = self._connect()
+        try:
+            rows = connection.execute("SELECT reason FROM approval_audit WHERE task_id=? AND event='WAIVER_CONSUMED'",
+                                      (task_id,)).fetchall()
+            return any(f"waiver {waiver_id}" in row[0] for row in rows)
+        finally:
+            connection.close()
+
     def consume_receipt(self, *, receipt_id, task_id, plan_revision, plan_digest,
                         approval_request_id, actor_uid=None, now=None):
         if type(receipt_id) is not str or not receipt_id or type(task_id) is not str or not task_id:
@@ -409,7 +437,7 @@ class ApprovalStore:
             consumed = _stamp(now)
             connection.execute("UPDATE policy_waivers SET consumed_at=? WHERE waiver_id=? AND consumed_at IS NULL", (consumed, waiver_id))
             self._audit(connection, receipt_id=None, task_id=task_id, event="WAIVER_CONSUMED", actor_uid=actor_uid,
-                        reason="policy waiver consumed once")
+                        reason=f"policy waiver {waiver_id} consumed once")
             connection.commit(); record["consumed_at"] = consumed; return record
         except BaseException:
             connection.rollback(); raise

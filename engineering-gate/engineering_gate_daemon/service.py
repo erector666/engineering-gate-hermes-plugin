@@ -11,12 +11,12 @@ import signal
 import tempfile
 import time
 
-from engineering_gate_core.models import ApprovalReceipt, TaskState
-from engineering_gate_core.governance_policy import RiskLevel, TrustedNormalizedRiskInput, classify_risk
+from engineering_gate_core.models import ApprovalConsumption, ApprovalReceipt, TaskState
+from engineering_gate_core.governance_policy import RiskLevel, normalize_plan_risk
 from engineering_gate_core.workflow import canonical_plan_digest
 from engineering_gate_core.state_store import _record_from_json
 
-from .approval_store import ApprovalStore
+from .approval_store import ApprovalStore, _receipt_digest
 from .config import load_config
 from .identity import configured_service_ids, require_service_identity
 from .ipc import IpcServer, PROTOCOL_VERSION, ROLE_PERMISSIONS
@@ -132,7 +132,112 @@ class Daemon:
         public = ensure_daemon_key(self.paths)
         self.store = store
         self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
+        self._reconcile_approval_artifacts()
         return store, self._report
+
+    def _reconcile_approval_artifacts(self):
+        """Complete only live, intact, unexpired artifacts matching the current request."""
+        now = _utcnow()
+        connection = self.store._connect()
+        try:
+            rows = connection.execute("SELECT task_id,payload FROM task_state ORDER BY task_id").fetchall()
+        finally:
+            connection.close()
+        for task_id, payload in rows:
+            try:
+                task = _record_from_json(payload)
+                request = task.approval_request
+                if (task.state is TaskState.AWAITING_APPROVAL and request is not None and task.plan is not None
+                        and request.task_id == task.task_id and request.revision == task.revision
+                        and request.digest == task.plan_digest == canonical_plan_digest(task.plan)):
+                    expected = (str(task.task_id), int(task.revision), str(task.plan_digest), request.request_id)
+                    receipts = self.approvals.list_receipts(str(task.task_id))
+                    for item in receipts:
+                        if (item["task_id"], item["plan_revision"], item["plan_digest"], item["approval_request_id"]) != expected:
+                            continue
+                        if (item["receipt_digest"] != _receipt_digest(item)
+                                or item["policy_version"] != self.config.policy.policy_version
+                                or datetime.strptime(item["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) <= now):
+                            continue
+                        decision = item["decision"]
+                        risk = self._current_risk(task)
+                        if decision == "approve" and (item["policy_version"] != self.config.policy.policy_version
+                                or not self.config.policy.requires_human(risk)):
+                            continue
+                        if decision not in ("approve", "deny"):
+                            continue
+                        self.store.record_approval(task.task_id, ApprovalReceipt(
+                            request.request_id, task.task_id, request.revision, request.digest,
+                            task.task.requester, decision == "approve"))
+                        task = self.store.load(task_id)
+                        break
+                    if task.state is TaskState.AWAITING_APPROVAL:
+                        risk = self._current_risk(task)
+                        for item in self.approvals.list_waivers(str(task.task_id)):
+                            if ((item["task_id"], item["plan_revision"], item["plan_digest"], item["approval_request_id"]) == expected
+                                    and item["integrity_digest"] == self.approvals._waiver_digest(item)
+                                    and item["decision"] == "waived" and item["consumed_at"] is None
+                                    and item["policy_version"] == self.config.policy.policy_version
+                                    and item["risk_level"] == risk.value
+                                    and datetime.strptime(item["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) > now
+                                    and not self.config.policy.requires_human(risk)):
+                                self.store.record_approval(task.task_id, ApprovalReceipt(
+                                    request.request_id, task.task_id, request.revision, request.digest,
+                                    task.task.requester, True))
+                                task = self.store.load(task_id)
+                                break
+                if task.state is TaskState.APPROVED and task.approval is not None and task.approval_consumption is not None:
+                    binding = task.approval_consumption
+                    candidates = self.approvals.list_receipts(str(task.task_id)) if binding.kind == "receipt" else self.approvals.list_waivers(str(task.task_id)) if binding.kind == "waiver" else []
+                    found = False
+                    for item in candidates:
+                        expected_id = "receipt_id" if binding.kind == "receipt" else "waiver_id"
+                        if item.get(expected_id) != binding.artifact_id:
+                            continue
+                        expected = (str(task.task_id), int(task.revision), str(task.plan_digest), task.approval.request_id)
+                        actual = (item["task_id"], item["plan_revision"], item["plan_digest"], item["approval_request_id"])
+                        if (actual == expected and item["consumed_at"] is not None
+                                and (self.approvals.receipt_consumption_audited(binding.artifact_id, str(task.task_id)) if binding.kind == "receipt" else self.approvals.waiver_consumption_audited(binding.artifact_id, str(task.task_id)))
+                                and item["policy_version"] == self.config.policy.policy_version
+                                and item["integrity_digest" if binding.kind == "waiver" else "receipt_digest"] ==
+                                    (self.approvals._waiver_digest(item) if binding.kind == "waiver" else _receipt_digest(item))):
+                            found = True
+                            break
+                    if not found:
+                        self.store.clear_approval_consumption(task.task_id)
+                        task = self.store.load(task_id)
+                if task.state is TaskState.APPROVED and task.approval is not None and task.approval_consumption is None:
+                    expected = (str(task.task_id), int(task.revision), str(task.plan_digest), task.approval.request_id)
+                    for item in self.approvals.list_receipts(str(task.task_id)):
+                        risk = self._current_risk(task)
+                        if (item["consumed_at"] is not None and item["decision"] == "approve"
+                                and self.approvals.receipt_consumption_audited(item["receipt_id"], str(task.task_id))
+                                and (item["task_id"], item["plan_revision"], item["plan_digest"], item["approval_request_id"]) == expected
+                                and item["policy_version"] == self.config.policy.policy_version
+                                and self.config.policy.requires_human(risk)
+                                and item["receipt_digest"] == _receipt_digest(item)
+                                and datetime.strptime(item["issued_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                                    <= datetime.strptime(item["consumed_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                                    < datetime.strptime(item["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)):
+                            self._record_consumption(task, "receipt", item["receipt_id"])
+                    for item in self.approvals.list_waivers(str(task.task_id)):
+                        risk = self._current_risk(task)
+                        if (item["consumed_at"] is not None and (item["task_id"], item["plan_revision"], item["plan_digest"], item["approval_request_id"]) == expected
+                                and self.approvals.waiver_consumption_audited(item["waiver_id"], str(task.task_id))
+                                and item["policy_version"] == self.config.policy.policy_version and item["risk_level"] == risk.value
+                                and item["integrity_digest"] == self.approvals._waiver_digest(item)
+                                and datetime.strptime(item["issued_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                                    <= datetime.strptime(item["consumed_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                                    < datetime.strptime(item["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)):
+                            self._record_consumption(task, "waiver", item["waiver_id"])
+            except Exception:
+                # Invalid, stale, or malformed artifacts are inert; startup remains fail-closed.
+                continue
+
+    def _record_consumption(self, task, kind, artifact_id):
+        self.store.record_approval_consumption(task.task_id, ApprovalConsumption(
+            kind, artifact_id, task.task_id, task.revision, task.plan_digest,
+            task.approval_request.request_id if task.approval_request else task.approval.request_id))
 
     def initialize(self):
         with daemon_lock(self.paths):
@@ -197,8 +302,7 @@ class Daemon:
             try:
                 if canonical_plan_digest(task.plan) != task.plan_digest:
                     raise ValueError("canonical plan digest mismatch")
-                operation_kinds = tuple(op.kind for op in task.plan.operations)
-                risk = classify_risk(TrustedNormalizedRiskInput(operation_kinds, len(task.plan.operations))).value
+                risk = normalize_plan_risk(task.plan).value
                 requires_human = self.config.policy.requires_human(RiskLevel(risk))
             except Exception:
                 risk = "unknown"
@@ -255,8 +359,7 @@ class Daemon:
         if task.plan is None or canonical_plan_digest(task.plan) != task.plan_digest:
             raise PermissionError("current canonical plan digest is invalid")
         try:
-            return classify_risk(TrustedNormalizedRiskInput(
-                tuple(op.kind for op in task.plan.operations), len(task.plan.operations)))
+            return normalize_plan_risk(task.plan)
         except Exception as exc:
             raise PermissionError("current plan risk cannot be classified") from exc
 
@@ -295,11 +398,13 @@ class Daemon:
         policy = self.config.policy
         if policy.requires_human(risk):
             raise PermissionError("current policy requires human approval for this risk")
-        return {"consumed": True, "waiver": self.approvals.consume_waiver(
+        consumed = self.approvals.consume_waiver(
             waiver_id=payload["waiver_id"], task_id=payload["task_id"],
             plan_revision=payload["plan_revision"], plan_digest=payload["plan_digest"],
             approval_request_id=payload["approval_request_id"], policy_version=policy.policy_version,
-            risk_level=risk.value, actor_uid=peer.uid)}
+            risk_level=risk.value, actor_uid=peer.uid)
+        self._record_consumption(task, "waiver", payload["waiver_id"])
+        return {"consumed": True, "waiver": consumed}
 
     def _consume_approval(self, peer, payload):
         task = self.store.load(payload["task_id"])
@@ -312,8 +417,7 @@ class Daemon:
         if task.plan is None:
             raise PermissionError("approved task has no current plan")
         try:
-            risk = classify_risk(TrustedNormalizedRiskInput(
-                tuple(op.kind for op in task.plan.operations), len(task.plan.operations)))
+            risk = normalize_plan_risk(task.plan)
         except Exception as exc:
             raise PermissionError("current plan risk cannot be classified") from exc
         if not self.config.policy.requires_human(risk):
@@ -326,6 +430,7 @@ class Daemon:
             plan_revision=payload["plan_revision"], plan_digest=payload["plan_digest"],
             approval_request_id=payload["approval_request_id"], actor_uid=peer.uid,
         )
+        self._record_consumption(task, "receipt", payload["receipt_id"])
         return {"consumed": True, "receipt": receipt}
 
     def _dispatch_request(self, peer, request_id, operation, payload):

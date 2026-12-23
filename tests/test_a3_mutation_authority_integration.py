@@ -14,7 +14,7 @@ from engineering_gate_core.a3_execution import GateWriteService
 from engineering_gate_core.mutation_authority import GateMutationAuthority
 from engineering_gate_core.mutation_authority import ReviewerKeyRegistry
 from engineering_gate_core.state_store import StateStore
-from engineering_gate_core.models import (AcceptanceCriterion, ApprovalReceipt, ApprovalRequest, ExecutionPermit,
+from engineering_gate_core.models import (AcceptanceCriterion, ApprovalConsumption, ApprovalReceipt, ApprovalRequest, ExecutionPermit,
     MutationProposal, MutationScope, NormalizedOperation, OperationKind, Plan, PlanReview, RequesterIdentity,
     ReviewVerdict, TaskState)
 from engineering_gate_core.workflow import (Event, canonical_mutation_proposal_digest, canonical_plan_digest,
@@ -51,6 +51,10 @@ class MutationAuthorityExecutionIntegrationTests(unittest.TestCase):
         self.store.transition("task-1", Event.APPROVAL_REQUESTED, ApprovalRequest(state.task_id, state.revision, state.plan_digest, "request"))
         state = self.store.load("task-1")
         self.store.record_approval("task-1", ApprovalReceipt(state.approval_request.request_id, state.task_id, state.revision, state.plan_digest, state.task.requester, True))
+        state = self.store.load("task-1")
+        self.store.record_approval_consumption("task-1", ApprovalConsumption(
+            "receipt", "fixture-receipt", state.task_id, state.revision, state.plan_digest,
+            state.approval_request.request_id))
         state = self.store.load("task-1")
         self.store.transition("task-1", Event.IMPLEMENTATION_STARTED, ExecutionPermit(state.task_id, state.revision, state.plan_digest, MutationScope((self.op,))))
         state = self.store.load("task-1")

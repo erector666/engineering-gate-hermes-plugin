@@ -54,6 +54,14 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
         fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode)
         try: os.write(fd, data); os.fchown(fd, user.pw_uid, group.gr_gid)
         finally: os.close(fd)
+    # Approvers can read the endpoint pin from the protected runtime directory.
+    pin = paths.socket_dir / "daemon-authorization.pub"
+    fd = os.open(pin, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    try:
+        os.write(fd, key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
+        os.fchown(fd, user.pw_uid, group.gr_gid)
+    finally:
+        os.close(fd)
     from .config import config_payload
     from engineering_gate_core.governance_policy import RiskLevel
     payload = json.dumps(config_payload(

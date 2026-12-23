@@ -66,10 +66,14 @@ def encode_frame(value):
     return struct.pack("!I", len(payload)) + payload
 
 
-def recv_exact(connection, size):
+def recv_exact(connection, size, *, deadline=None):
     chunks = []
     remaining = size
     while remaining:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0: raise ProtocolError("frame deadline exceeded")
+            connection.settimeout(left)
         chunk = connection.recv(remaining)
         if not chunk:
             raise ProtocolError("connection closed before frame completed")
@@ -82,11 +86,11 @@ def send_frame(connection, value):
     connection.sendall(encode_frame(value))
 
 
-def recv_frame(connection):
-    length = struct.unpack("!I", recv_exact(connection, 4))[0]
-    if length < 2 or length > MAX_FRAME_BYTES:
+def recv_frame(connection, *, deadline=None, max_frame_bytes=MAX_FRAME_BYTES):
+    length = struct.unpack("!I", recv_exact(connection, 4, deadline=deadline))[0]
+    if length < 2 or length > max_frame_bytes:
         raise ProtocolError("frame length is invalid or exceeds maximum size")
-    raw = recv_exact(connection, length)
+    raw = recv_exact(connection, length, deadline=deadline)
     try:
         text = raw.decode("utf-8", errors="strict")
         value = json.loads(text, object_pairs_hook=_strict_object,
@@ -208,6 +212,7 @@ def request(socket_path, *, operation, payload, request_id):
     """Send one versioned request to a running daemon and return its response frame."""
     socket_path = Path(socket_path)
     connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    deadline = time.monotonic() + 5.0
     connection.settimeout(5.0)
     try:
         try:
@@ -217,7 +222,8 @@ def request(socket_path, *, operation, payload, request_id):
         try:
             send_frame(connection, {"version": PROTOCOL_VERSION, "request_id": request_id,
                                     "operation": operation, "payload": payload})
-            response = recv_frame(connection)
+            if time.monotonic() >= deadline: raise ProtocolError("request deadline exceeded")
+            response = recv_frame(connection, deadline=deadline)
         except (OSError, ProtocolError) as exc:
             raise IpcUnavailableError("daemon IPC failed") from exc
         if type(response) is not dict or response.get("version") != PROTOCOL_VERSION \
@@ -229,10 +235,14 @@ def request(socket_path, *, operation, payload, request_id):
 
 
 class IpcServer:
-    def __init__(self, paths, dispatch, *, read_timeout=2.0):
+    def __init__(self, paths, dispatch, *, read_timeout=2.0, request_deadline=None, max_frame_bytes=MAX_FRAME_BYTES):
         self.paths = paths
         self.dispatch = dispatch
         self.read_timeout = float(read_timeout)
+        self.request_deadline = float(read_timeout if request_deadline is None else request_deadline)
+        if self.read_timeout <= 0 or self.request_deadline <= 0 or type(max_frame_bytes) is not int or not 2 <= max_frame_bytes <= MAX_FRAME_BYTES:
+            raise ValueError("invalid IPC read/deadline/frame configuration")
+        self.max_frame_bytes = max_frame_bytes
         self._socket = None
 
     def start(self):
@@ -276,7 +286,8 @@ class IpcServer:
         except OSError:
             return False
         with connection:
-            connection.settimeout(self.read_timeout)
+            deadline = time.monotonic() + self.request_deadline
+            connection.settimeout(min(self.read_timeout, self.request_deadline))
             request_id = ""
             try:
                 try:
@@ -285,7 +296,7 @@ class IpcServer:
                     send_frame(connection, error_response("", "peer_auth_failed", str(exc)))
                     return True
                 try:
-                    raw = recv_frame(connection)
+                    raw = recv_frame(connection, deadline=deadline, max_frame_bytes=self.max_frame_bytes)
                 except ProtocolError as exc:
                     send_frame(connection, error_response("", "malformed_request", str(exc)))
                     return True

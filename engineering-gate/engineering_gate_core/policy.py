@@ -125,6 +125,14 @@ def authorize_invocation(state: TaskStateRecord, operation: NormalizedOperation,
         or approval.digest != digest or approval.requester != state.task.requester
     ):
         return block("approval does not bind the current task revision and requester")
+    consumption = state.approval_consumption
+    if consumption is None or consumption.kind not in ("receipt", "waiver") or (
+        consumption.task_id != state.task_id or consumption.revision != state.revision
+        or consumption.digest != digest or consumption.request_id != approval.request_id
+        or state.approval_request is None or consumption.request_id != state.approval_request.request_id
+        or not consumption.artifact_id
+    ):
+        return block("approval artifact has not been durably consumed for the current request")
     if permit is None or (
         permit.task_id != state.task_id or permit.revision != state.revision or permit.digest != digest
     ):

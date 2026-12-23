@@ -127,6 +127,16 @@ class ApprovalReceipt:
     approved: bool
 
 
+@dataclass(frozen=True)
+class ApprovalConsumption:
+    kind: str
+    artifact_id: str
+    task_id: TaskID
+    revision: PlanRevision
+    digest: PlanDigest
+    request_id: str
+
+
 class OperationKind(str, Enum):
     READ = "read"
     WRITE = "write"
@@ -518,6 +528,7 @@ class TaskStateRecord:
     plan_review: PlanReview | None = None
     approval_request: ApprovalRequest | None = None
     approval: ApprovalReceipt | None = None
+    approval_consumption: ApprovalConsumption | None = None
     permit: ExecutionPermit | None = None
     verification: tuple[VerificationResult, ...] = ()
     result_review: ResultReview | None = None
@@ -533,7 +544,7 @@ class TaskStateRecord:
 
 
 __all__ = [
-    "AcceptanceCriterion", "ApprovalReceipt", "ApprovalRequest", "ChildTaskLease", "ExecutionAuditRecord", "ExecutionOutcome", "ExecutionTransactionResult",
+    "AcceptanceCriterion", "ApprovalConsumption", "ApprovalReceipt", "ApprovalRequest", "ChildTaskLease", "ExecutionAuditRecord", "ExecutionOutcome", "ExecutionTransactionResult",
     "Evidence", "EvidenceProvenance", "ObservedCommandEvidence", "ExecutionPermit", "Handoff", "InspectionEvidenceRef",
     "AuthorizationLeaseStatus", "MutationLeaseRecord", "MutationAuthorization", "MutationProposal", "MutationScope", "NormalizedOperation", "OperationKind", "Plan", "PlanDigest",
     "PlanReview", "PlanRevision", "RequesterIdentity", "ResultReview",

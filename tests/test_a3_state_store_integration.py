@@ -13,7 +13,7 @@ from engineering_gate_core.a3_execution import GateWriteService
 from engineering_gate_core.mutation_authority import GateMutationAuthority, ReviewerKeyRegistry
 from datetime import datetime, timezone, timedelta
 from engineering_gate_core.models import (
-    AcceptanceCriterion, ApprovalReceipt, ApprovalRequest, Evidence,
+    AcceptanceCriterion, ApprovalConsumption, ApprovalReceipt, ApprovalRequest, Evidence,
     ExecutionPermit, InspectionEvidenceRef, MutationAuthorization, MutationProposal, MutationScope, NormalizedOperation,
     OperationKind, Plan, PlanReview, RequesterIdentity, ReviewVerdict, TaskState,
 )
@@ -70,6 +70,10 @@ class StateStoreGateWriteIntegrationTests(unittest.TestCase):
         self.store.record_approval("task-1", ApprovalReceipt(
             current.approval_request.request_id, current.task_id, current.revision,
             current.plan_digest, current.task.requester, True))
+        current = self.store.load("task-1")
+        self.store.record_approval_consumption("task-1", ApprovalConsumption(
+            "receipt", "fixture-receipt", current.task_id, current.revision, current.plan_digest,
+            current.approval_request.request_id))
         current = self.store.load("task-1")
         permit = ExecutionPermit(current.task_id, current.revision, current.plan_digest,
                                  MutationScope((self.operation,)))

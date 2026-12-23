@@ -14,7 +14,7 @@ import json
 import math
 from typing import NewType
 
-from .models import OperationKind, TaskState
+from .models import NormalizedOperation, OperationKind, Plan, TaskState
 
 EvidenceDigest = NewType("EvidenceDigest", str)
 
@@ -66,6 +66,50 @@ class TrustedNormalizedRiskInput:
 
 # Backward-compatible name; explicitly a trusted-normalized input type.
 RiskInput = TrustedNormalizedRiskInput
+
+
+def normalize_plan_risk(plan: Plan) -> RiskLevel:
+    """Classify risk from a validated authoritative Plan, including target scope.
+
+    Target checks are deterministic, case-insensitive substring/prefix rules.
+    Noncanonical, absolute, escaping, or explicitly cross-workspace paths are
+    critical; malformed plans fail closed with ValueError.
+    """
+    from pathlib import PureWindowsPath
+    from urllib.parse import urlsplit
+    if type(plan) is not Plan or type(plan.operations) is not tuple or not plan.operations:
+        raise ValueError("a Plan with nonempty normalized operations is required")
+    kinds = []
+    remote = deployment = security = cross = False
+    deploy_tokens = ("deploy/", "deployment", ".github/workflows", "vercel.json", "firebase.json",
+        "dockerfile", "docker-compose", "helm", "k8s", "terraform", "cloudbuild", "serverless", "fly.", "render.", "netlify")
+    security_tokens = ("secrets", "credentials", "auth", "iam", "security", "private-key", "private_key", "private-keys", "private_keys", "firestore.rules", "storage.rules")
+    for op in plan.operations:
+        if (type(op) is not NormalizedOperation or type(op.kind) is not OperationKind or op.kind is OperationKind.UNKNOWN
+                or type(op.target) is not str or not op.target.strip()):
+            raise ValueError("malformed or unknown normalized operation")
+        target = op.target
+        lowered = target.lower()
+        kinds.append(op.kind)
+        parsed = urlsplit(target)
+        scheme = bool(parsed.scheme)
+        if op.kind is OperationKind.DELEGATE or scheme or lowered.startswith(("remote", "mcp", "api", "db", "sql", "http", "https")):
+            remote = True
+        if any(token in lowered for token in deploy_tokens): deployment = True
+        base = lowered.rsplit("/", 1)[-1]
+        if base == ".env" or base.startswith(".env.") or base.endswith((".pem", ".key")) or base in ("id_rsa", "id_ed25519") or any(token in lowered for token in security_tokens):
+            security = True
+        parts = target.split("/")
+        if (not scheme and (target.startswith("/") or PureWindowsPath(target).drive or "\\" in target
+                or any(p in ("", ".", "..") for p in parts))):
+            cross = True
+        if plan.workspace_root:
+            root = str(plan.workspace_root).replace("\\", "/").rstrip("/").lower()
+            if root and root in lowered and target.lower() != root:
+                cross = True
+        if any(token in lowered for token in ("../", "/../", "other-workspace", "another-workspace")):
+            cross = True
+    return classify_risk(TrustedNormalizedRiskInput(tuple(kinds), len(kinds), remote, deployment, security, cross))
 
 
 def classify_risk(value: TrustedNormalizedRiskInput) -> RiskLevel:

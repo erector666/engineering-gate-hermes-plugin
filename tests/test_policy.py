@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engineering-gate"))
 
 from engineering_gate_core.models import (
-    AcceptanceCriterion, ApprovalReceipt, ExecutionPermit, MutationScope,
+    AcceptanceCriterion, ApprovalConsumption, ApprovalReceipt, ApprovalRequest, ExecutionPermit, MutationScope,
     NormalizedOperation, OperationKind, Plan, PlanDigest, PlanRevision,
     RequesterIdentity, TaskState, TaskStateRecord, WorkspaceIdentity,
 )
@@ -29,6 +29,8 @@ class PolicyTests(unittest.TestCase):
             state=TaskState.IMPLEMENTING, revision=PlanRevision(2), history=(), plan=self.plan,
             plan_digest=digest,
             approval=ApprovalReceipt("req", "task-1", PlanRevision(2), digest, self.requester, True),
+            approval_request=ApprovalRequest("task-1", PlanRevision(2), digest, "req"),
+            approval_consumption=ApprovalConsumption("receipt", "fixture-receipt", "task-1", PlanRevision(2), digest, "req"),
             permit=ExecutionPermit("task-1", PlanRevision(2), digest, MutationScope((self.op,))),
         )
 
@@ -71,6 +73,8 @@ class PolicyTests(unittest.TestCase):
         digest = canonical_plan_digest(plan)
         state = replace(self.state, plan=plan, plan_digest=digest,
                         approval=replace(self.state.approval, digest=digest),
+                        approval_request=replace(self.state.approval_request, digest=digest),
+                        approval_consumption=replace(self.state.approval_consumption, digest=digest),
                         permit=replace(self.state.permit, digest=digest, scope=MutationScope((self.op,))))
         self.assertEqual(authorize_invocation(state, other, self.workspace_root).action, PolicyAction.SCOPE_DRIFT)
 
@@ -101,6 +105,8 @@ class PolicyTests(unittest.TestCase):
             digest = canonical_plan_digest(plan)
             state = replace(self.state, plan=plan, plan_digest=digest,
                 approval=replace(self.state.approval, digest=digest),
+                approval_request=replace(self.state.approval_request, digest=digest),
+                approval_consumption=replace(self.state.approval_consumption, digest=digest),
                 permit=replace(self.state.permit, digest=digest,
                     scope=__import__("engineering_gate_core.models", fromlist=["MutationScope"]).MutationScope((op,))))
             result = authorize_invocation(state, op, root)
@@ -121,6 +127,8 @@ class PolicyTests(unittest.TestCase):
             digest = canonical_plan_digest(plan)
             state = replace(self.state, plan=plan, plan_digest=digest,
                 approval=replace(self.state.approval, digest=digest),
+                approval_request=replace(self.state.approval_request, digest=digest),
+                approval_consumption=replace(self.state.approval_consumption, digest=digest),
                 permit=replace(self.state.permit, digest=digest, scope=MutationScope((op,))))
             result = authorize_invocation(state, op, root)
             self.assertEqual(result.action, PolicyAction.BLOCK)

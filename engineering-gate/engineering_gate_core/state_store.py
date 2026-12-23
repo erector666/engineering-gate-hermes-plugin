@@ -169,7 +169,7 @@ def _decode(value, *, allow_legacy_missing=False):
         expected = {f.name for f in fields(cls)}
         actual = set(value) - {"$type"}
         missing = expected - actual
-        allowed = (({"mutation_proposal", "mutation_authorization"} if name == "TaskStateRecord" else
+        allowed = (({"mutation_proposal", "mutation_authorization", "approval_consumption"} if name == "TaskStateRecord" else
                     {"workspace_identity", "verification_commands"} if name == "Plan" else
                     {"provenance"} if name == "Evidence" else
                     {"execution_id"} if name == "ObservedCommandEvidence" else set()) if allow_legacy_missing else set())
@@ -1021,6 +1021,52 @@ class StateStore:
             if str(current.task_id) != str(task_id):
                 raise StateStoreError("task ID does not match stored key")
             updated = record_approval(current, receipt)
+            connection.execute("UPDATE task_state SET payload=? WHERE task_id=?", (_record_json(updated), str(task_id)))
+            connection.commit()
+            return updated
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def record_approval_consumption(self, task_id: TaskID | str, consumption) -> TaskStateRecord:
+        """Persist the artifact-to-current-approved-lifecycle binding."""
+        if type(consumption) is not models.ApprovalConsumption:
+            raise StateStoreError("approval consumption is malformed")
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT payload FROM task_state WHERE task_id=?", (str(task_id),)).fetchone()
+            if row is None:
+                raise StateStoreError("task not found")
+            current = _record_from_json(row[0])
+            if (current.state is not models.TaskState.APPROVED or current.approval is None
+                    or consumption.task_id != current.task_id or consumption.revision != current.revision
+                    or consumption.digest != current.plan_digest or consumption.request_id != current.approval.request_id
+                    or current.approval_request is None or consumption.request_id != current.approval_request.request_id):
+                raise StateStoreError("approval consumption does not match current approved task")
+            if current.approval_consumption is not None and current.approval_consumption != consumption:
+                raise StateStoreError("a different approval artifact is already consumed")
+            updated = replace(current, approval_consumption=consumption)
+            connection.execute("UPDATE task_state SET payload=? WHERE task_id=?", (_record_json(updated), str(task_id)))
+            connection.commit()
+            return updated
+        except BaseException:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def clear_approval_consumption(self, task_id: TaskID | str) -> TaskStateRecord:
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT payload FROM task_state WHERE task_id=?", (str(task_id),)).fetchone()
+            if row is None:
+                raise StateStoreError("task not found")
+            current = _record_from_json(row[0])
+            updated = replace(current, approval_consumption=None)
             connection.execute("UPDATE task_state SET payload=? WHERE task_id=?", (_record_json(updated), str(task_id)))
             connection.commit()
             return updated

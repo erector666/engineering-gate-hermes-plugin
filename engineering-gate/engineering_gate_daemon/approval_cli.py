@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -18,6 +19,7 @@ def _socket_path(args):
 
 
 def _call(args, operation, payload):
+    _authenticate_endpoint(args)
     try:
         response = request(_socket_path(args), operation=operation, payload=payload,
                            request_id=uuid.uuid4().hex)
@@ -26,6 +28,36 @@ def _call(args, operation, payload):
     if not response["ok"]:
         raise SystemExit(f"gate-approval-cli: {response['code']}: {response['error']}")
     return response["data"]
+
+
+def _authenticate_endpoint(args):
+    explicit = getattr(args, "daemon_fingerprint", None)
+    key_setting = getattr(args, "daemon_public_key", None)
+    expected = None
+    if explicit:
+        expected = explicit
+        if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+            raise SystemExit("gate-approval-cli: daemon endpoint pin unavailable: daemon fingerprint must be lowercase SHA-256 hex")
+    if key_setting or not explicit:
+        key_path = (Path(key_setting) if key_setting
+                    else Path(args.socket).parent / "daemon-authorization.pub" if args.socket
+                    else DaemonPaths(Path(args.data_dir)).daemon_public_key)
+        try:
+            raw = key_path.read_bytes()
+            if len(raw) != 32:
+                raise ValueError("daemon public key must contain exactly 32 bytes")
+            digest = hashlib.sha256(raw).hexdigest()
+            if expected is not None and digest != expected:
+                raise ValueError("daemon public key does not match fingerprint pin")
+            expected = expected or digest
+        except (OSError, ValueError) as exc:
+            raise SystemExit(f"gate-approval-cli: daemon endpoint pin unavailable: {exc}") from exc
+    try:
+        health = request(_socket_path(args), operation="health", payload={}, request_id=uuid.uuid4().hex)
+    except (IpcUnavailableError, ProtocolError) as exc:
+        raise SystemExit(f"gate-approval-cli: daemon endpoint authentication failed: {exc}") from exc
+    if not health.get("ok") or type(health.get("data")) is not dict or health["data"].get("daemon_key_fingerprint") != expected:
+        raise SystemExit("gate-approval-cli: daemon endpoint fingerprint mismatch")
 
 
 def _render_plan(task):
@@ -92,6 +124,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="gate-approval-cli")
     parser.add_argument("--socket")
     parser.add_argument("--data-dir", default="/var/lib/engineering-gate")
+    parser.add_argument("--daemon-fingerprint", help="Expected daemon Ed25519 public-key SHA-256 fingerprint")
+    parser.add_argument("--daemon-public-key", help="Trusted daemon raw Ed25519 public-key file")
     sub = parser.add_subparsers(dest="command", required=True)
     pending = sub.add_parser("pending")
     pending.add_argument("--json", action="store_true")

@@ -36,6 +36,7 @@ def sanitize_record(record):
         record,
         approval=None,
         approval_request=None,
+        approval_consumption=None,
         permit=None,
         mutation_proposal=None,
         mutation_authorization=None,

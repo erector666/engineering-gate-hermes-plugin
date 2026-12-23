@@ -165,7 +165,7 @@ def revise_plan(task: TaskStateRecord, plan: Plan) -> TaskStateRecord:
         raise TransitionError("plan edit is only legal in PLAN when an existing plan is present")
     plan = _bind_workspace(plan)
     return replace(task, plan=plan, plan_digest=canonical_plan_digest(plan), revision=PlanRevision(int(task.revision) + 1),
-                   plan_review=None, approval_request=None, approval=None, permit=None,
+                   plan_review=None, approval_request=None, approval=None, approval_consumption=None, permit=None,
                    mutation_proposal=None, mutation_authorization=None,
                    blast_radius=None, result_review=None, handoff=None,
                    history=task.history + (TaskState.PLAN,))
@@ -247,11 +247,11 @@ def transition(task: TaskStateRecord, event: Event, artifact: object | None = No
         # Keep the review that triggered replanning (including its findings), but
         # revoke all authorization and downstream artifacts tied to the old plan.
         updated = replace(updated, blast_radius=None, plan_review=None,
-                          approval_request=None, approval=None, permit=None,
+                          approval_request=None, approval=None, approval_consumption=None, permit=None,
                           mutation_proposal=None, mutation_authorization=None,
                           verification=(), handoff=None)
     if event is Event.PLAN_REVIEW_FAILED:
-        updated = replace(updated, blast_radius=None, approval_request=None, approval=None, permit=None,
+        updated = replace(updated, blast_radius=None, approval_request=None, approval=None, approval_consumption=None, permit=None,
                           mutation_proposal=None, mutation_authorization=None)
     if event is Event.IMPLEMENTATION_FIX_REQUIRED:
         updated = replace(updated, verification=(), mutation_proposal=None, mutation_authorization=None)
@@ -323,7 +323,7 @@ def record_approval(task: TaskStateRecord, receipt: ApprovalReceipt) -> TaskStat
     ) or receipt.requester != task.task.requester:
         raise TransitionError("approval receipt does not match requester-bound request")
     if not receipt.approved:
-        return _move(replace(task, approval=receipt, approval_request=None), TaskState.REJECTED)
+        return _move(replace(task, approval=receipt, approval_request=None, approval_consumption=None), TaskState.REJECTED)
     return _move(replace(task, approval=receipt), TaskState.APPROVED)
 
 

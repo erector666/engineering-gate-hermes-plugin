@@ -64,7 +64,7 @@ def _fixture(tmp_path, *, policy="policy-v1", required=None):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def _seed(paths, env, task_id="task-phase3"):
+def _seed(paths, env, task_id="task-phase3", target="docs/release-notes.md"):
     code = r'''import sys
 from engineering_gate_core.models import *
 from engineering_gate_core.workflow import *
@@ -83,6 +83,7 @@ import sqlite3
 db=sqlite3.connect(p); db.execute("UPDATE task_state SET payload=? WHERE task_id=?", (_record_json(t), str(t.task_id))); db.commit(); db.close()
 print(int(t.revision), str(t.plan_digest), req.request_id)
 '''
+    code = code.replace("docs/release-notes.md", target)
     return subprocess.run([PYTHON, "-c", code, str(paths.state)], env=env,
         preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid), check=True, capture_output=True, text=True).stdout.strip().split()
 
@@ -152,6 +153,16 @@ def test_real_daemon_policy_waiver_and_single_use(tmp_path):
         db = __import__("sqlite3").connect(f"file:{paths.approvals}?mode=ro", uri=True)
         try: assert db.execute("SELECT count(*) FROM policy_waivers").fetchone()[0] == 0
         finally: db.close()
+
+
+def test_sensitive_remote_and_cross_workspace_plans_cannot_use_low_medium_waiver(tmp_path):
+    for target in (".env.production", "https://example.test/api", "../outside"):
+        for root, paths, env, proc in _fixture(tmp_path, policy="low-medium-waiver", required=["high", "critical"]):
+            env = dict(env, EG_SOCKET=str(paths.socket)); revision, digest, _ = _seed(paths, env, target=target)
+            denied = _child(env, NOBODY.pw_uid, NOBODY.pw_gid, "approval.waiver",
+                _binding("task-phase3", revision, digest), [SERVICE.pw_gid])
+            assert denied["ok"] is False
+            assert _state(paths).state.value == "awaiting_approval"
 
 
 def _raw_socket(paths, raw):

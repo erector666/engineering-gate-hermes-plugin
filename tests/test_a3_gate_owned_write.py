@@ -13,7 +13,7 @@ from engineering_gate_core.state_store import StateStore
 from engineering_gate_core.signed_authorization import ReviewerPublicKey, SignedMutationVerdict, DOMAIN_PREFIX, canonical_signed_verdict
 from datetime import datetime, timezone
 from dataclasses import replace
-from engineering_gate_core.models import (AcceptanceCriterion, ApprovalReceipt, ApprovalRequest, ExecutionPermit, MutationProposal, MutationScope, NormalizedOperation, OperationKind, Plan, PlanReview, ReviewVerdict, Task, TaskState, TaskStateRecord, RequesterIdentity)
+from engineering_gate_core.models import (AcceptanceCriterion, ApprovalConsumption, ApprovalReceipt, ApprovalRequest, ExecutionPermit, MutationProposal, MutationScope, NormalizedOperation, OperationKind, Plan, PlanReview, ReviewVerdict, Task, TaskState, TaskStateRecord, RequesterIdentity)
 from engineering_gate_core.workflow import Event, canonical_plan_digest, canonical_mutation_proposal_digest, mutation_argument_digest, record_mutation_proposal, capture_workspace_identity, new_task
 
 
@@ -87,6 +87,9 @@ class GateOwnedWriteTests(unittest.TestCase):
         current = self.store.load(task_id)
         self.store.record_approval(task_id, ApprovalReceipt(current.approval_request.request_id, task_id,
             current.revision, current.plan_digest, current.task.requester, True))
+        current = self.store.load(task_id)
+        self.store.record_approval_consumption(task_id, ApprovalConsumption("receipt", "fixture-" + task_id,
+            current.task_id, current.revision, current.plan_digest, current.approval_request.request_id))
         current = self.store.load(task_id)
         if state is TaskState.APPROVED:
             return current
