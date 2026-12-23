@@ -20,11 +20,12 @@ def _recv_exact(s,n,deadline):
         b.extend(part)
     return bytes(b)
 
-def dispatch(socket_path,manifest,snapshot_path,output_path,*,timeout=120,expected_worker_uid=None,cancellation_marker=None):
+def dispatch(socket_path,manifest,snapshot_path,output_path,*,timeout=120,expected_worker_uid=None,cancellation_marker=None,cancellation_public_key=None):
     if expected_worker_uid is None: raise PermissionError('expected verifier UID is mandatory')
     if not hasattr(socket,'SO_PEERCRED'): raise PermissionError('worker peer authentication unavailable')
     job={'manifest':manifest.payload()|{'digest':manifest.digest},'snapshot_path':str(snapshot_path),'output_path':str(output_path)}
     if cancellation_marker is not None: job['cancellation_marker']=str(cancellation_marker)
+    if cancellation_public_key is not None: job['cancellation_public_key']=str(cancellation_public_key)
     data=json.dumps(job,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
     if len(data)>MAX_FRAME: raise ValueError('worker request oversized')
     s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); deadline=time.monotonic()+timeout

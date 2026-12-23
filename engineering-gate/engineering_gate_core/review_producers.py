@@ -43,7 +43,7 @@ def _jsonable(x):
 def _canon(x): return json.dumps(_jsonable(x),sort_keys=True,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
 def _digest(x): return hashlib.sha256(_canon(x)).hexdigest()
 
-def _produce(state,*,milestone,policy,provider,cache,key_lookup,inspector,now,timing_policy):
+def _produce(state,*,milestone,policy,provider,cache,key_lookup,inspector,now,timing_policy,usage_limits=None):
     expected=TaskState.PLAN_REVIEW if milestone is ReviewMilestone.PLAN_REVIEW else TaskState.VERIFYING
     if state.state is not expected or state.plan is None or state.plan_digest!=canonical_plan_digest(state.plan): raise ValueError("state is not bound to current milestone/plan")
     risk=normalize_plan_risk(state.plan); required=policy.semantic_review_required(milestone,risk)
@@ -81,7 +81,7 @@ def _produce(state,*,milestone,policy,provider,cache,key_lookup,inspector,now,ti
         try: verified=verify(signed); cached=True
         except Exception: signed=None
     if signed is None:
-        req=ReviewRequest(**binding,untrusted_packet=_jsonable({"content_is_untrusted_data":True,"plan":plan_data,"evidence":evidence}))
+        req=ReviewRequest(**binding,untrusted_packet=_jsonable({"content_is_untrusted_data":True,"plan":plan_data,"evidence":evidence}),usage_limits=usage_limits)
         try: signed=provider.review(req,inspector)
         except Exception as e: raise ReviewerUnavailable("semantic reviewer failed") from e
         if type(signed) is not SignedMilestoneReview: raise ReviewerUnavailable("reviewer returned malformed evidence")
@@ -94,7 +94,7 @@ def _produce(state,*,milestone,policy,provider,cache,key_lookup,inspector,now,ti
     art=PlanReview(v,findings) if milestone is ReviewMilestone.PLAN_REVIEW else ResultReview(v,findings)
     return ReviewOutcome(art,v,findings,True,cached,False,ed,verified,signed)
 
-def produce_plan_review(state,*,policy,provider=None,cache=None,key_lookup=None,inspector=None,now=None,timing_policy=None):
-    return _produce(state,milestone=ReviewMilestone.PLAN_REVIEW,policy=policy,provider=provider,cache=cache,key_lookup=key_lookup,inspector=inspector,now=now or datetime.now(timezone.utc),timing_policy=timing_policy)
-def produce_result_review(state,*,policy,provider=None,cache=None,key_lookup=None,inspector=None,now=None,timing_policy=None):
-    return _produce(state,milestone=ReviewMilestone.RESULT_REVIEW,policy=policy,provider=provider,cache=cache,key_lookup=key_lookup,inspector=inspector,now=now or datetime.now(timezone.utc),timing_policy=timing_policy)
+def produce_plan_review(state,*,policy,provider=None,cache=None,key_lookup=None,inspector=None,now=None,timing_policy=None,usage_limits=None):
+    return _produce(state,milestone=ReviewMilestone.PLAN_REVIEW,policy=policy,provider=provider,cache=cache,key_lookup=key_lookup,inspector=inspector,now=now or datetime.now(timezone.utc),timing_policy=timing_policy,usage_limits=usage_limits)
+def produce_result_review(state,*,policy,provider=None,cache=None,key_lookup=None,inspector=None,now=None,timing_policy=None,usage_limits=None):
+    return _produce(state,milestone=ReviewMilestone.RESULT_REVIEW,policy=policy,provider=provider,cache=cache,key_lookup=key_lookup,inspector=inspector,now=now or datetime.now(timezone.utc),timing_policy=timing_policy,usage_limits=usage_limits)

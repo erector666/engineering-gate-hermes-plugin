@@ -69,10 +69,13 @@ class SocketReviewProvider(AIReviewerProvider):
                         reply={"type":"tool_result","id":frame["id"],"ok":True,"result":result}
                     except Exception as e: reply={"type":"tool_result","id":frame.get("id"),"ok":False,"error":type(e).__name__}
                     _send(s,reply); continue
-                required={"type","payload","signature"}; optional={"usage_payload_b64","usage_signature_b64"}
+                optional={"usage_payload_b64","usage_signature_b64"}
+                if type(frame) is not dict: raise ValueError("invalid final reviewer frame")
+                if optional<=set(frame): self.last_usage={'payload':base64.b64decode(frame['usage_payload_b64'],validate=True),'signature':base64.b64decode(frame['usage_signature_b64'],validate=True)}
+                if frame.get('type')=='error': raise ReviewerUnavailable('reviewer reported failure')
+                required={"type","payload","signature"}
                 if frame.get("type")!="signed_review" or not required<=set(frame) or set(frame)-required-optional or bool(set(frame)&optional)!=(optional<=set(frame)): raise ValueError("invalid final reviewer frame")
                 if type(frame["payload"]) is not str or type(frame["signature"]) is not str: raise ValueError("invalid signed evidence encoding")
-                if optional<=set(frame): self.last_usage={'payload':base64.b64decode(frame['usage_payload_b64'],validate=True),'signature':base64.b64decode(frame['usage_signature_b64'],validate=True)}
                 return SignedMilestoneReview(base64.b64decode(frame["payload"],validate=True),base64.b64decode(frame["signature"],validate=True))
         except Exception as e: raise ReviewerUnavailable("review provider transport failed") from e
         finally:

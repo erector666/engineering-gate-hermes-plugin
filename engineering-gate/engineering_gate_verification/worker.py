@@ -51,13 +51,18 @@ def _send_frame(conn,value,deadline):
     conn.settimeout(max(.001,deadline-time.monotonic())); conn.sendall(struct.pack('!I',len(body))+body)
 
 
-def _stream(proc,cap,deadline,cancellation_marker=None):
+def _stream(proc,cap,deadline,cancellation_marker=None,cancellation_public_key=None,expected_binding=None):
     sel=selectors.DefaultSelector(); retained={'stdout':bytearray(),'stderr':bytearray()}; hashes={k:hashlib.sha256() for k in retained}; total=0
     for f,name in ((proc.stdout,'stdout'),(proc.stderr,'stderr')): os.set_blocking(f.fileno(),False); sel.register(f,selectors.EVENT_READ,name)
     over=False; timed=False; cancelled=False
     try:
         while sel.get_map() or proc.poll() is None:
-            if cancellation_marker and Path(cancellation_marker).exists(): cancelled=True; break
+            if cancellation_marker and Path(cancellation_marker).exists():
+                if not cancellation_public_key or not expected_binding: raise PermissionError('signed cancellation key and binding required')
+                from engineering_gate_core.cancellation import verify_cancellation_marker
+                verify_cancellation_marker(cancellation_marker,cancellation_public_key,
+                    task_id=expected_binding['task_id'],plan_revision=expected_binding['plan_revision'],plan_digest=expected_binding['plan_digest'])
+                cancelled=True; break
             left=deadline-time.monotonic()
             if left<=0: timed=True; break
             for key,_ in sel.select(min(left,.1)):
@@ -85,7 +90,7 @@ def _stream(proc,cap,deadline,cancellation_marker=None):
 
 
 def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
-    if type(job)is not dict or set(job) not in ({'manifest','snapshot_path','output_path'},{'manifest','snapshot_path','output_path','cancellation_marker'}): raise ValueError('invalid job schema')
+    if type(job)is not dict or set(job) not in ({'manifest','snapshot_path','output_path'},{'manifest','snapshot_path','output_path','cancellation_marker'},{'manifest','snapshot_path','output_path','cancellation_marker','cancellation_public_key'}): raise ValueError('invalid job schema')
     m=job['manifest']; snapshot=job['snapshot_path']
     fields={'task_id','plan_revision','plan_digest','snapshot_id','snapshot_tree_digest','acceptance_criteria','required_tests','bundle_files','bundle_digest','digest'}
     if type(m)is not dict or set(m)!=fields: raise ValueError('invalid manifest schema')
@@ -96,11 +101,23 @@ def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
     if verify_snapshot(tree)!=m['snapshot_tree_digest']: raise ValueError('snapshot mismatch')
     marker=job.get('cancellation_marker')
     if marker is not None and type(marker) is not str: raise ValueError('invalid cancellation marker')
+    pubkey_path=job.get('cancellation_public_key')
+    cancellation_key=None
+    if pubkey_path is not None:
+        if type(pubkey_path) is not str or not pubkey_path.startswith('/'): raise ValueError('invalid cancellation public key')
+        from pathlib import Path as _Path
+        pubkey_path_obj=_Path(pubkey_path)
+        if not pubkey_path_obj.is_file() or pubkey_path_obj.is_symlink() or len(pubkey_path_obj.read_bytes())!=32: raise ValueError('invalid cancellation public key file')
+        cancellation_key=pubkey_path_obj.read_bytes()
     job_deadline=time.monotonic()+job_timeout_seconds; results=[]
     for t in m['required_tests']:
         started=datetime.now(timezone.utc).isoformat(); result={'test_id':t.get('test_id')}
         try:
-            if marker and Path(marker).exists(): raise InterruptedError('verification cancelled before test start')
+            if marker and Path(marker).exists():
+                if not cancellation_key: raise PermissionError('signed cancellation public key required')
+                from engineering_gate_core.cancellation import verify_cancellation_marker
+                verify_cancellation_marker(marker,cancellation_key,task_id=m['task_id'],plan_revision=m['plan_revision'],plan_digest=m['plan_digest'])
+                raise InterruptedError('verification cancelled before test start')
             required={'test_id','criterion_ids','argv','timeout_seconds','output_cap_bytes','test_file_digests','adapter','required_test_ids'}
             if type(t)is not dict or set(t)!=required or type(t['argv'])is not list or not t['argv'] or any(type(x)is not str or not x for x in t['argv']): raise ValueError('malformed required test')
             if time.monotonic()>=job_deadline: raise TimeoutError('job deadline exceeded')
@@ -115,7 +132,7 @@ def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
             spec=json.dumps({'root':root,'snapshot':str(Path(snapshot).resolve()),'argv':t['argv']},separators=(',',':'))
             command=[unshare,'-Urnmp','--kill-child=SIGKILL','--',sys.executable,'-m','engineering_gate_verification.sandbox_exec',spec]
             proc=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/nonexistent','PYTHONPATH':os.pathsep.join(sys.path)},start_new_session=True,preexec_fn=limits)
-            deadline=min(job_deadline,time.monotonic()+t['timeout_seconds']); code,timed,over,cancelled,retained,digests=_stream(proc,t['output_cap_bytes'],deadline,marker)
+            deadline=min(job_deadline,time.monotonic()+t['timeout_seconds']); code,timed,over,cancelled,retained,digests=_stream(proc,t['output_cap_bytes'],deadline,marker,cancellation_key,{'task_id':m['task_id'],'plan_revision':m['plan_revision'],'plan_digest':m['plan_digest']})
             transcript=(retained['stdout']+retained['stderr']).decode('utf8','replace')
             # TextTestRunner writes its verbose result stream to stderr. Keep stdout
             # project prose out of the acceptance parser entirely.

@@ -74,6 +74,13 @@ def apply_write(*, permit, signature, public_key, workspace, target, content, ex
             os.close(out)
             try:
                 if cancellation_marker and Path(cancellation_marker).exists():
+                    from engineering_gate_core.cancellation import verify_cancellation_marker, CancellationError
+                    try:
+                        verify_cancellation_marker(cancellation_marker, public_key,
+                            task_id=identity["task_id"], plan_revision=identity["plan_revision"],
+                            plan_digest=identity["plan_digest"])
+                    except CancellationError as exc:
+                        raise ExecutionPermitError("invalid cancellation marker") from exc
                     raise PermissionError('task cancelled before worker commit')
                 os.replace(temp,name,src_dir_fd=parent,dst_dir_fd=parent); committed=True
                 os.fsync(parent)

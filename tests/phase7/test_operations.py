@@ -34,7 +34,7 @@ class OperationsTests(unittest.TestCase):
         key=Ed25519PrivateKey.generate(); now=datetime.now(timezone.utc).replace(microsecond=0)
         rec=ReviewerPublicKey('key','reviewer','provider',key.public_key().public_bytes_raw())
         for tokens,tm,cost,cm in ((12,'measured',.2,'measured'),(10,'estimated',None,'unavailable'),(None,'unavailable',None,'unavailable')):
-            p={'schema_version':1,'signature_algorithm':'Ed25519','key_id':'key','task_id':'task','plan_revision':3,'plan_digest':'a'*64,'review_id':'review','provider_id':'provider','model_id':'model','tokens':tokens,'cost_usd':cost,'token_measurement':tm,'cost_measurement':cm,'measured_at':now.strftime('%Y-%m-%dT%H:%M:%SZ')}
+            p={'schema_version':1,'signature_algorithm':'Ed25519','key_id':'key','task_id':'task','plan_revision':3,'plan_digest':'a'*64,'review_id':'review','provider_id':'provider','model_id':'model','request_count':2,'tokens':tokens,'cost_usd':cost,'token_measurement':tm,'cost_measurement':cm,'measured_at':now.strftime('%Y-%m-%dT%H:%M:%SZ')}
             raw=canonical_json(p); sig=key.sign(DOMAIN_PREFIX+raw)
             verified=verify_signed_usage_report(SignedUsageReport(raw,sig),rec,now=now+timedelta(seconds=1),task_id='task',plan_revision=3,plan_digest='a'*64,review_id='review')
             self.assertEqual((verified['token_measurement'],verified['cost_measurement']),(tm,cm))

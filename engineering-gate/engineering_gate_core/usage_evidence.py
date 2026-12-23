@@ -6,7 +6,7 @@ from .review_evidence import canonical_json
 from .signed_authorization import ReviewerPublicKey
 
 DOMAIN_PREFIX=b"engineering-gate:model-usage:v1\0"
-FIELDS=frozenset(('schema_version','signature_algorithm','key_id','task_id','plan_revision','plan_digest','review_id','provider_id','model_id','tokens','cost_usd','token_measurement','cost_measurement','measured_at'))
+FIELDS=frozenset(('schema_version','signature_algorithm','key_id','task_id','plan_revision','plan_digest','review_id','provider_id','model_id','request_count','tokens','cost_usd','token_measurement','cost_measurement','measured_at'))
 _HEX=re.compile(r'[0-9a-f]{64}\Z'); _STAMP=re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\Z')
 @dataclass(frozen=True)
 class SignedUsageReport:
@@ -18,6 +18,7 @@ def validate_usage_payload(p):
     for k in ('key_id','task_id','review_id','provider_id','model_id'):
         if type(p[k])is not str or not p[k] or len(p[k])>256 or not p[k].strip(): raise ValueError('usage identity invalid')
     if type(p['plan_revision'])is not int or p['plan_revision']<0 or type(p['plan_digest'])is not str or not _HEX.fullmatch(p['plan_digest']): raise ValueError('usage binding invalid')
+    if type(p['request_count']) is not int or p['request_count'] < 0: raise ValueError('usage request count invalid')
     if p['tokens'] is not None and (type(p['tokens'])is not int or p['tokens']<0): raise ValueError('usage tokens invalid')
     if p['cost_usd'] is not None and (type(p['cost_usd']) not in (int,float) or not math.isfinite(p['cost_usd']) or p['cost_usd']<0): raise ValueError('usage cost invalid')
     for k in ('token_measurement','cost_measurement'):

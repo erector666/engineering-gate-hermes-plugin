@@ -58,7 +58,7 @@ class OperationsStore:
         if any(type(v) not in (int,float) or v<0 for v in (model_calls,tokens,cost_usd)):raise ValueError('usage must be nonnegative')
         self.db.execute('UPDATE tasks SET model_calls=model_calls+?,tokens=tokens+?,cost=cost+? WHERE task_id=?',(model_calls,tokens,cost_usd,task_id))
     def reserve_model_call(self,task_id,*,binding,request_id,provider_id=None,model_id=None,reserved_tokens=None,reserved_cost=None,model_calls=1):
-        if type(model_calls)is not int or model_calls not in (0,1): raise ValueError('model_calls must be zero or one')
+        if type(model_calls)is not int or model_calls < 0: raise ValueError('model_calls must be nonnegative')
         self.db.execute('BEGIN IMMEDIATE')
         try:
             s=self.check_or_deny(task_id,'model_call',binding); b=s['budget']
@@ -72,7 +72,7 @@ class OperationsStore:
             self.db.execute('COMMIT'); return request_id
         except Exception:
             self.db.execute('ROLLBACK'); raise
-    def reconcile_model_call(self,request_id,*,tokens=None,cost_usd=None,token_measurement='unavailable',cost_measurement='unavailable',provider_id=None,model_id=None,model_calls=None):
+    def reconcile_model_call(self,request_id,*,tokens=None,cost_usd=None,token_measurement='unavailable',cost_measurement='unavailable',provider_id=None,model_id=None,model_calls=None,request_count=None):
         if token_measurement not in ('measured','estimated','unavailable') or cost_measurement not in ('measured','estimated','unavailable'): raise ValueError('invalid usage measurement')
         if tokens is not None and (type(tokens)is not int or tokens<0): raise ValueError('invalid token usage')
         if cost_usd is not None and (type(cost_usd) not in (int,float) or cost_usd<0 or not __import__('math').isfinite(cost_usd)): raise ValueError('invalid cost usage')
@@ -80,9 +80,9 @@ class OperationsStore:
         try:
             r=self.db.execute("SELECT task_id,reserved_tokens,reserved_cost,status,reserved_calls FROM reservations WHERE request_id=?",(request_id,)).fetchone()
             if not r or r[3]!='reserved': raise ValueError('unknown or reconciled reservation')
-            task,rt,rc,_,reserved_calls=r; calls=reserved_calls if model_calls is None else model_calls
-            if type(calls)is not int or calls not in (0,1): raise ValueError('invalid model call count')
-            actual_tokens=int(tokens or 0) if token_measurement!='unavailable' else 0; actual_cost=float(cost_usd or 0) if cost_measurement!='unavailable' else 0.0
+            task,rt,rc,_,reserved_calls=r; calls=(reserved_calls if model_calls is None else model_calls) if request_count is None else request_count
+            if type(calls)is not int or calls < 0: raise ValueError('invalid model call count')
+            actual_tokens=int(tokens or 0) if token_measurement!='unavailable' else rt; actual_cost=float(cost_usd or 0) if cost_measurement!='unavailable' else rc
             self.db.execute('UPDATE tasks SET model_calls=model_calls+?,tokens=tokens+?,cost=cost+? WHERE task_id=?',(calls,actual_tokens,actual_cost,task))
             self.db.execute("UPDATE reservations SET status='reconciled' WHERE request_id=?",(request_id,))
             self.db.execute('INSERT INTO usage(task_id,provider_id,model_id,request_id,tokens,cost,token_measurement,cost_measurement,created) VALUES(?,?,?,?,?,?,?,?,?)',(task,provider_id,model_id,request_id,tokens,cost_usd,token_measurement,cost_measurement,self._now()))
