@@ -1,0 +1,2 @@
+engineering-gate:x:996:996::/var/lib/engineering-gate:/usr/sbin/nologin
+uid=996(engineering-gate) gid=996(engineering-gate) groups=996(engineering-gate)

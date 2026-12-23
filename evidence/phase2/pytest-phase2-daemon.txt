@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-9.0.3, pluggy-1.6.0 -- /root/.hermes/hermes-agent/venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /root/engineering-gate-hermes-plugin-v5
+plugins: anyio-4.15.1
+collecting ... collected 11 items
+
+tests/test_phase2_daemon.py::test_provision_dirs_key_and_unit PASSED     [  9%]
+tests/test_phase2_daemon.py::test_root_run_refused PASSED                [ 18%]
+tests/test_phase2_daemon.py::test_service_daemon_starts_stops_and_releases_lock PASSED [ 27%]
+tests/test_phase2_daemon.py::test_protected_state_permissions_symlink_and_bad_database PASSED [ 36%]
+tests/test_phase2_daemon.py::test_daemon_key_separate_reviewer_public_enrollment PASSED [ 45%]
+tests/test_phase2_daemon.py::test_dry_run_upgrade_backup_restore_and_schema_reject PASSED [ 54%]
+tests/test_phase2_daemon.py::test_legacy_migration_strips_authority_and_dry_run_is_read_only PASSED [ 63%]
+tests/test_phase2_daemon.py::test_agent_uid_cannot_read_or_write_protected_daemon_tree PASSED [ 72%]
+tests/test_phase2_daemon.py::test_reopen_marks_reserved_lease_consumed_uncertain PASSED [ 81%]
+tests/test_phase2_daemon.py::test_actual_v4_schema_migration_backs_up_and_upgrades PASSED [ 90%]
+tests/test_phase2_daemon.py::test_restore_rejects_malformed_backup_and_bad_target PASSED [100%]
+
+- generated xml file: /root/engineering-gate-hermes-plugin-v5/evidence/phase2/pytest-phase2-daemon.xml -
+============================= 11 passed in 25.44s ==============================

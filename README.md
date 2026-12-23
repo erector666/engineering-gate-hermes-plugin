@@ -73,4 +73,4 @@ These tests use synthetic or mocked provider transport; they do not prove live p
 
 ## Status
 
-The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
+The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase2-protected-daemon` branch adds the Phase 2 daemon/state/key-separation skeleton; Phase 3 IPC and later phases are intentionally not implemented. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
