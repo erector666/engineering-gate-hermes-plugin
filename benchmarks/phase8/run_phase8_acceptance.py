@@ -5,7 +5,7 @@ INCOMPLETE, never PASS. Requires a clean committed working tree by default.
 """
 from __future__ import annotations
 
-import argparse, json, math, os, statistics, subprocess, sys
+import argparse, json, math, os, statistics, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -123,6 +123,9 @@ def main():
     if base_evidence.get("status") != "completed" or not base_evidence.get("tasks"):
         raise SystemExit("INCOMPLETE: frozen real-model baseline evidence missing")
     baseline = metrics_from_tasks(base_evidence["tasks"])
+    temp_root = "/dev/shm" if Path("/dev/shm").is_dir() else None
+    if temp_root:
+        tempfile.tempdir = temp_root
     agentic_runs = []
     aggregate_tasks = []
     for rep in range(a.repetitions):
@@ -147,6 +150,7 @@ def main():
         "repetitions": a.repetitions,
         "frozen_baseline": str(ROOT / "evidence/phase1/agentic-baseline-dave-hermes-103.json"),
         "frozen_config": str(ROOT / "benchmarks/phase1/agentic/agentic_config.json"),
+        "temp_workspace_root": temp_root or tempfile.gettempdir(),
         "thresholds": thresholds,
         "candidate_metrics": report["candidate"],
         "baseline_metrics": report["baseline"],
