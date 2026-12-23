@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m pytest -v tests/test_phase3_integration.py tests/test_phase3_ipc_approval.py tests/test_phase2_daemon.py tests/test_phase2_remediation.py tests/test_phase1_policy_contracts.py tests/test_phase1_benchmark_metrics.py --junitxml=evidence/phase3/pytest-phase1-3.xml
+timeout: none (bounded externally)
+started_utc: 2026-12-23T02:56:18Z
+finished_utc: 2026-12-23T02:57:05Z
+exit_code: 0

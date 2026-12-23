@@ -1,0 +1,11 @@
+test_authority_revocation_after_permit_issue_denies_real_store_write (tests.test_a3_state_store_integration.StateStoreGateWriteIntegrationTests.test_authority_revocation_after_permit_issue_denies_real_store_write) ... ok
+test_authorized_write_runs_against_real_store_state (tests.test_a3_state_store_integration.StateStoreGateWriteIntegrationTests.test_authorized_write_runs_against_real_store_state) ... ok
+test_cancellation_before_execute_denies_write (tests.test_a3_state_store_integration.StateStoreGateWriteIntegrationTests.test_cancellation_before_execute_denies_write) ... ok
+test_cancellation_waits_until_filesystem_write_finishes (tests.test_a3_state_store_integration.StateStoreGateWriteIntegrationTests.test_cancellation_waits_until_filesystem_write_finishes) ... ok
+test_replayed_permit_creates_no_second_audit (tests.test_a3_state_store_integration.StateStoreGateWriteIntegrationTests.test_replayed_permit_creates_no_second_audit) ... ok
+test_service_constructor_requires_gate_authority (tests.test_a3_state_store_integration.StateStoreGateWriteIntegrationTests.test_service_constructor_requires_gate_authority) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 31.795s
+
+OK

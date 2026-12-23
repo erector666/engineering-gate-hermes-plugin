@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m unittest tests.test_a3_gate_owned_write.GateOwnedWriteTests.test_missing_nested_parent_is_not_created -v
+timeout: 30s
+started_utc: 2026-12-23T02:41:01Z
+finished_utc: 2026-12-23T02:41:08Z
+exit_code: 0
