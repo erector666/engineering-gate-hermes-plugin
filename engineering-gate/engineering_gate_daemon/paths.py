@@ -102,3 +102,7 @@ class DaemonPaths:
     def worker_socket_dir(self): return self.data_dir.parent / "engineering-gate-worker-run"
     @property
     def worker_socket(self): return self.worker_socket_dir / "worker.sock"
+    @property
+    def verifier_socket_dir(self): return self.data_dir.parent / "engineering-gate-verifier-run"
+    @property
+    def verifier_socket(self): return self.verifier_socket_dir / "verifier.sock"

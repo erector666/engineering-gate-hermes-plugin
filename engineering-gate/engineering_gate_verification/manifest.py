@@ -1,0 +1,64 @@
+"""Protected, canonical verification job manifests."""
+from dataclasses import dataclass
+import hashlib,json,re
+from pathlib import Path
+from engineering_gate_core.workflow import canonical_plan_digest
+
+@dataclass(frozen=True)
+class RequiredTest:
+    test_id:str
+    criterion_ids:tuple[str,...]
+    argv:tuple[str,...]
+    timeout_seconds:int
+    output_cap_bytes:int
+    test_file_digests:tuple[tuple[str,str],...]=()
+    def __post_init__(self):
+        if not self.test_id or not self.criterion_ids or not self.argv or any(type(x)is not str or not x for x in self.argv): raise ValueError('invalid required test')
+        if type(self.timeout_seconds)is not int or not 1<=self.timeout_seconds<=3600: raise ValueError('invalid timeout')
+        if type(self.output_cap_bytes)is not int or not 1<=self.output_cap_bytes<=10_000_000: raise ValueError('invalid output cap')
+
+@dataclass(frozen=True)
+class VerificationManifest:
+    task_id:str
+    plan_revision:int
+    plan_digest:str
+    snapshot_id:str
+    snapshot_tree_digest:str
+    acceptance_criteria:tuple[tuple[str,str],...]
+    required_tests:tuple[RequiredTest,...]
+    digest:str
+    def payload(self):
+        return {'task_id':self.task_id,'plan_revision':self.plan_revision,'plan_digest':self.plan_digest,'snapshot_id':self.snapshot_id,'snapshot_tree_digest':self.snapshot_tree_digest,'acceptance_criteria':[list(x) for x in self.acceptance_criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests]} for t in self.required_tests]}
+
+def _hash(p): return hashlib.sha256(json.dumps(p,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
+def _file_digests(argv,snapshot):
+    out=[]; root=Path(snapshot)
+    for a in argv:
+        p=Path(a)
+        if p.is_absolute() or '..' in p.parts: continue
+        q=root/p
+        if q.is_file(): out.append((p.as_posix(),hashlib.sha256(q.read_bytes()).hexdigest()))
+    return tuple(sorted(set(out)))
+
+def build_manifest(state,snapshot,required_tests=None):
+    from .snapshot import verify_snapshot
+    if state.plan is None or state.plan_digest!=canonical_plan_digest(state.plan): raise ValueError('authoritative state plan digest malformed')
+    if type(state.revision)is not int or state.revision<0: raise ValueError('invalid revision')
+    sd=verify_snapshot(snapshot); sid=snapshot['snapshot_id'] if isinstance(snapshot,dict) else Path(snapshot).name; sp=snapshot['path'] if isinstance(snapshot,dict) else snapshot
+    criteria=tuple((c.criterion_id,c.description) for c in state.plan.acceptance_criteria); known={x[0] for x in criteria}
+    if required_tests is None:
+        commands=state.plan.verification_commands
+        if not commands: raise ValueError('plan has no required verification commands')
+        required_tests=tuple(RequiredTest('test-'+str(i+1),c.criterion_ids,c.argv,c.timeout_seconds,c.output_cap_bytes,_file_digests(c.argv,sp)) for i,c in enumerate(commands))
+    tests=tuple(required_tests)
+    if not tests or len({t.test_id for t in tests})!=len(tests): raise ValueError('missing or duplicate required test')
+    covered=set()
+    for t in tests:
+        if not set(t.criterion_ids)<=known: raise ValueError('unknown criterion')
+        if not t.argv: raise ValueError('missing command')
+        covered.update(t.criterion_ids)
+        for path,dig in t.test_file_digests:
+            if re.fullmatch('[0-9a-f]{64}',dig) is None or hashlib.sha256((Path(sp)/path).read_bytes()).hexdigest()!=dig: raise ValueError('test file digest mismatch')
+    if covered!=known: raise ValueError('incomplete criterion coverage')
+    base=dict(task_id=str(state.task_id),plan_revision=int(state.revision),plan_digest=str(state.plan_digest),snapshot_id=sid,snapshot_tree_digest=sd,acceptance_criteria=criteria,required_tests=tests)
+    return VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':sid,'snapshot_tree_digest':sd,'acceptance_criteria':[list(x) for x in criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests]} for t in tests]}))

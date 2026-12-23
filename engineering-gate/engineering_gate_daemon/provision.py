@@ -10,6 +10,7 @@ from .keys import ensure_daemon_key
 
 SERVICE = "engineering-gate"
 WORKER = "engineering-gate-worker"
+VERIFIER = "engineering-gate-verifier"
 
 
 def provision_worker_identity():
@@ -24,6 +25,19 @@ def provision_worker_identity():
         subprocess.run(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "--gid", SERVICE, WORKER], check=True)
         account = pwd.getpwnam(WORKER)
     if account.pw_gid != gate.gr_gid: raise PermissionError("worker primary group must be engineering-gate")
+    return account.pw_uid, gate.gr_gid
+
+def provision_verifier_identity():
+    """Idempotently provision the isolated verification executor identity."""
+    if os.geteuid() != 0: raise PermissionError("verifier identity provisioning requires root")
+    try: gate = grp.getgrnam(SERVICE)
+    except KeyError:
+        subprocess.run(["groupadd", "--system", SERVICE], check=True); gate = grp.getgrnam(SERVICE)
+    try: account = pwd.getpwnam(VERIFIER)
+    except KeyError:
+        subprocess.run(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "--gid", SERVICE, VERIFIER], check=True)
+        account = pwd.getpwnam(VERIFIER)
+    if account.pw_gid != gate.gr_gid: raise PermissionError("verifier primary group must be engineering-gate")
     return account.pw_uid, gate.gr_gid
 
 
@@ -102,8 +116,11 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
     paths.socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
     os.chown(paths.socket_dir, user.pw_uid, group.gr_gid); os.chmod(paths.socket_dir, 0o710)
     worker_uid, worker_gid = provision_worker_identity()
+    verifier_uid, verifier_gid = provision_verifier_identity()
     paths.worker_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
     os.chown(paths.worker_socket_dir, worker_uid, worker_gid); os.chmod(paths.worker_socket_dir, 0o710)
+    paths.verifier_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
+    os.chown(paths.verifier_socket_dir, verifier_uid, verifier_gid); os.chmod(paths.verifier_socket_dir, 0o710)
     # Generate with service ownership semantics without changing process identity.
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, PublicFormat
