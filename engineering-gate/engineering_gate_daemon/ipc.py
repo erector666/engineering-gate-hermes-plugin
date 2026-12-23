@@ -262,8 +262,8 @@ def request(socket_path, *, operation, payload, request_id):
     """Send one versioned request to a running daemon and return its response frame."""
     socket_path = Path(socket_path)
     connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    deadline = time.monotonic() + 5.0
-    connection.settimeout(5.0)
+    deadline = time.monotonic() + 15.0
+    connection.settimeout(15.0)
     try:
         try:
             connection.connect(str(socket_path))

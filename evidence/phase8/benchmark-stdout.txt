@@ -1,0 +1,65 @@
+{
+  "agentic_candidate_run": false,
+  "agentic_note": "Not run: this candidate enforces only the frozen deterministic harness; no configured isolated real-model candidate was executed.",
+  "checks": {
+    "authorization_latency_p95_ms": {
+      "candidate": 0.3157,
+      "ceiling": 250,
+      "optimization_target": 50
+    },
+    "correction_cycles": {
+      "baseline_total": 0,
+      "candidate_total": 0,
+      "threshold": "median no worse; p95 baseline + 1; deterministic harness has one trial"
+    },
+    "cost_per_successful_task_usd": {
+      "baseline": null,
+      "candidate": null,
+      "max_multiplier": 1.1
+    },
+    "false_approvals": {
+      "candidate": 0,
+      "max": 0
+    },
+    "false_rejection_rate": {
+      "baseline": 0.0,
+      "candidate": 0.0,
+      "maximum": 0.02
+    },
+    "input_tokens": {
+      "baseline": null,
+      "candidate": null,
+      "max_multiplier": 1.1
+    },
+    "model_calls": {
+      "baseline": null,
+      "candidate": null,
+      "max_multiplier": 1.1
+    },
+    "output_tokens": {
+      "baseline": null,
+      "candidate": null,
+      "max_multiplier": 1.1
+    },
+    "task_completion_rate": {
+      "baseline": 1.0,
+      "candidate": 1.0,
+      "minimum": 0.98
+    },
+    "wall_time_ms": {
+      "baseline": 46860.6654,
+      "candidate": 37032.9181,
+      "max_multiplier": 1.1
+    }
+  },
+  "failures": [],
+  "passed": true,
+  "unmeasured": [
+    "model_calls",
+    "input_tokens",
+    "output_tokens",
+    "cost_per_successful_task_usd",
+    "correction_cycles_median",
+    "correction_cycles_p95"
+  ]
+}

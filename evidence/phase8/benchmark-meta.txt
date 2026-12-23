@@ -1,0 +1,4 @@
+date_utc=2026-12-23T22:52:19Z
+head=50e5678a482bab1052764e00819361f1f24c6d18
+command=python3 benchmarks/phase8/run_candidate.py
+source_dirty_at_run=true

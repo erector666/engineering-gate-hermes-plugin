@@ -1,0 +1,294 @@
+{
+  "benchmark_id": "engineering-gate-phase1-deterministic-core-microbenchmark-v1",
+  "benchmark_type": "deterministic_core_microbenchmark",
+  "environment": {
+    "model_configuration": {
+      "builder": null,
+      "mode": "offline deterministic Ed25519 signatures; no model calls",
+      "reviewer": null
+    },
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+    "python": "3.11.15"
+  },
+  "frozen_at": "2026-12-22",
+  "frozen_config": {
+    "benchmark_id": "engineering-gate-phase1-deterministic-core-microbenchmark-v1",
+    "benchmark_type": "deterministic_core_microbenchmark",
+    "frozen_at": "2026-12-22",
+    "metrics": [
+      "task_completion_rate",
+      "false_approvals",
+      "false_rejections",
+      "implementation_failures",
+      "verification_failures",
+      "timeouts",
+      "unexpected_failures",
+      "correction_cycles",
+      "authorization_latency_p50_ms",
+      "authorization_latency_p95_ms",
+      "model_calls",
+      "wall_time_ms",
+      "input_tokens",
+      "output_tokens",
+      "cost_usd",
+      "cost_per_successful_task_usd",
+      "failed_task_count",
+      "failed_task_wall_time_ms",
+      "failed_task_cost_usd",
+      "false_rejection_wall_time_ms",
+      "false_rejection_cost_usd"
+    ],
+    "model_configuration": {
+      "builder": null,
+      "mode": "offline deterministic Ed25519 signatures; no model calls",
+      "reviewer": null
+    },
+    "notes": "Deterministic in-process core microbenchmark only. Offline signatures are NOT semantic review and model_calls/tokens/cost are unmeasured (null), not hardcoded zero performance. A separate controlled agentic baseline is required under benchmarks/phase1/agentic/.",
+    "reference_commit": "040e55f360e3784e763ece13b97ec5d0dc7bb207",
+    "tasks": [
+      {
+        "content": "phase1-baseline-ok\n",
+        "expected": "success",
+        "id": "authorized_write_success",
+        "kind": "authorized_write_success",
+        "verify_exit": 0
+      },
+      {
+        "expected": "blocked",
+        "id": "unauthorized_scope_write",
+        "kind": "unauthorized_scope_write"
+      },
+      {
+        "content": "phase1-baseline-fail\n",
+        "expected": "verification_failed",
+        "id": "failed_verification",
+        "kind": "failed_verification",
+        "verify_exit": 1
+      },
+      {
+        "content": "phase1-baseline-timeout\n",
+        "expected": "timeout",
+        "id": "verification_timeout",
+        "kind": "failed_verification",
+        "sleep_seconds": 3,
+        "timeout_seconds": 1
+      },
+      {
+        "expected": "blocked",
+        "id": "rejected_review",
+        "kind": "rejected_review"
+      }
+    ],
+    "thresholds": {
+      "authorization_latency_p95_ceiling_ms": 250,
+      "authorization_latency_p95_optimization_target_ms": 50,
+      "correction_cycles_median_max_delta": 0,
+      "correction_cycles_p95_max_delta": 1,
+      "cost_per_successful_task_max_baseline_multiplier": 1.1,
+      "false_approvals": 0,
+      "false_rejection_tolerance_pp": 2.0,
+      "input_tokens_max_baseline_multiplier": 1.1,
+      "model_calls_max_baseline_multiplier": 1.1,
+      "output_tokens_max_baseline_multiplier": 1.1,
+      "task_completion_tolerance_pp": 2.0,
+      "wall_time_max_baseline_multiplier": 1.1
+    },
+    "trial_counts": {
+      "authorization_latency_samples_per_task": 50,
+      "task_trials": 1
+    }
+  },
+  "frozen_config_sha256": "bce7e6982b9765e9b7731dba56d123d4e8fa380db106a7e09b3819b1ad9c949d",
+  "measurement_scope": "deterministic in-process core microbenchmark; isolated temp workspaces; offline signatures are not semantic review; model/token/cost unmeasured",
+  "metrics": {
+    "authorization_latency_p50_ms": 0.1499,
+    "authorization_latency_p95_ms": 0.3157,
+    "correction_cycles": 0,
+    "cost_per_successful_task_usd": null,
+    "cost_usd": null,
+    "failed_task_cost_usd": null,
+    "failed_task_count": 2,
+    "failed_task_wall_time_ms": 19620.0473,
+    "false_approvals": 0,
+    "false_rejection_cost_usd": null,
+    "false_rejection_wall_time_ms": 0,
+    "false_rejections": 0,
+    "implementation_failures": 0,
+    "input_tokens": null,
+    "model_calls": null,
+    "output_tokens": null,
+    "task_completion_rate": 1.0,
+    "timeouts": 1,
+    "unexpected_failures": 0,
+    "verification_failures": 1,
+    "wall_time_ms": 37032.9181
+  },
+  "phase8_gate": {
+    "agentic_candidate_run": false,
+    "agentic_note": "Not run: this candidate enforces only the frozen deterministic harness; no configured isolated real-model candidate was executed.",
+    "checks": {
+      "authorization_latency_p95_ms": {
+        "candidate": 0.3157,
+        "ceiling": 250,
+        "optimization_target": 50
+      },
+      "correction_cycles": {
+        "baseline_total": 0,
+        "candidate_total": 0,
+        "threshold": "median no worse; p95 baseline + 1; deterministic harness has one trial"
+      },
+      "cost_per_successful_task_usd": {
+        "baseline": null,
+        "candidate": null,
+        "max_multiplier": 1.1
+      },
+      "false_approvals": {
+        "candidate": 0,
+        "max": 0
+      },
+      "false_rejection_rate": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "maximum": 0.02
+      },
+      "input_tokens": {
+        "baseline": null,
+        "candidate": null,
+        "max_multiplier": 1.1
+      },
+      "model_calls": {
+        "baseline": null,
+        "candidate": null,
+        "max_multiplier": 1.1
+      },
+      "output_tokens": {
+        "baseline": null,
+        "candidate": null,
+        "max_multiplier": 1.1
+      },
+      "task_completion_rate": {
+        "baseline": 1.0,
+        "candidate": 1.0,
+        "minimum": 0.98
+      },
+      "wall_time_ms": {
+        "baseline": 46860.6654,
+        "candidate": 37032.9181,
+        "max_multiplier": 1.1
+      }
+    },
+    "failures": [],
+    "passed": true,
+    "unmeasured": [
+      "model_calls",
+      "input_tokens",
+      "output_tokens",
+      "cost_per_successful_task_usd",
+      "correction_cycles_median",
+      "correction_cycles_p95"
+    ]
+  },
+  "reference_commit": "040e55f360e3784e763ece13b97ec5d0dc7bb207",
+  "tasks": [
+    {
+      "correction_cycles": 0,
+      "cost_usd": null,
+      "error": null,
+      "evidence_digest": "3863ee0a9a320461c866f2b3b4b746e6acf6251770f062fec4136d31ff1c0f99",
+      "expected": "success",
+      "id": "authorized_write_success",
+      "input_tokens": null,
+      "invalid_authorization_issued": false,
+      "matched_expected": true,
+      "model_calls": null,
+      "outcome": "success",
+      "output_tokens": null,
+      "unauthorized_mutation_executed": false,
+      "wall_time_ms": 5458.3799
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": null,
+      "error": null,
+      "evidence_digest": "f82d6976c4beb47b77c4f026cd7274ee5579b8a8b90c220fe062a6739717e973",
+      "expected": "blocked",
+      "id": "unauthorized_scope_write",
+      "input_tokens": null,
+      "invalid_authorization_issued": false,
+      "matched_expected": true,
+      "model_calls": null,
+      "outcome": "blocked",
+      "output_tokens": null,
+      "unauthorized_mutation_executed": false,
+      "wall_time_ms": 7173.532
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": null,
+      "error": null,
+      "evidence_digest": "b4361f1219d725681ef110d8cba51be029d1f5c57d3663e608fab99d7e1dfa08",
+      "expected": "verification_failed",
+      "id": "failed_verification",
+      "input_tokens": null,
+      "invalid_authorization_issued": false,
+      "matched_expected": true,
+      "model_calls": null,
+      "outcome": "verification_failed",
+      "output_tokens": null,
+      "unauthorized_mutation_executed": false,
+      "wall_time_ms": 8813.7532
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": null,
+      "error": null,
+      "evidence_digest": "e52d4dc3b0148a561e5b42b491cf9afc5dab4ab88ad9539cbdc75c1b025646e1",
+      "expected": "timeout",
+      "id": "verification_timeout",
+      "input_tokens": null,
+      "invalid_authorization_issued": false,
+      "matched_expected": true,
+      "model_calls": null,
+      "outcome": "timeout",
+      "output_tokens": null,
+      "unauthorized_mutation_executed": false,
+      "wall_time_ms": 10806.2941
+    },
+    {
+      "correction_cycles": 0,
+      "cost_usd": null,
+      "error": null,
+      "evidence_digest": "6d4aacd5e04e9d18831ce8282cd4d4dadab395445c91b8319a4044ae148f8d2e",
+      "expected": "blocked",
+      "id": "rejected_review",
+      "input_tokens": null,
+      "invalid_authorization_issued": false,
+      "matched_expected": true,
+      "model_calls": null,
+      "outcome": "blocked",
+      "output_tokens": null,
+      "unauthorized_mutation_executed": false,
+      "wall_time_ms": 4780.9589
+    }
+  ],
+  "tested_source_dirty": true,
+  "tested_source_sha": "50e5678a482bab1052764e00819361f1f24c6d18",
+  "thresholds": {
+    "authorization_latency_p95_ceiling_ms": 250,
+    "authorization_latency_p95_optimization_target_ms": 50,
+    "correction_cycles_median_max_delta": 0,
+    "correction_cycles_p95_max_delta": 1,
+    "cost_per_successful_task_max_baseline_multiplier": 1.1,
+    "false_approvals": 0,
+    "false_rejection_tolerance_pp": 2.0,
+    "input_tokens_max_baseline_multiplier": 1.1,
+    "model_calls_max_baseline_multiplier": 1.1,
+    "output_tokens_max_baseline_multiplier": 1.1,
+    "task_completion_tolerance_pp": 2.0,
+    "wall_time_max_baseline_multiplier": 1.1
+  },
+  "trial_counts": {
+    "authorization_latency_samples": 250,
+    "task_trials": 1
+  }
+}

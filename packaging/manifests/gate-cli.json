@@ -1,0 +1,23 @@
+{
+  "capabilities": {
+    "human_approval_channels": [],
+    "inference_cancellation": "supported",
+    "model_escalation": "supported",
+    "mutation_surfaces": [],
+    "unsupported_surfaces": []
+  },
+  "compatibility": {
+    "daemon_protocol": "1",
+    "daemon_version": ">=1.0.0,<2.0.0"
+  },
+  "component": "gate-cli",
+  "dependencies": [
+    "cryptography>=41"
+  ],
+  "entrypoint": "engineering_gate_daemon.cli:main",
+  "protocol_versions": [
+    "1"
+  ],
+  "python": ">=3.11",
+  "version": "1.0.0"
+}

@@ -1,0 +1,29 @@
+{
+  "capabilities": {
+    "human_approval_channels": [],
+    "inference_cancellation": "supported",
+    "model_escalation": "unsupported",
+    "mutation_surfaces": [],
+    "unsupported_surfaces": [
+      "local_execution",
+      "remote_api",
+      "mcp",
+      "database",
+      "deployment"
+    ]
+  },
+  "compatibility": {
+    "daemon_protocol": "1",
+    "daemon_version": ">=1.0.0,<2.0.0"
+  },
+  "component": "verification-worker",
+  "dependencies": [
+    "cryptography>=41"
+  ],
+  "entrypoint": "engineering_gate_verification.worker:main",
+  "protocol_versions": [
+    "1"
+  ],
+  "python": ">=3.11",
+  "version": "1.0.0"
+}

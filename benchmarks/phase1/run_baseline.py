@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from engineering_gate_core.a3_execution import GateWriteService
 from engineering_gate_core.governance_policy import canonical_evidence_digest
 from engineering_gate_core.models import (
-    AcceptanceCriterion, ApprovalReceipt, ApprovalRequest, Evidence, ExecutionPermit,
+    AcceptanceCriterion, ApprovalConsumption, ApprovalReceipt, ApprovalRequest, Evidence, ExecutionPermit,
     Handoff, InspectionEvidenceRef, MutationProposal, MutationScope, NormalizedOperation,
     OperationKind, Plan, PlanReview, RequesterIdentity, ResultReview, ReviewVerdict,
     TaskState, VerificationCommand,
@@ -51,7 +51,8 @@ def _now() -> str:
 
 def _make_workspace_task(base: Path, task_id: str, content: str, verify_exit: int, *,
                          verdict: str = "approve", operation_name: str = "output.txt",
-                         sleep_seconds: int | None = None, timeout_seconds: int = 5):
+                         sleep_seconds: int | None = None, timeout_seconds: int = 5,
+                         consume_approval: bool = False):
     workspace = base / task_id / "workspace"
     workspace.mkdir(parents=True)
     store = StateStore(base / task_id / "state.sqlite3")
@@ -86,6 +87,10 @@ def _make_workspace_task(base: Path, task_id: str, content: str, verify_exit: in
     state = store.load(task_id)
     store.record_approval(task_id, ApprovalReceipt(state.approval_request.request_id, task_id,
         state.revision, state.plan_digest, requester, True))
+    if consume_approval:
+        store.record_approval_consumption(task_id, ApprovalConsumption(
+            "receipt", "phase1-receipt-" + task_id, task_id, state.revision,
+            state.plan_digest, state.approval_request.request_id))
     state = store.load(task_id)
     store.transition(task_id, Event.IMPLEMENTATION_STARTED,
                      ExecutionPermit(task_id, state.revision, state.plan_digest,
@@ -197,7 +202,7 @@ def _source_metadata():
     return {"tested_source_sha": sha, "tested_source_dirty": dirty}
 
 
-def run(config_path: Path) -> dict:
+def run(config_path: Path, *, consume_approval: bool = False) -> dict:
     config = json.loads(config_path.read_text())
     task_results = []
     authorization_samples = []
@@ -216,6 +221,7 @@ def run(config_path: Path) -> dict:
                 verdict=verdict, operation_name=operation_name,
                 sleep_seconds=definition.get("sleep_seconds"),
                 timeout_seconds=int(definition.get("timeout_seconds", 5)),
+                consume_approval=consume_approval,
             )
             for _ in range(max(0, sample_count)):
                 t0 = time.perf_counter_ns()
