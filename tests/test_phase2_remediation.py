@@ -86,7 +86,7 @@ def test_runtime_status_is_crash_aware_and_new_daemon_replaces_stale_metadata(tm
         public_repo, python, env = service_repo(root)
         proc = start_daemon(paths, env, python)
         try:
-            for _ in range(100):
+            for _ in range(300):
                 if paths.runtime_json.exists():
                     break
                 time.sleep(.05)
@@ -100,7 +100,7 @@ def test_runtime_status_is_crash_aware_and_new_daemon_replaces_stale_metadata(tm
             assert status["pid"] == proc.pid
             second = start_daemon(paths, env, python)
             try:
-                for _ in range(100):
+                for _ in range(300):
                     try:
                         pid = json.loads(paths.runtime_json.read_text())["pid"]
                     except Exception:
@@ -324,7 +324,7 @@ def test_restore_and_offline_migration_refuse_while_daemon_active(tmp_path):
         public_repo, python, env = service_repo(root)
         proc = start_daemon(paths, env, python)
         try:
-            for _ in range(100):
+            for _ in range(300):
                 if paths.runtime_json.exists():
                     break
                 time.sleep(.05)

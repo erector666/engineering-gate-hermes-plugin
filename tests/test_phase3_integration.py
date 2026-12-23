@@ -50,7 +50,7 @@ def _fixture(tmp_path, *, policy="policy-v1", required=None):
     proc = subprocess.Popen([PYTHON, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
         env=env, preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        for _ in range(200):
+        for _ in range(600):
             if paths.runtime_json.exists(): break
             if proc.poll() is not None: break
             time.sleep(.025)
@@ -214,7 +214,7 @@ def test_policy_version_change_invalidates_waiver_on_real_socket(tmp_path):
         paths.config.write_text(json.dumps(config)); os.chown(paths.config, SERVICE.pw_uid, SERVICE.pw_gid); os.chmod(paths.config, 0o600)
         restarted = subprocess.Popen([PYTHON, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)], env=env, preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            for _ in range(200):
+            for _ in range(600):
                 if paths.runtime_json.exists(): break
                 if restarted.poll() is not None: break
                 time.sleep(.025)

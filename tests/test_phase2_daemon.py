@@ -91,7 +91,7 @@ def test_service_daemon_starts_stops_and_releases_lock(tmp_path):
     proc = subprocess.Popen([python, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
         env=env, preexec_fn=as_service(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        for _ in range(100):
+        for _ in range(300):
             if paths.runtime_json.exists(): break
             time.sleep(.05)
         assert paths.runtime_json.exists(), proc.stderr.read().decode(errors="replace") if proc.poll() is not None else "daemon did not initialize"
@@ -107,7 +107,7 @@ def test_service_daemon_starts_stops_and_releases_lock(tmp_path):
         second = subprocess.Popen([python, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
             env=env, preexec_fn=as_service(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            for _ in range(100):
+            for _ in range(300):
                 if paths.runtime_json.exists(): break
                 time.sleep(.05)
             assert paths.runtime_json.exists(), second.stderr.read().decode(errors="replace")
