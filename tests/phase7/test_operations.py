@@ -8,6 +8,39 @@ from engineering_gate_core.operations_policy import (OperationalPolicy, TaskBudg
 from engineering_gate_daemon.operations_store import OperationsStore
 
 class OperationsTests(unittest.TestCase):
+    def test_operations_backup_companion_invalidates_restored_authority(self):
+        import sqlite3
+        from engineering_gate_daemon.backup import backup_state,restore_state
+        from engineering_gate_daemon.paths import DaemonPaths
+        from engineering_gate_daemon.state import open_state
+        from engineering_gate_core.models import RequesterIdentity
+        from engineering_gate_core.workflow import new_task
+        with tempfile.TemporaryDirectory() as d:
+            paths=DaemonPaths(Path(d)/'data'); paths.data_dir.mkdir(mode=0o700)
+            store,_=open_state(paths); store.create(new_task('t','objective',RequesterIdentity('u')))
+            ops=OperationsStore(paths.operations); ops.ensure_task('t',1,'a'*64,RiskLevel.LOW,TaskBudget()); ops.request_cancel('t','user','stop')
+            backup=backup_state(paths); companion=backup.with_suffix(backup.suffix+'.operations.sqlite3')
+            self.assertTrue(companion.exists()); ops.db.close(); paths.operations.unlink()
+            result=restore_state(paths,backup); self.assertTrue(result['restored_operations_store'])
+            restored=OperationsStore(paths.operations); state=restored.state('t')
+            self.assertEqual(state['status'],'suspended'); self.assertTrue(state['cancelled']); self.assertFalse(state['escalation_verified'])
+            self.assertEqual(restored.telemetry('t')[-1]['event'],'restore_invalidated')
+            with self.assertRaises(PermissionError): restored.check_or_deny('t','review.plan')
+    def test_signed_usage_report_classification_binding_and_tamper(self):
+        from engineering_gate_core.usage_evidence import DOMAIN_PREFIX,SignedUsageReport,verify_signed_usage_report
+        from engineering_gate_core.review_evidence import canonical_json
+        from engineering_gate_core.signed_authorization import ReviewerPublicKey
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        key=Ed25519PrivateKey.generate(); now=datetime.now(timezone.utc).replace(microsecond=0)
+        rec=ReviewerPublicKey('key','reviewer','provider',key.public_key().public_bytes_raw())
+        for tokens,tm,cost,cm in ((12,'measured',.2,'measured'),(10,'estimated',None,'unavailable'),(None,'unavailable',None,'unavailable')):
+            p={'schema_version':1,'signature_algorithm':'Ed25519','key_id':'key','task_id':'task','plan_revision':3,'plan_digest':'a'*64,'review_id':'review','provider_id':'provider','model_id':'model','tokens':tokens,'cost_usd':cost,'token_measurement':tm,'cost_measurement':cm,'measured_at':now.strftime('%Y-%m-%dT%H:%M:%SZ')}
+            raw=canonical_json(p); sig=key.sign(DOMAIN_PREFIX+raw)
+            verified=verify_signed_usage_report(SignedUsageReport(raw,sig),rec,now=now+timedelta(seconds=1),task_id='task',plan_revision=3,plan_digest='a'*64,review_id='review')
+            self.assertEqual((verified['token_measurement'],verified['cost_measurement']),(tm,cm))
+            with self.assertRaises(Exception): verify_signed_usage_report(SignedUsageReport(raw+b' ',sig),rec,now=now+timedelta(seconds=1))
+            with self.assertRaises(Exception): verify_signed_usage_report(SignedUsageReport(raw,sig),rec,now=now+timedelta(seconds=901))
+        with self.assertRaises(Exception): verify_signed_usage_report(SignedUsageReport(raw,sig),ReviewerPublicKey('wrong','reviewer','provider',key.public_key().public_bytes_raw()),now=now+timedelta(seconds=1))
     def test_policy_and_risk_mapping(self):
         with self.assertRaises(ValueError): TaskBudget(max_tokens=0)
         p=OperationalPolicy(); self.assertEqual(p.budget_for(RiskLevel.HIGH),TaskBudget())
@@ -56,5 +89,25 @@ class OperationsTests(unittest.TestCase):
             s.request_cancel('t','uid:1','stop'); s.request_cancel('t','uid:1','stop again')
             self.assertEqual(len([x for x in s.telemetry('t') if x['event']=='cancel']),1)
             self.assertTrue(s.state('t')['cancelled'])
+
+    def test_model_call_reservation_is_atomic_and_reconciles_classification(self):
+        import threading
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'operations.sqlite3'; a=OperationsStore(path)
+            budget=TaskBudget(max_model_calls=1,max_tokens=10,max_cost_usd=1)
+            a.ensure_task('r',1,'d'*64,RiskLevel.LOW,budget)
+            outcomes=[]; gate=threading.Barrier(2)
+            def reserve(store,rid):
+                gate.wait()
+                local=OperationsStore(path)
+                try: local.reserve_model_call('r',binding=(1,'d'*64),request_id=rid); outcomes.append(rid)
+                except PermissionError: outcomes.append(None)
+            x=threading.Thread(target=reserve,args=(None,'a')); y=threading.Thread(target=reserve,args=(None,'b')); x.start(); y.start(); x.join(); y.join()
+            self.assertEqual(sum(v is not None for v in outcomes),1)
+            rid=next(v for v in outcomes if v)
+            a.reconcile_model_call(rid,tokens=3,cost_usd=None,token_measurement='estimated',cost_measurement='unavailable')
+            self.assertEqual(a.state('r')['model_calls'],1)
+            self.assertEqual(a.state('r')['tokens'],3)
+            self.assertEqual(a.state('r')['usage_breakdown']['estimated'],1)
 
 if __name__=='__main__': unittest.main()

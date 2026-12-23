@@ -38,9 +38,11 @@ class SocketReviewProvider(AIReviewerProvider):
         if type(expected_uid) is not int or expected_uid<0: raise ValueError("expected reviewer uid is required")
         if type(timeout_seconds) not in (int,float) or not 1<=timeout_seconds<=600: raise ValueError("invalid timeout")
         self.path,self._identity,self.expected_uid,self.timeout=path,identity,expected_uid,float(timeout_seconds)
+        self.last_usage=None
     @property
     def identity(self): return self._identity
     def review(self, request, inspector):
+        self.last_usage=None
         deadline=time.monotonic()+self.timeout
         try:
             s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(self.timeout); s.connect(self.path)
@@ -67,8 +69,10 @@ class SocketReviewProvider(AIReviewerProvider):
                         reply={"type":"tool_result","id":frame["id"],"ok":True,"result":result}
                     except Exception as e: reply={"type":"tool_result","id":frame.get("id"),"ok":False,"error":type(e).__name__}
                     _send(s,reply); continue
-                if set(frame)!={"type","payload","signature"} or frame.get("type")!="signed_review": raise ValueError("invalid final reviewer frame")
+                required={"type","payload","signature"}; optional={"usage_payload_b64","usage_signature_b64"}
+                if frame.get("type")!="signed_review" or not required<=set(frame) or set(frame)-required-optional or bool(set(frame)&optional)!=(optional<=set(frame)): raise ValueError("invalid final reviewer frame")
                 if type(frame["payload"]) is not str or type(frame["signature"]) is not str: raise ValueError("invalid signed evidence encoding")
+                if optional<=set(frame): self.last_usage={'payload':base64.b64decode(frame['usage_payload_b64'],validate=True),'signature':base64.b64decode(frame['usage_signature_b64'],validate=True)}
                 return SignedMilestoneReview(base64.b64decode(frame["payload"],validate=True),base64.b64decode(frame["signature"],validate=True))
         except Exception as e: raise ReviewerUnavailable("review provider transport failed") from e
         finally:

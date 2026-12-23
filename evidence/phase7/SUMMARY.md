@@ -1,25 +1,25 @@
-# Phase 7 evidence — 2026-12-23
+# Phase 7 review corrections evidence — 2026-12-23
 
-## Implementation
-
-- Phase 6 review corrections: real configured DeepSeek Chat Completions backend using actual HTTP `/chat/completions` protocol and model-driven `list`/`read` snapshot tool calls; dedicated `engineering-gate-reviewer` OS identity with protected signing key and mutual `SO_PEERCRED` checks; stale plan-review snapshot/material workspace digest enforcement; builder-only `handoff.record` through `HANDOFF_RECORDED` to `COMPLETED`; live DeepSeek prompt-injection/malformed/provider-failure tests.
-- Phase 7: versioned deterministic per-risk operational budgets and signed model-escalation attestation contract; protected `operations.sqlite3` store with WAL/FULL durability, append-only telemetry, correction/no-progress/review-failure counters, usage counters, cancellation, escalation requirements, in-flight tracking and restart reconciliation; daemon checks budgets/status on operational IPC; cancellation marker checked by execution worker immediately before atomic commit; authenticated `operations.status`, `operations.cancel`, `operations.attest_escalation`; handoff/complete telemetry.
-- Existing Phase 4/5/6 protections and lifecycle remain in place.
+Implemented corrections:
+- Signed provider usage/model report (`usage_evidence.py`) bound to task/revision/plan/review, returned over provider transport, verified with reviewer key registry; token/cost measurements explicitly classified as `measured`, `estimated`, or `unavailable`.
+- Atomic pre-dispatch model-call/token/cost reservations in `operations.sqlite3`; dispatched calls reconciled after response (cache/no-call reconciled with zero calls), failed calls reconciled safely. Concurrent reservation test included.
+- Verification jobs accept cancellation marker; worker polls marker before/while streaming controlled subprocess, kills process group, marks cancelled evidence; supervisor rejects cancelled evidence. Execution worker already checks cancellation marker before atomic commit.
+- Escalation attestation persists provider/model/capability target; subsequent model dispatch requires verified escalation and matching signed usage/model report, otherwise suspends/blocks review and transition.
+- `operations.sqlite3` includes protected backup/restore companion with schema v2, append-only trigger validation; restore suspends non-completed restored work, clears in-flight/escalation verification, preserves cancellation/exhaustion counters and records restore telemetry.
+- Expanded Phase 7 tests for usage classes, signed usage verification/tamper, reservations/reconciliation/concurrency, escalation verification, restart recovery, operations backup restore invalidation, and verification worker cancellation.
 
 ## Raw test evidence
 
-Commands run from repository root with `PYTHONPATH=engineering-gate`:
-
-- `python3 -m pytest -q tests/phase7` — **4 passed** (`pytest-phase7.txt`)
-- `python3 -m pytest -q tests/phase6` — **34 passed**, including live DeepSeek provider tests (`pytest-phase6.txt`)
-- Phase 4 focused suite (`test_phase4_e2e`, boundaries, execution_permit, review_backup, review_corrections) — **27 passed** (`pytest-phase4-focused.txt`)
-- Phase 5 focused suite (`test_phase5_e2e`, verification, review_frozen, review_sandbox, review_ipc) — **15 passed** (`pytest-phase5-focused.txt`)
+- `PYTHONPATH=engineering-gate python3 -m pytest -q tests/phase7` — **8 passed** (`pytest-phase7.txt`)
+- `PYTHONPATH=engineering-gate python3 -m pytest -q tests/phase6` — **34 passed** including live DeepSeek tests (`pytest-phase6.txt`)
+- Phase 4 focused suite — **27 passed** (`pytest-phase4-focused.txt`)
+- Phase 5 focused suite — **15 passed** (`pytest-phase5-focused.txt`)
 - Backup regression (`test_phase3_review_backup`, `test_phase4_review_backup`) — **12 passed** (`pytest-backup.txt`)
 
-## Documented limitations
+## Limits
 
-- Provider token/cost usage is not automatically measured by the current provider transport; budgets/counters are enforced when usage is recorded through the daemon-owned operations store. Wall-clock, model-call, correction, review-failure and no-progress limits are enforced.
-- Trusted cancellation prevents a new execution before worker commit via a worker-checked marker and blocks further operations after cancellation; it does not terminate already-running model inference or verification subprocesses, and after-commit outcomes are conservatively uncertain/blocking. This is not claimed as inference termination.
-- Escalation requires a cryptographically verified provider/model attestation bound to task/revision/plan before clearing an escalation suspension; this branch does not automatically re-route external model calls and suspends when mandatory escalation is unavailable.
-- `operations.sqlite3` is not yet included in the existing backup/restore companion set; restore must preserve live operational state.
+- Synchronous daemon IPC loop cannot service a second cancellation request while blocked waiting on verification; cancellation is supported through the out-of-band marker. This is documented in the Phase 7 doc.
+- Usage is recorded only when the provider/response makes it measurable or estimable; unavailable usage releases token/cost reservation but the dispatched model call is still counted.
+- Cancellation does not terminate model inference; after-commit execution remains uncertain/suspended and is never retried.
+- Operations backup companion requires schema v2 and fails closed if missing/tampered when a live operations DB exists.
 - Phase 8 was not started; no deployment or master merge.

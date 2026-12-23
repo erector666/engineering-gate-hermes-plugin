@@ -1,1 +1,1 @@
-Pytest: 4 passed
+Pytest: 8 passed

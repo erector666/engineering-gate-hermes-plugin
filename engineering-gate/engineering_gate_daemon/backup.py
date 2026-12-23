@@ -47,6 +47,29 @@ def _verification_backup_path(target):
     return target.with_suffix(target.suffix + ".verification.sqlite3")
 
 def _reviews_backup_path(target): return target.with_suffix(target.suffix + ".reviews.sqlite3")
+def _operations_backup_path(target): return target.with_suffix(target.suffix + '.operations.sqlite3')
+
+OPERATIONS_COLUMNS={'metadata':('key','value'),'tasks':('task_id','revision','digest','risk','budget','started','status','reason','corrections','no_progress','review_failures','model_calls','tokens','cost','cancelled','escalation_required','escalation_verified','in_flight','escalation_target_provider','escalation_target_model','escalation_capability'),'attempts':('id','task_id','kind','fingerprint','created'),'telemetry':('id','task_id','event','payload','created'),'attestations':('id','task_id','payload','verified','created'),'escalation_requirements':('task_id','reason','required_at'),'cancellations':('task_id','actor','reason','created'),'usage':('id','task_id','provider_id','model_id','request_id','tokens','cost','token_measurement','cost_measurement','created'),'reservations':('request_id','task_id','revision','digest','provider_id','model_id','reserved_calls','reserved_tokens','reserved_cost','status','created')}
+def _validate_operations_database(path):
+    db=sqlite3.connect(path)
+    try:
+        if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok': raise ValueError('operations backup integrity check failed')
+        if {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}!=set(OPERATIONS_COLUMNS): raise ValueError('operations backup tables malformed')
+        for table,cols in OPERATIONS_COLUMNS.items():
+            if tuple(r[1] for r in db.execute('PRAGMA table_info('+table+')'))!=cols: raise ValueError('operations backup columns malformed')
+        m=db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
+        if m!=('2',): raise ValueError('operations backup schema version unsupported')
+        ts={r[0]:(r[1] or '').upper() for r in db.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'")}
+        for name,needle in (('telemetry_no_update','BEFORE UPDATE'),('telemetry_no_delete','BEFORE DELETE')):
+            if name not in ts or needle not in ts[name] or 'RAISE(ABORT' not in ts[name]: raise ValueError('operations append-only telemetry trigger missing/malformed')
+    finally: db.close()
+def _validate_operations_manifest(path):
+    validate_owned_file(path,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='operations backup')
+    mp=_manifest_path(path); validate_owned_file(mp,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='operations backup manifest')
+    try: m=json.loads(mp.read_text())
+    except Exception as e: raise ValueError('operations backup manifest malformed') from e
+    if type(m)is not dict or set(m)!=BACKUP_MANIFEST_FIELDS or m.get('format')!='engineering-gate-operations-backup-v1' or m.get('schema_version')!=2 or m.get('integrity_check')!='ok' or m.get('sha256')!=hashlib.sha256(path.read_bytes()).hexdigest(): raise ValueError('operations backup manifest invalid')
+    _validate_operations_database(path)
 
 def _validate_review_database(path):
     with sqlite3.connect(path) as db:
@@ -217,6 +240,17 @@ def _backup_state_unlocked(paths, destination=None):
                 finally: os.close(rfd)
             finally:
                 try: os.unlink(review_temp)
+                except FileNotFoundError: pass
+        if paths.operations.exists():
+            operations_target=_operations_backup_path(target); ofd,otmp=tempfile.mkstemp(prefix='.operations-backup-',dir=paths.backups); os.fchmod(ofd,0o600); os.close(ofd)
+            try:
+                _copy_sqlite(paths.operations,otmp); _validate_operations_database(Path(otmp)); os.replace(otmp,operations_target); os.chmod(operations_target,0o600)
+                om={'format':'engineering-gate-operations-backup-v1','sha256':hashlib.sha256(operations_target.read_bytes()).hexdigest(),'integrity_check':'ok','schema_version':2}
+                op=_manifest_path(operations_target); fd=os.open(op,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
+                try: os.write(fd,(json.dumps(om,sort_keys=True)+'\n').encode())
+                finally: os.close(fd)
+            finally:
+                try: os.unlink(otmp)
                 except FileNotFoundError: pass
         return target
     finally:
@@ -430,6 +464,10 @@ def _restore_state_unlocked(paths, source):
     if has_review_source:
         review_source=validate_no_symlink_path(review_source,allow_missing=False); _validate_review_manifest(review_source)
     elif paths.reviews.exists(): raise ValueError('review backup companion is missing; refusing restore while live review store exists')
+    operations_source=_operations_backup_path(source); has_operations_source=operations_source.exists() or operations_source.is_symlink()
+    if has_operations_source:
+        operations_source=validate_no_symlink_path(operations_source,allow_missing=False); _validate_operations_manifest(operations_source)
+    elif paths.operations.exists(): raise ValueError('operations backup companion is missing; refusing restore while live operations authority exists')
     fd, temp_path = tempfile.mkstemp(prefix=".restore-", dir=paths.data_dir)
     os.fchmod(fd, 0o600)
     os.close(fd)
@@ -482,6 +520,28 @@ def _restore_state_unlocked(paths, source):
             finally:
                 try: os.unlink(review_temp)
                 except FileNotFoundError: pass
+        if has_operations_source:
+            from .operations_store import OperationsStore
+            operations_temp=paths.data_dir/('.restore-operations-'+next(tempfile._get_candidate_names()))
+            try:
+                _copy_sqlite(operations_source,operations_temp); _validate_operations_database(operations_temp)
+                db=sqlite3.connect(operations_temp)
+                try:
+                    now=datetime.now(timezone.utc).timestamp()
+                    db.execute("UPDATE tasks SET status='suspended',reason='restored backup operational authority invalidated',in_flight='',escalation_verified=0 WHERE status!='completed'")
+                    db.execute("INSERT INTO telemetry(task_id,event,payload,created) SELECT task_id,'restore_invalidated','{}',? FROM tasks",(now,)); db.commit()
+                finally: db.close()
+                for suffix in ('-wal','-shm'):
+                    try: Path(str(operations_temp)+suffix).unlink()
+                    except FileNotFoundError: pass
+                os.chmod(operations_temp,0o600)
+                for suffix in ('-wal','-shm'):
+                    try: Path(str(paths.operations)+suffix).unlink()
+                    except FileNotFoundError: pass
+                os.replace(operations_temp,paths.operations)
+            finally:
+                try: os.unlink(operations_temp)
+                except FileNotFoundError: pass
         return {
             "restored": True,
             "schema_version": schema_version(paths.state),
@@ -491,6 +551,7 @@ def _restore_state_unlocked(paths, source):
             "invalidated_permit_artifacts": bool(has_permit_source),
             "restored_verification_journal": bool(has_verification_source),
             "restored_review_store": bool(has_review_source),
+            "restored_operations_store": bool(has_operations_source),
         }
     finally:
         try:

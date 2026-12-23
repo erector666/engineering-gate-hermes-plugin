@@ -486,6 +486,40 @@ class Daemon:
         if task.state is not expected or int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest'] or task.plan is None or canonical_plan_digest(task.plan)!=task.plan_digest:
             raise PermissionError('review binding is stale or task is at the wrong milestone')
         inspector=None
+        usage_reservation=None
+        ops_state=self.operations.state(str(task.task_id))
+        if ops_state['escalation_required'] and (not ops_state['escalation_verified'] or not ops_state.get('escalation_target_provider') or not ops_state.get('escalation_target_model')):
+            self.operations.suspend(str(task.task_id),'verified escalation target missing'); raise PermissionError('verified escalation target missing')
+        risk_for_usage=self._current_risk(task)
+        semantic_expected=self.config.review_policy.semantic_review_required(__import__('engineering_gate_core.governance_policy',fromlist=['ReviewMilestone']).ReviewMilestone.PLAN_REVIEW if operation=='review.plan' else __import__('engineering_gate_core.governance_policy',fromlist=['ReviewMilestone']).ReviewMilestone.RESULT_REVIEW,risk_for_usage)
+        if semantic_expected:
+            import uuid
+            provider=getattr(self.reviewer_provider,'identity',None)
+            usage_reservation=self.operations.reserve_model_call(str(task.task_id),binding=(int(task.revision),str(task.plan_digest)),request_id=uuid.uuid4().hex,provider_id=getattr(provider,'reviewer_provider',None),model_id=None)
+        def reconcile(result=None):
+            if usage_reservation is None: return
+            called=result is None or (result.semantic_required and not result.cached)
+            if not called:
+                self.operations.reconcile_model_call(usage_reservation,model_calls=0,provider_id=getattr(getattr(self.reviewer_provider,'identity',None),'reviewer_provider',None),model_id=None)
+                return
+            raw=getattr(self.reviewer_provider,'last_usage',None)
+            if raw:
+                try:
+                    from engineering_gate_core.usage_evidence import SignedUsageReport,verify_signed_usage_report
+                    from engineering_gate_core.review_evidence import _pairs
+                    report=SignedUsageReport(raw['payload'],raw['signature']); rp=__import__('json').loads(raw['payload'].decode(),object_pairs_hook=_pairs)
+                    verified=verify_signed_usage_report(report,self.store.get_reviewer_key(rp['key_id']),now=_utcnow(),task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),review_id=result.verified_evidence.review_id if result and result.verified_evidence else None)
+                    if ops_state['escalation_required'] and (verified['provider_id'],verified['model_id'])!=(ops_state['escalation_target_provider'],ops_state['escalation_target_model']): raise ValueError('escalation target mismatch')
+                    self.operations.reconcile_model_call(usage_reservation,tokens=verified['tokens'],cost_usd=verified['cost_usd'],token_measurement=verified['token_measurement'],cost_measurement=verified['cost_measurement'],provider_id=verified['provider_id'],model_id=verified['model_id'])
+                    return
+                except Exception as e:
+                    if ops_state['escalation_required']:
+                        self.operations.reconcile_model_call(usage_reservation,model_calls=1,token_measurement='unavailable',cost_measurement='unavailable',provider_id=getattr(getattr(self.reviewer_provider,'identity',None),'reviewer_provider',None),model_id=None)
+                        self.operations.suspend(str(task.task_id),'escalation usage report missing, invalid or mismatched'); raise PermissionError('escalation usage report invalid') from e
+            if ops_state['escalation_required']:
+                self.operations.reconcile_model_call(usage_reservation,model_calls=1,token_measurement='unavailable',cost_measurement='unavailable',provider_id=getattr(getattr(self.reviewer_provider,'identity',None),'reviewer_provider',None),model_id=None)
+                self.operations.suspend(str(task.task_id),'escalation usage report missing'); raise PermissionError('escalation usage report required')
+            self.operations.reconcile_model_call(usage_reservation,model_calls=1,provider_id=getattr(getattr(self.reviewer_provider,'identity',None),'reviewer_provider',None),model_id=None)
         if operation=='review.plan':
             # Freeze an immutable content snapshot before semantic inspection.
             from engineering_gate_verification.snapshot import create_snapshot
@@ -493,7 +527,10 @@ class Daemon:
             from engineering_gate_verification.snapshot import verify_snapshot
             tree=verify_snapshot(snap)
             inspector=SnapshotInspector(snap['path'],expected_digest=tree)
-            result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
+            try: result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
+            except Exception:
+                reconcile(); raise
+            reconcile(result)
             artifact=result.artifact
             self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
             if artifact.verdict.value!='approved':
@@ -512,7 +549,10 @@ class Daemon:
             tree=verify_snapshot(snapshot)
             if tree!=bound.get('snapshot_tree_digest'): raise PermissionError('verification snapshot tree digest is invalid')
             inspector=SnapshotInspector(snapshot['path'],expected_digest=tree)
-            result=produce_result_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
+            try: result=produce_result_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
+            except Exception:
+                reconcile(); raise
+            reconcile(result)
             artifact=result.artifact
             self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
             from engineering_gate_core.models import ReviewVerdict
@@ -904,7 +944,7 @@ class Daemon:
         try:
             from engineering_gate_verification.supervisor import dispatch
             output=self.paths.runtime/'verification-result.json'
-            observed=dispatch(self.paths.verifier_socket,manifest,snapshot['path'],output,expected_worker_uid=uid)
+            observed=dispatch(self.paths.verifier_socket,manifest,snapshot['path'],output,expected_worker_uid=uid,cancellation_marker=str(self.paths.worker_socket_dir/('cancel-'+str(task.task_id))))
             report=validate_observations(manifest,snapshot['path'],observed)
             evidence=[]
             from engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER

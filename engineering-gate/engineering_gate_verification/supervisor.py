@@ -20,10 +20,11 @@ def _recv_exact(s,n,deadline):
         b.extend(part)
     return bytes(b)
 
-def dispatch(socket_path,manifest,snapshot_path,output_path,*,timeout=120,expected_worker_uid=None):
+def dispatch(socket_path,manifest,snapshot_path,output_path,*,timeout=120,expected_worker_uid=None,cancellation_marker=None):
     if expected_worker_uid is None: raise PermissionError('expected verifier UID is mandatory')
     if not hasattr(socket,'SO_PEERCRED'): raise PermissionError('worker peer authentication unavailable')
     job={'manifest':manifest.payload()|{'digest':manifest.digest},'snapshot_path':str(snapshot_path),'output_path':str(output_path)}
+    if cancellation_marker is not None: job['cancellation_marker']=str(cancellation_marker)
     data=json.dumps(job,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
     if len(data)>MAX_FRAME: raise ValueError('worker request oversized')
     s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); deadline=time.monotonic()+timeout
@@ -62,7 +63,7 @@ def validate_observations(manifest,snapshot,observed):
         r=by.get(t.test_id); ev=r.get('adapter_evidence',{}) if r else {}
         ids=ev.get('observed_test_ids',[]) if type(ev)is dict else []
         expected=set(t.required_test_ids)
-        passed=bool(t.adapter=='python-unittest' and r and r.get('exit_code')==0 and r.get('timed_out') is False and not r.get('skipped') and not r.get('output_over_cap') and type(ev)is dict and ev.get('adapter')==t.adapter and ev.get('passed') is True and expected and expected<=set(ev.get('matched_selectors',[])) and ids and ev.get('failures')==0 and ev.get('skips')==0 and ev.get('errors')==0)
+        passed=bool(t.adapter=='python-unittest' and r and not r.get('cancelled',False) and r.get('exit_code')==0 and r.get('timed_out') is False and not r.get('skipped') and not r.get('output_over_cap') and type(ev)is dict and ev.get('adapter')==t.adapter and ev.get('passed') is True and expected and expected<=set(ev.get('matched_selectors',[])) and ids and ev.get('failures')==0 and ev.get('skips')==0 and ev.get('errors')==0)
         if r:
             for key in ('stdout_digest','stderr_digest'):
                 if type(r.get(key))is not str or len(r[key])!=64 or any(c not in '0123456789abcdef' for c in r[key]): passed=False
@@ -73,6 +74,6 @@ def validate_observations(manifest,snapshot,observed):
 
 class VerificationSupervisor:
     def __init__(self,socket_path,*,expected_worker_uid=None): self.socket_path=socket_path; self.expected_worker_uid=expected_worker_uid
-    def verify(self,state,snapshot,output_path):
-        manifest=build_manifest(state,snapshot); result=dispatch(self.socket_path,manifest,snapshot['path'],output_path,expected_worker_uid=self.expected_worker_uid)
+    def verify(self,state,snapshot,output_path,*,cancellation_marker=None):
+        manifest=build_manifest(state,snapshot); result=dispatch(self.socket_path,manifest,snapshot['path'],output_path,expected_worker_uid=self.expected_worker_uid,cancellation_marker=cancellation_marker)
         return validate_observations(manifest,snapshot['path'],result)

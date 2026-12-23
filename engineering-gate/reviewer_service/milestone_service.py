@@ -111,6 +111,7 @@ class MilestoneReviewService:
     def __init__(self, *, identity:ReviewerProviderIdentity, private_key, backend:ModelBackend):
         if type(identity) is not ReviewerProviderIdentity or not callable(getattr(backend,"review",None)): raise ValueError("identity and backend required")
         self.identity,self.private_key,self.backend=identity,private_key,backend
+        self.last_usage=None
     def review(self, request:ReviewRequest, inspector=None):
         if type(request) is not ReviewRequest: raise ValueError("ReviewRequest required")
         try: result=self.backend.review(request,inspector)
@@ -120,7 +121,28 @@ class MilestoneReviewService:
         choices={"plan_review":{"approve","reject","needs_changes"},"result_review":{"pass","implement_fix","replan"}}
         if type(verdict) is not str or verdict not in choices[request.milestone] or type(findings) is not list or len(findings)>20: raise ValueError("invalid backend response")
         payload={"schema_version":1,"signature_algorithm":"Ed25519","key_id":self.identity.key_id,"review_id":uuid.uuid4().hex,"reviewer_id":self.identity.reviewer_id,"reviewer_provider":self.identity.reviewer_provider,"milestone":request.milestone,"task_id":request.task_id,"plan_revision":request.plan_revision,"plan_digest":request.plan_digest,"evidence_digest":request.evidence_digest,"snapshot_tree_digest":request.snapshot_tree_digest,"risk_level":request.risk_level,"policy_version":request.policy_version,"verdict":verdict,"findings":findings,"reviewed_at":datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")}
-        return sign_milestone_review(payload,self.private_key)
+        signed=sign_milestone_review(payload,self.private_key)
+        self.last_usage=self._usage_report(request,payload['review_id'])
+        return signed
+    def _usage_report(self,request,review_id):
+        import math
+        from engineering_gate_core.usage_evidence import DOMAIN_PREFIX,SignedUsageReport,validate_usage_payload
+        from engineering_gate_core.review_evidence import canonical_json
+        u=getattr(self.backend,'usage',None); provider=getattr(self.backend,'provider_id',self.identity.reviewer_provider); model=getattr(self.backend,'model',getattr(self.backend,'model_id','unknown'))
+        tokens=None; tm='unavailable'; cost=None; cm='unavailable'
+        if type(u)is dict:
+            v=u.get('total_tokens')
+            if type(v)is int and v>=0: tokens=v; tm='measured'
+            v=u.get('cost_usd')
+            if type(v)in (int,float) and math.isfinite(v) and v>=0: cost=v; cm='measured'
+        if tokens is None and type(getattr(self.backend,'estimated_tokens',None))is int and self.backend.estimated_tokens>=0: tokens=self.backend.estimated_tokens; tm='estimated'
+        v=getattr(self.backend,'estimated_cost_usd',None)
+        if cost is None and type(v)in (int,float) and math.isfinite(v) and v>=0: cost=v; cm='estimated'
+        p={'schema_version':1,'signature_algorithm':'Ed25519','key_id':self.identity.key_id,'task_id':request.task_id,'plan_revision':request.plan_revision,'plan_digest':request.plan_digest,'review_id':review_id,'provider_id':provider,'model_id':model,'tokens':tokens,'cost_usd':cost,'token_measurement':tm,'cost_measurement':cm,'measured_at':datetime.now(timezone.utc).replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')}
+        validate_usage_payload(p); raw=canonical_json(p)
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        key=self.private_key if isinstance(self.private_key,Ed25519PrivateKey) else Ed25519PrivateKey.from_private_bytes(self.private_key)
+        return {'payload':raw,'signature':key.sign(DOMAIN_PREFIX+raw)}
 
 class _RemoteInspector:
     """Inspector proxy whose only authority is the daemon's four read tools."""
@@ -177,7 +199,10 @@ def serve_milestone_reviews(path, service, *, authorized_daemon_uid, socket_gid=
                     if type(frame) is not dict or set(frame)!={"type","request"} or frame["type"]!="review_request" or type(frame["request"]) is not dict: raise ValueError("malformed review request")
                     request=ReviewRequest(**frame["request"])
                     signed=service.review(request,_RemoteInspector(conn,deadline))
-                    _send(conn,{"type":"signed_review","payload":base64.b64encode(signed.canonical_payload).decode("ascii"),"signature":base64.b64encode(signed.signature).decode("ascii")})
+                    usage=service.last_usage
+                    frame={"type":"signed_review","payload":base64.b64encode(signed.canonical_payload).decode("ascii"),"signature":base64.b64encode(signed.signature).decode("ascii")}
+                    if usage is not None: frame.update(usage_payload_b64=base64.b64encode(usage['payload']).decode('ascii'),usage_signature_b64=base64.b64encode(usage['signature']).decode('ascii'))
+                    _send(conn,frame)
                 except Exception:
                     try: _send(conn,{"type":"error","error":"review_failed"})
                     except Exception: pass
