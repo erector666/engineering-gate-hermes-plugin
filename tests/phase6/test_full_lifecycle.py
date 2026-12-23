@@ -5,7 +5,7 @@ import pytest
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(Path.cwd()/'engineering-gate'))
 from engineering_gate_daemon.paths import DaemonPaths
-from engineering_gate_daemon.provision import provision, provision_protected_workspace, provision_worker_identity, provision_verifier_identity
+from engineering_gate_daemon.provision import provision, provision_protected_workspace, provision_worker_identity, provision_verifier_identity, provision_reviewer_identity
 from engineering_gate_daemon.ipc import request
 from engineering_gate_core.signed_authorization import ReviewerPublicKey
 from engineering_gate_core.state_store import StateStore
@@ -35,8 +35,8 @@ class RealBackend(ModelBackend):
 
 @pytest.mark.skipif(os.geteuid()!=0,reason='real OS boundary test requires root')
 def test_real_daemon_review_approval_execution_verification_handoff():
- provision_worker_identity(); provision_verifier_identity()
- worker=pwd.getpwnam('engineering-gate-worker'); verifier=pwd.getpwnam('engineering-gate-verifier')
+ provision_worker_identity(); provision_verifier_identity(); provision_reviewer_identity()
+ worker=pwd.getpwnam('engineering-gate-worker'); verifier=pwd.getpwnam('engineering-gate-verifier'); reviewer=pwd.getpwnam('engineering-gate-reviewer')
  root=Path(tempfile.mkdtemp(prefix='eg-phase6-')); os.chmod(root,0o755)
  workspace=root/'workspace'; (workspace/'secrets').mkdir(parents=True); (workspace/'tests').mkdir(); (workspace/'secrets/out.txt').write_text('old')
  (workspace/'tests/__init__.py').write_text('')
@@ -48,13 +48,18 @@ def test_real_daemon_review_approval_execution_verification_handoff():
  public=reviewer_key.public_key().public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw)
  identity=ReviewerProviderIdentity('phase6-key','independent-reviewer','test-backend')
  seedkey=f"from engineering_gate_core.state_store import StateStore; from engineering_gate_core.signed_authorization import ReviewerPublicKey; StateStore({str(paths.state)!r})._register_reviewer_key(ReviewerPublicKey('phase6-key','independent-reviewer','test-backend',bytes.fromhex('{public.hex()}')))"
- reviewer_socket=root/'review.sock'; stop=threading.Event(); server=threading.Thread(target=serve_milestone_reviews,args=(str(reviewer_socket),MilestoneReviewService(identity=identity,private_key=reviewer_key,backend=RealBackend())),kwargs={'authorized_daemon_uid':SERVICE.pw_uid,'socket_gid':SERVICE.pw_gid,'stop_event':stop},daemon=True); server.start()
+ reviewer_dir=root/'reviewer'; reviewer_dir.mkdir(mode=0o710); os.chown(reviewer_dir,reviewer.pw_uid,SERVICE.pw_gid); os.chmod(reviewer_dir,0o710)
+ reviewer_socket=reviewer_dir/'review.sock'; reviewer_key_path=reviewer_dir/'reviewer.key'; reviewer_key_path.write_bytes(reviewer_key.private_bytes(__import__('cryptography.hazmat.primitives.serialization',fromlist=['Encoding']).Encoding.Raw,__import__('cryptography.hazmat.primitives.serialization',fromlist=['PrivateFormat']).PrivateFormat.Raw,__import__('cryptography.hazmat.primitives.serialization',fromlist=['NoEncryption']).NoEncryption())); os.chown(reviewer_key_path,reviewer.pw_uid,reviewer.pw_gid); os.chmod(reviewer_key_path,0o600)
+ repo=root/'repo'; shutil.copytree(ROOT/'engineering-gate',repo/'engineering-gate')
+ reviewer_env=dict(os.environ,PYTHONPATH=str(repo/'engineering-gate'))
+ server=subprocess.Popen([PYTHON,'-c',f"import sys;sys.path.insert(0,{str(ROOT/'engineering-gate')!r}); from reviewer_service.milestone_service import *; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; from pathlib import Path; serve_milestone_reviews({str(reviewer_socket)!r},MilestoneReviewService(identity=ReviewerProviderIdentity('phase6-key','independent-reviewer','test-backend'),private_key=Ed25519PrivateKey.from_private_bytes(Path({str(reviewer_key_path)!r}).read_bytes()),backend=type('B',(ModelBackend,),{{'review':lambda self,request,inspector: (inspector.list('.') and inspector.read('tests/test_acceptance.py',0,4096) and {{'verdict':'approve' if request.milestone=='plan_review' else 'pass','findings':[]}})}})()),authorized_daemon_uid={SERVICE.pw_uid},socket_gid={SERVICE.pw_gid})"],env=reviewer_env,preexec_fn=drop(reviewer.pw_uid,reviewer.pw_gid),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  for _ in range(200):
   if reviewer_socket.exists(): break
   time.sleep(.01)
- cfg={'version':1,'socket':str(reviewer_socket),'expected_uid':os.geteuid(),'key_id':identity.key_id,'reviewer_id':identity.reviewer_id,'reviewer_provider':identity.reviewer_provider,'timeout_seconds':10}
+ denied=subprocess.run([PYTHON,'-c',f"open({str(reviewer_key_path)!r},'rb').read()"],env=reviewer_env,preexec_fn=drop(SERVICE.pw_uid,SERVICE.pw_gid),capture_output=True); assert denied.returncode!=0
+ cfg={'version':1,'socket':str(reviewer_socket),'expected_uid':reviewer.pw_uid,'key_id':identity.key_id,'reviewer_id':identity.reviewer_id,'reviewer_provider':identity.reviewer_provider,'timeout_seconds':10}
  paths.reviewer_config.write_text(json.dumps(cfg)); os.chown(paths.reviewer_config,SERVICE.pw_uid,SERVICE.pw_gid); os.chmod(paths.reviewer_config,0o600)
- repo=root/'repo'; shutil.copytree(ROOT/'engineering-gate',repo/'engineering-gate'); env=dict(os.environ,PYTHONPATH=str(repo/'engineering-gate'))
+ env=dict(os.environ,PYTHONPATH=str(repo/'engineering-gate'))
  p=subprocess.run([PYTHON,'-c',seedkey],env=env,preexec_fn=drop(SERVICE.pw_uid,SERVICE.pw_gid),capture_output=True,text=True); assert p.returncode==0,p.stderr
  procs=[]
  try:
@@ -89,21 +94,31 @@ s.transition(t.task_id,Event.PLAN_RECORDED,p); s.transition(t.task_id,Event.BLAS
   def state():
    q=subprocess.run([PYTHON,'-c',read_state],env=env,preexec_fn=drop(SERVICE.pw_uid,SERVICE.pw_gid),capture_output=True,text=True); assert q.returncode==0,q.stderr; v=json.loads(q.stdout); return {'revision':v[0],'digest':v[1],'state':v[2],'approval':v[3],'permit':v[4],'handoff':v[5]}
   st=state(); bind={'task_id':'phase6-task','plan_revision':st['revision'],'plan_digest':st['digest']}
-  reviewed=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'review.plan',bind,paths,[SERVICE.pw_gid]); assert reviewed['ok'] and reviewed['data']['state']=='awaiting_approval',reviewed
+  reviewed=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'review.plan',bind,paths,[SERVICE.pw_gid]); assert reviewed['ok'] and reviewed['data']['state']=='awaiting_approval',(reviewed,server.poll(),server.stderr.read1(4096) if server.poll() is not None else b'')
   st=state(); assert not st['approval'] and not st['permit'] and st['state']=='awaiting_approval'
   req=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'approval.request',bind,paths,[SERVICE.pw_gid]); assert req['ok'],req
   binding={**bind,'approval_request_id':req['data']['request_id']}
+  fixture=workspace/'tests/test_acceptance.py'; original=fixture.read_bytes(); fixture.write_bytes(original+b'\n# changed after plan review\n')
+  stale=child(env,0,0,'approval.decide',{**binding,'decision':'approve'},paths); assert not stale['ok'] and 'stale plan review' in stale['error'],stale
+  fixture.write_bytes(original)
   dec=child(env,0,0,'approval.decide',{**binding,'decision':'approve'},paths); assert dec['ok'],dec
   consumed=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'approval.consume',{**binding,'receipt_id':dec['data']['receipt_id']},paths,[SERVICE.pw_gid]); assert consumed['ok'],consumed
   frozen=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'verification.freeze',bind,paths,[SERVICE.pw_gid]); assert frozen['ok'],frozen
+  fixture.write_bytes(original+b'\nchanged after approval\n')
+  stale_exec=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'execution.apply',{**binding,'operation_kind':'write','target':'secrets/out.txt','content':'approved phase6'},paths,[SERVICE.pw_gid]); assert not stale_exec['ok'] and 'stale plan review' in stale_exec['error'],stale_exec
+  fixture.write_bytes(original)
   applied=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'execution.apply',{**binding,'operation_kind':'write','target':'secrets/out.txt','content':'approved phase6'},paths,[SERVICE.pw_gid]); assert applied['ok'],applied
   assert (workspace/'secrets/out.txt').read_text()=='approved phase6'
   verified=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'verification.run',bind,paths,[SERVICE.pw_gid]); assert verified['ok'] and verified['data']['accepted'],verified
   st=state(); assert st['state']=='verifying'
   result=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'review.result',bind,paths,[SERVICE.pw_gid]); assert result['ok'] and result['data']['state']=='handoff',result
   st=state(); assert st['state']=='handoff' and not st['handoff']
+  done=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'handoff.record',bind,paths,[SERVICE.pw_gid]); assert done['ok'] and done['data']['state']=='completed',done
+  st=state(); assert st['state']=='completed' and st['handoff'] and Path(done['data']['handoff_artifact']).is_file()
+  wrong_state=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'handoff.record',bind,paths,[SERVICE.pw_gid]); assert not wrong_state['ok'],wrong_state
   rows=__import__('sqlite3').connect(f"file:{paths.reviews}?mode=ro",uri=True).execute('select cache_key,payload_digest,record_json from review_evidence').fetchall(); assert len(rows)==2
  finally:
   for proc in procs:
    if proc.poll() is None: proc.terminate(); proc.wait(timeout=5)
-  stop.set(); server.join(timeout=2); shutil.rmtree(root,ignore_errors=True)
+  if server.poll() is None: server.terminate(); server.wait(timeout=3)
+  shutil.rmtree(root,ignore_errors=True)

@@ -32,6 +32,20 @@ def _scan(root):
 
 def tree_digest(path): return _scan(path)[0]
 
+def material_workspace_digest(path):
+    """Digest current material paths/content using immutable snapshot mode normalization."""
+    root=Path(path).absolute(); entries=[]
+    _scan(root)
+    for p in sorted(root.rglob('*'),key=lambda x:x.relative_to(root).as_posix()):
+        s=p.lstat(); rel=p.relative_to(root).as_posix()
+        if stat.S_ISDIR(s.st_mode): entries.append({'path':rel,'kind':'dir','mode':0o550,'digest':None})
+        else:
+            h=hashlib.sha256()
+            with p.open('rb') as f:
+                for b in iter(lambda:f.read(131072),b''): h.update(b)
+            entries.append({'path':rel,'kind':'file','mode':0o550 if s.st_mode&0o111 else 0o440,'digest':h.hexdigest()})
+    return hashlib.sha256(json.dumps(entries,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
 def create_snapshot(source_workspace,destination_root):
     src=Path(source_workspace); dstroot=Path(destination_root)
     _scan(src)

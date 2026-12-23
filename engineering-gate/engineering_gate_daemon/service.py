@@ -464,8 +464,13 @@ class Daemon:
     def _require_semantic_plan_review(self, task):
         from engineering_gate_core.governance_policy import ReviewMilestone
         risk=self._current_risk(task)
-        if self.config.review_policy.semantic_review_required(ReviewMilestone.PLAN_REVIEW,risk) and not self.review_store.has_binding(str(task.task_id),int(task.revision),str(task.plan_digest),'plan_review',key_lookup=self.store.get_reviewer_key,policy_version=self.config.review_policy.policy_version,now=_utcnow()):
-            raise PermissionError('current plan lacks accepted semantic review evidence')
+        if self.config.review_policy.semantic_review_required(ReviewMilestone.PLAN_REVIEW,risk):
+            reviewed=self.review_store.has_binding(str(task.task_id),int(task.revision),str(task.plan_digest),'plan_review',key_lookup=self.store.get_reviewer_key,policy_version=self.config.review_policy.policy_version,now=_utcnow(),return_snapshot=True)
+            if type(reviewed) is not str or len(reviewed)!=64: raise PermissionError('current plan lacks accepted semantic review snapshot evidence')
+            from engineering_gate_verification.snapshot import material_workspace_digest
+            try: current=material_workspace_digest(task.plan.workspace_root)
+            except Exception as exc: raise PermissionError('stale plan review: workspace cannot be verified') from exc
+            if current!=reviewed: raise PermissionError('stale plan review: workspace material changed after review')
 
     def _milestone_review(self, operation, payload):
         from engineering_gate_core.governance_policy import ReviewMilestone
@@ -803,7 +808,26 @@ class Daemon:
             return self._verification_run(payload)
         if operation in ("review.plan","review.result"):
             return self._milestone_review(operation,payload)
+        if operation == "handoff.record": return self._record_handoff(payload)
         raise PermissionError("operation is not permitted")
+
+    def _record_handoff(self,payload):
+        from engineering_gate_core.models import Evidence,Handoff,TaskState
+        from engineering_gate_core.workflow import Event
+        task=self.store.load(payload['task_id'])
+        if task.state is not TaskState.HANDOFF or task.plan is None or task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest'] or canonical_plan_digest(task.plan)!=task.plan_digest:
+            raise PermissionError('handoff binding is stale or task is not awaiting handoff')
+        if task.result_review is None or task.result_review.verdict.value!='pass' or not task.verification:
+            raise PermissionError('passed result review and verification are required for handoff')
+        verification_digest=hashlib.sha256(json.dumps(_jsonable(task.verification),sort_keys=True,separators=(',',':')).encode()).hexdigest()
+        evidence=(Evidence('plan:'+str(task.plan_digest),'authoritative approved plan'),Evidence('verification:'+verification_digest,'daemon accepted verification evidence'),Evidence('result-review:'+str(task.plan_digest),'passed semantic result review'))
+        artifact=Handoff('Completed verified task '+str(task.task_id),evidence)
+        updated=self.store.transition(task.task_id,Event.HANDOFF_RECORDED,artifact)
+        target=self.paths.data_dir/'handoffs'/str(task.task_id)
+        target.parent.mkdir(mode=0o700,parents=True,exist_ok=True); raw=json.dumps({'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'summary':artifact.summary,'evidence':[{'evidence_id':x.evidence_id,'description':x.description} for x in evidence]},sort_keys=True,separators=(',',':')).encode()
+        fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
+        with os.fdopen(fd,'wb') as f: f.write(raw)
+        return {'state':updated.state.value,'handoff_artifact':str(target)}
 
     def _verification_run(self,payload):
         task=self.store.load(payload['task_id'])

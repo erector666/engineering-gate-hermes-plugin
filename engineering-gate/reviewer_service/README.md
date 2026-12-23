@@ -1,5 +1,13 @@
 # Reviewer Service v1 (operator-run, separate process)
 
+## Phase 6 milestone reviewer
+
+`reviewer_service.milestone_service` also provides the Phase 6 socket process. Provision the OS account with `provision_reviewer_identity()` and place its Ed25519 private key and service JSON files in a reviewer-owned private directory. The reviewer socket directory must be reviewer-owned, group `engineering-gate`, mode `0710` (or private `0700` when no shared group is used); the socket is mode `0660`. Both daemon and reviewer require Linux `SO_PEERCRED` and check the other service UID.
+
+Launch with `PYTHONPATH=engineering-gate python -m reviewer_service.milestone_service --socket /run/engineering-gate-reviewer/review.sock --daemon-uid DAEMON_UID --socket-gid GATE_GID --identity /secure/reviewer/identity.json --private-key-file /secure/reviewer/reviewer.key --backend-config /secure/reviewer/backend.json`. Identity JSON has exactly `key_id`, `reviewer_id`, and `reviewer_provider`. Backend JSON has exactly `base_url`, `model`, `provider_id`, `api_key_file`, `timeout`, and `require_tools`. Identity, backend config, private key, and API key are regular files owned by the reviewer UID with mode `0600`; no API secret is placed in daemon configuration. The backend sends OpenAI-compatible Chat Completions requests, exposes only `list`, `read`, `search`, and `diff` snapshot tools, bounds inspection rounds/calls and the deadline, and accepts only strict verdict JSON after at least one tool call by default.
+
+The lifecycle test uses a deterministic backend but a real reviewer process, UID, private key, socket, and mutual peer authentication. `tests/phase6/test_live_reviewer.py` separately exercises the configured DeepSeek provider when `/root/.hermes/.env` is present.
+
 This package is independent of Gate core and the Hermes adapter. It accepts one framed JSON request per Unix stream connection (`!I` byte length followed by UTF-8 JSON; maximum 65,536 bytes), validates the complete approval packet and WRITE proposal, invokes the fixed Responses API model, then signs only its own v1 Gate verdict payload. Refusals, malformed model output, transport errors, and major/blocker findings fail closed. Caller verdict/signature/reviewer fields are never accepted.
 
 ## Local-only tests

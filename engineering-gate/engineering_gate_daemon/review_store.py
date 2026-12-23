@@ -54,7 +54,7 @@ class ReviewStore:
         from datetime import datetime,timezone
         with self._db() as db:
             db.execute('INSERT INTO review_evidence(cache_key,canonical_payload,signature,payload_digest,record_json,created_at) VALUES(?,?,?,?,?,?)',(key,payload,signature,digest,record,datetime.now(timezone.utc).isoformat()))
-    def has_binding(self,task_id,revision,plan_digest,milestone,*,key_lookup=None,policy_version=None,now=None):
+    def has_binding(self,task_id,revision,plan_digest,milestone,*,key_lookup=None,policy_version=None,now=None,return_snapshot=False):
         with self._db() as db: rows=db.execute('SELECT canonical_payload FROM review_evidence').fetchall()
         import json
         for (raw,) in rows:
@@ -77,7 +77,7 @@ class ReviewStore:
                         and verified.milestone==milestone and verified.verdict=='approve'
                         and verified.policy_version==policy_version and meta['verified'].get('verdict')=='approve'
                         and meta['verified'].get('payload_digest')==verified.payload_digest):
-                    return True
+                    return verified.snapshot_tree_digest if return_snapshot else True
             except Exception: continue
         return False
     def _signature_for(self,payload):

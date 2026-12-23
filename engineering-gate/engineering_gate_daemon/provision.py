@@ -11,6 +11,7 @@ from .keys import ensure_daemon_key
 SERVICE = "engineering-gate"
 WORKER = "engineering-gate-worker"
 VERIFIER = "engineering-gate-verifier"
+REVIEWER = "engineering-gate-reviewer"
 
 
 def provision_worker_identity():
@@ -39,6 +40,18 @@ def provision_verifier_identity():
         account = pwd.getpwnam(VERIFIER)
     if account.pw_gid != gate.gr_gid: raise PermissionError("verifier primary group must be engineering-gate")
     return account.pw_uid, gate.gr_gid
+
+def provision_reviewer_identity():
+    """Idempotently provision the isolated semantic reviewer (root only)."""
+    if os.geteuid() != 0: raise PermissionError("reviewer identity provisioning requires root")
+    try: gate=grp.getgrnam(SERVICE)
+    except KeyError:
+        subprocess.run(["groupadd","--system",SERVICE],check=True); gate=grp.getgrnam(SERVICE)
+    try: account=pwd.getpwnam(REVIEWER)
+    except KeyError:
+        subprocess.run(["useradd","--system","--no-create-home","--shell","/usr/sbin/nologin","--gid",SERVICE,REVIEWER],check=True); account=pwd.getpwnam(REVIEWER)
+    if account.pw_gid!=gate.gr_gid: raise PermissionError("reviewer primary group must be engineering-gate")
+    return account.pw_uid,gate.gr_gid
 
 
 def provision_protected_workspace(workspace, *, builder_uid):
@@ -117,6 +130,7 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
     os.chown(paths.socket_dir, user.pw_uid, group.gr_gid); os.chmod(paths.socket_dir, 0o710)
     worker_uid, worker_gid = provision_worker_identity()
     verifier_uid, verifier_gid = provision_verifier_identity()
+    provision_reviewer_identity()
     paths.worker_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
     os.chown(paths.worker_socket_dir, worker_uid, worker_gid); os.chmod(paths.worker_socket_dir, 0o710)
     paths.verifier_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
