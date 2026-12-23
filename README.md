@@ -39,6 +39,7 @@ Default maximum reviewer freshness and active lease lifetime are both 300 second
 - [Governance core](engineering-gate/engineering_gate_core/): state machine, authorization policy, signed verdicts, mutation leases, execution and verification.
 - [Hermes adapter](engineering-gate/adapters/hermes/): tool interception, trusted runtime context and approval correlation.
 - [Reviewer service](engineering-gate/reviewer_service/README.md): separate signing service, operator key lifecycle and deployment prerequisites.
+- [Phase 2 daemon foundation](docs/architecture/phase2-daemon.md): protected daemon-owned SQLite state, dedicated service identity, key separation, migration and backup/restore skeleton.
 - [Tests](tests/): core and adapter regression tests, including replay, revocation, expiry, crash recovery, identity mismatches, dispatch bypass and approval-packet races.
 
 The core is separated from the Hermes adapter; other harness integrations are not established by this repository.
