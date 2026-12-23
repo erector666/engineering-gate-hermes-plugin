@@ -1,61 +1,146 @@
-"""Separate identity verification executor. Network isolation is fail closed."""
-import hashlib,json,os,resource,socket,struct,subprocess,time
+"""Separate identity verification executor. Namespace, chroot and IPC fail closed."""
+import hashlib, json, os, pwd, grp, resource, selectors, socket, stat, struct, subprocess, sys, tempfile, time
+from datetime import datetime, timezone
 from pathlib import Path
 from .snapshot import verify_snapshot
 from .manifest import _hash
+from .adapters import validate as validate_adapter
+
 MAX_FRAME=2_000_000
+FRAME_TIMEOUT=5.0
+JOB_TIMEOUT=120.0
+
 
 def _peer_uid(conn):
     if not hasattr(socket,'SO_PEERCRED'): raise RuntimeError('SO_PEERCRED unavailable')
-    return struct.unpack('3i',conn.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[1]
+    raw=conn.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize('3i'))
+    if len(raw)!=struct.calcsize('3i'): raise RuntimeError('invalid peer credentials')
+    return struct.unpack('3i',raw)[1]
 
-def execute_job(job,*,allowed_supervisor_uid):
-    if type(job) is not dict or set(job)!={'manifest','snapshot_path','output_path'}: raise ValueError('invalid job schema')
-    m=job['manifest']; snapshot=job['snapshot_path']; output=Path(job['output_path'])
-    if type(m)is not dict or set(m)!={'task_id','plan_revision','plan_digest','snapshot_id','snapshot_tree_digest','acceptance_criteria','required_tests','digest'}: raise ValueError('invalid manifest schema')
+
+def _recv_exact(conn,n,deadline):
+    out=bytearray()
+    while len(out)<n:
+        left=deadline-time.monotonic()
+        if left<=0: raise TimeoutError('absolute frame deadline exceeded')
+        conn.settimeout(left); b=conn.recv(n-len(out))
+        if not b: raise EOFError('truncated frame')
+        out.extend(b)
+    return bytes(out)
+
+
+def _recv_frame(conn,deadline):
+    n=struct.unpack('!I',_recv_exact(conn,4,deadline))[0]
+    if not 2<=n<=MAX_FRAME: raise ValueError('invalid frame length')
+    value=json.loads(_recv_exact(conn,n,deadline),object_pairs_hook=lambda pairs:_unique(pairs))
+    if type(value)is not dict: raise ValueError('frame must be object')
+    return value
+
+
+def _unique(pairs):
+    d={}
+    for k,v in pairs:
+        if k in d: raise ValueError('duplicate field')
+        d[k]=v
+    return d
+
+
+def _send_frame(conn,value,deadline):
+    body=json.dumps(value,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()
+    if not 2<=len(body)<=MAX_FRAME: raise ValueError('response too large')
+    conn.settimeout(max(.001,deadline-time.monotonic())); conn.sendall(struct.pack('!I',len(body))+body)
+
+
+def _stream(proc,cap,deadline):
+    sel=selectors.DefaultSelector(); retained={'stdout':bytearray(),'stderr':bytearray()}; hashes={k:hashlib.sha256() for k in retained}; total=0
+    for f,name in ((proc.stdout,'stdout'),(proc.stderr,'stderr')): os.set_blocking(f.fileno(),False); sel.register(f,selectors.EVENT_READ,name)
+    over=False; timed=False
+    try:
+        while sel.get_map() or proc.poll() is None:
+            left=deadline-time.monotonic()
+            if left<=0: timed=True; break
+            for key,_ in sel.select(min(left,.1)):
+                try: chunk=os.read(key.fileobj.fileno(),65536)
+                except BlockingIOError: continue
+                if not chunk: sel.unregister(key.fileobj); continue
+                hashes[key.data].update(chunk); total+=len(chunk)
+                room=max(0,cap-sum(map(len,retained.values())))
+                if room: retained[key.data].extend(chunk[:room])
+                if total>cap: over=True; break
+            if over: break
+    finally:
+        if timed or over or proc.poll() is None:
+            try: os.killpg(proc.pid,9)
+            except ProcessLookupError: pass
+            try: proc.kill()
+            except ProcessLookupError: pass
+        try: proc.wait(timeout=2)
+        except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+        for f in (proc.stdout,proc.stderr):
+            try: f.close()
+            except Exception: pass
+        sel.close()
+    return proc.returncode,timed,over,retained,{k:v.hexdigest() for k,v in hashes.items()}
+
+
+def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
+    if type(job)is not dict or set(job)!={'manifest','snapshot_path','output_path'}: raise ValueError('invalid job schema')
+    m=job['manifest']; snapshot=job['snapshot_path']
+    fields={'task_id','plan_revision','plan_digest','snapshot_id','snapshot_tree_digest','acceptance_criteria','required_tests','digest'}
+    if type(m)is not dict or set(m)!=fields: raise ValueError('invalid manifest schema')
     if type(snapshot)is not str or type(job['output_path'])is not str or type(m['required_tests'])is not list: raise ValueError('invalid job values')
     if _hash({k:v for k,v in m.items() if k!='digest'})!=m.get('digest'): raise ValueError('manifest digest mismatch')
-    if verify_snapshot({'path':snapshot,'snapshot_id':m['snapshot_id'],'tree_digest':m['snapshot_tree_digest']})!=m['snapshot_tree_digest']: raise ValueError('snapshot mismatch')
-    results=[]
+    tree={'path':snapshot,'snapshot_id':m['snapshot_id'],'tree_digest':m['snapshot_tree_digest']}
+    if verify_snapshot(tree)!=m['snapshot_tree_digest']: raise ValueError('snapshot mismatch')
+    job_deadline=time.monotonic()+job_timeout_seconds; results=[]
     for t in m['required_tests']:
-        if any(hashlib.sha256((Path(snapshot)/p).read_bytes()).hexdigest()!=d for p,d in t['test_file_digests']): raise ValueError('test file mismatch')
-        argv=t['argv']; ns='/usr/bin/unshare'
-        if not os.path.exists(ns): ns='/bin/unshare'
-        if not os.path.exists(ns): raise RuntimeError('network namespace isolation unavailable')
-        command=[ns,'-Urn','--',*argv]
-        def limits():
-            resource.setrlimit(resource.RLIMIT_CPU,(min(t['timeout_seconds'],300),min(t['timeout_seconds'],300)))
-            resource.setrlimit(resource.RLIMIT_AS,(1024**3,1024**3)); resource.setrlimit(resource.RLIMIT_FSIZE,(t['output_cap_bytes'],t['output_cap_bytes'])); resource.setrlimit(resource.RLIMIT_NOFILE,(32,32))
+        started=datetime.now(timezone.utc).isoformat(); result={'test_id':t.get('test_id')}
         try:
-            proc=subprocess.Popen(command,cwd=snapshot,env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/nonexistent'},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True,preexec_fn=limits)
-            try: out,err=proc.communicate(timeout=t['timeout_seconds']); timed=False
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid,9); out,err=proc.communicate(); timed=True
-            cap=t['output_cap_bytes']; overflow=len(out)+len(err)>cap; out=out[:cap//2]; err=err[:cap-len(out)]
-            txt=(out+err).decode('utf8','replace'); skipped=any(x in txt.lower() for x in ('skipped','skip:'))
-            results.append({'test_id':t['test_id'],'exit_code':proc.returncode,'timed_out':timed,'stdout_digest':hashlib.sha256(out).hexdigest(),'stderr_digest':hashlib.sha256(err).hexdigest(),'summary':txt[:512],'skipped':skipped,'output_over_cap':overflow})
+            required={'test_id','criterion_ids','argv','timeout_seconds','output_cap_bytes','test_file_digests','adapter','required_test_ids'}
+            if type(t)is not dict or set(t)!=required or type(t['argv'])is not list or not t['argv'] or any(type(x)is not str or not x for x in t['argv']): raise ValueError('malformed required test')
+            if time.monotonic()>=job_deadline: raise TimeoutError('job deadline exceeded')
+            if any(hashlib.sha256((Path(snapshot)/p).read_bytes()).hexdigest()!=d for p,d in t['test_file_digests']): raise ValueError('test file mismatch')
+            unshare=next((p for p in ('/usr/bin/unshare','/bin/unshare') if os.path.exists(p)),None)
+            if not unshare: raise RuntimeError('namespace support unavailable')
+            root=tempfile.mkdtemp(prefix='eg-sandbox-')
+            def limits():
+                resource.setrlimit(resource.RLIMIT_CPU,(min(t['timeout_seconds'],300),min(t['timeout_seconds'],300)))
+                resource.setrlimit(resource.RLIMIT_AS,(1024**3,1024**3)); resource.setrlimit(resource.RLIMIT_FSIZE,(t['output_cap_bytes'],t['output_cap_bytes']))
+                resource.setrlimit(resource.RLIMIT_NOFILE,(32,32)); resource.setrlimit(resource.RLIMIT_NPROC,(64,64))
+            spec=json.dumps({'root':root,'snapshot':str(Path(snapshot).resolve()),'argv':t['argv']},separators=(',',':'))
+            command=[unshare,'-Urnmp','--kill-child=SIGKILL','--mount-proc','--',sys.executable,'-m','engineering_gate_verification.sandbox_exec',spec]
+            proc=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':'/nonexistent','PYTHONPATH':os.pathsep.join(sys.path)},start_new_session=True,preexec_fn=limits)
+            deadline=min(job_deadline,time.monotonic()+t['timeout_seconds']); code,timed,over,retained,digests=_stream(proc,t['output_cap_bytes'],deadline)
+            transcript=(retained['stdout']+retained['stderr']).decode('utf8','replace')
+            evidence=validate_adapter(t['adapter'],t['test_id'],t['argv'],transcript)
+            result.update(exit_code=code,timed_out=timed,output_over_cap=over,stdout_digest=digests['stdout'],stderr_digest=digests['stderr'],summary=transcript[:2048],skipped=bool(evidence['skips']),adapter_evidence=evidence,started_at=started,completed_at=datetime.now(timezone.utc).isoformat())
+            if os.path.isdir(root):
+                subprocess.run(['/bin/umount','-l',root],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); import shutil; shutil.rmtree(root,ignore_errors=True)
         except Exception as e:
-            results.append({'test_id':t['test_id'],'exit_code':None,'timed_out':False,'stdout_digest':hashlib.sha256(b'').hexdigest(),'stderr_digest':hashlib.sha256(b'').hexdigest(),'summary':type(e).__name__,'skipped':False,'output_over_cap':False})
-    if verify_snapshot({'path':snapshot,'snapshot_id':m['snapshot_id'],'tree_digest':m['snapshot_tree_digest']})!=m['snapshot_tree_digest']: raise ValueError('snapshot changed during verification')
+            result.update(exit_code=None,timed_out=isinstance(e,TimeoutError),output_over_cap=False,stdout_digest=hashlib.sha256(b'').hexdigest(),stderr_digest=hashlib.sha256(b'').hexdigest(),summary=type(e).__name__,skipped=False,adapter_evidence={'passed':False,'adapter':t.get('adapter') if type(t)is dict else None,'observed_test_ids':[],'failures':0,'skips':0,'errors':1},started_at=started,completed_at=datetime.now(timezone.utc).isoformat())
+        results.append(result)
+    if time.monotonic()>job_deadline: raise TimeoutError('total verification job deadline exceeded')
+    if verify_snapshot(tree)!=m['snapshot_tree_digest']: raise ValueError('snapshot changed during verification')
     return {'manifest_digest':m['digest'],'snapshot_tree_digest':m['snapshot_tree_digest'],'task_id':m['task_id'],'results':results}
+
 
 def serve(socket_path,*,allowed_supervisor_uid):
     if type(allowed_supervisor_uid)is not int or allowed_supervisor_uid<0: raise ValueError('supervisor UID required')
     if not hasattr(socket,'SO_PEERCRED'): raise RuntimeError('SO_PEERCRED unavailable')
-    path=Path(socket_path); path.parent.mkdir(mode=0o700,parents=True,exist_ok=True); os.chmod(path.parent,0o700)
+    path=Path(socket_path); path.parent.mkdir(mode=0o710,parents=True,exist_ok=True)
+    try: gate=grp.getgrnam('engineering-gate').gr_gid
+    except KeyError: raise RuntimeError('engineering-gate group unavailable')
+    verifier=pwd.getpwuid(os.geteuid()); os.chown(path.parent,verifier.pw_uid,gate); os.chmod(path.parent,0o710)
     try: path.unlink()
     except FileNotFoundError: pass
-    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.bind(str(path)); os.chmod(path,0o600); s.listen(8)
+    s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.bind(str(path)); os.chown(path,verifier.pw_uid,gate); os.chmod(path,0o660); s.listen(8)
     while True:
         conn,_=s.accept()
         with conn:
             if _peer_uid(conn)!=allowed_supervisor_uid: continue
             try:
-                head=conn.recv(4); n=struct.unpack('!I',head)[0]
-                if n>MAX_FRAME: raise ValueError('oversized frame')
-                data=b''
-                while len(data)<n: data+=conn.recv(n-len(data))
-                job=json.loads(data); result=execute_job(job,allowed_supervisor_uid=allowed_supervisor_uid)
-                body=json.dumps(result,separators=(',',':')).encode(); conn.sendall(struct.pack('!I',len(body))+body)
+                job=_recv_frame(conn,time.monotonic()+FRAME_TIMEOUT); result=execute_job(job,allowed_supervisor_uid=allowed_supervisor_uid)
+                _send_frame(conn,result,time.monotonic()+FRAME_TIMEOUT)
             except Exception as exc:
-                body=json.dumps({'error':type(exc).__name__}).encode(); conn.sendall(struct.pack('!I',len(body))+body)
+                try: _send_frame(conn,{'error':type(exc).__name__},time.monotonic()+FRAME_TIMEOUT)
+                except Exception: pass

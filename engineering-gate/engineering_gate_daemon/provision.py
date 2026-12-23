@@ -121,6 +121,8 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
     os.chown(paths.worker_socket_dir, worker_uid, worker_gid); os.chmod(paths.worker_socket_dir, 0o710)
     paths.verifier_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
     os.chown(paths.verifier_socket_dir, verifier_uid, verifier_gid); os.chmod(paths.verifier_socket_dir, 0o710)
+    paths.snapshots.mkdir(mode=0o750, parents=True, exist_ok=True)
+    os.chown(paths.snapshots, user.pw_uid, group.gr_gid); os.chmod(paths.snapshots, 0o750)
     # Generate with service ownership semantics without changing process identity.
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, PublicFormat

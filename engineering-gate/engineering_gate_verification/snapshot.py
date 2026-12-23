@@ -5,7 +5,14 @@ from pathlib import Path
 class SnapshotError(ValueError): pass
 
 def _scan(root):
-    root=Path(root); st=root.lstat()
+    root=Path(root).absolute()
+    current=Path(root.anchor)
+    for part in root.parts[1:]:
+        current=current/part
+        try: ancestor=current.lstat()
+        except FileNotFoundError: raise SnapshotError('snapshot path ancestor is missing')
+        if stat.S_ISLNK(ancestor.st_mode): raise SnapshotError('snapshot path ancestor is a symlink')
+    st=root.lstat()
     if not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode): raise SnapshotError('snapshot root must be a real directory')
     entries=[]
     for p in sorted(root.rglob('*'),key=lambda x:x.relative_to(root).as_posix()):
@@ -28,7 +35,9 @@ def tree_digest(path): return _scan(path)[0]
 def create_snapshot(source_workspace,destination_root):
     src=Path(source_workspace); dstroot=Path(destination_root)
     _scan(src)
-    dstroot.mkdir(parents=True,exist_ok=True)
+    dstroot.mkdir(mode=0o750,parents=True,exist_ok=True)
+    if dstroot.is_symlink() or not dstroot.is_dir(): raise SnapshotError('unsafe snapshot destination')
+    os.chmod(dstroot,0o750)
     target=dstroot/('snapshot-'+uuid.uuid4().hex)
     target.mkdir(mode=0o700)
     try:
@@ -39,10 +48,10 @@ def create_snapshot(source_workspace,destination_root):
             else:
                 fd=os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
                 with os.fdopen(fd,'wb') as f, p.open('rb') as inp: shutil.copyfileobj(inp,f)
-                os.chmod(out,0o555 if s.st_mode&0o111 else 0o444)
+                os.chmod(out,0o550 if s.st_mode&0o111 else 0o440)
         for p in sorted(target.rglob('*'),key=lambda x:len(x.parts),reverse=True):
-            if p.is_dir(): os.chmod(p,0o555)
-        os.chmod(target,0o555)
+            if p.is_dir(): os.chmod(p,0o550)
+        os.chmod(target,0o550)
     except BaseException:
         os.chmod(target,0o700); shutil.rmtree(target); raise
     digest=tree_digest(target)

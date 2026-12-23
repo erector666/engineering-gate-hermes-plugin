@@ -25,7 +25,7 @@ from engineering_gate_verification.supervisor import dispatch, validate_observat
 
 
 def _state(root, argv):
-    cmd = VerificationCommand(tuple(argv), ("c1",), 1, 4096)
+    cmd = VerificationCommand(tuple(argv), ("c1",), 5, 4096)
     plan = Plan("verify", (), (AcceptanceCriterion("c1", "works", "run check"),),
                 ("check",), workspace_root=str(root), verification_commands=(cmd,))
     task = Task(TaskID("phase5-task"), "verify", RequesterIdentity("u"))
@@ -42,10 +42,11 @@ def test_real_supervisor_worker_snapshot_and_isolation(tmp_path):
     os.chmod(root, 0o755)
     source = root / "source"
     source.mkdir()
-    (source / "check.py").write_text("print('ok')\n")
+    (source / "check.py").write_text("print('EG_TEST:test-1:PASS')\n")
     (source / "network.py").write_text("import socket; socket.create_connection(('1.1.1.1', 80), timeout=2)\n")
     (source / "write_snapshot.py").write_text("open('out.txt', 'w').write('bad')\n")
-    (source / "sleep.py").write_text("import time; time.sleep(10)\n")
+    (source / "sleep.py").write_text("import os, time; p=os.fork(); os.setsid() if p==0 else None; time.sleep(10)\n")
+    (source / "flood.py").write_text("import os; [os.write(1, b'x'*65536) for _ in range(256)]\n")
     secret = root / "daemon-secret.txt"
     secret.write_text("do-not-read")
     os.chmod(secret, 0o600)
@@ -53,6 +54,11 @@ def test_real_supervisor_worker_snapshot_and_isolation(tmp_path):
         f"from pathlib import Path; Path({str(secret)!r}).read_text()\n"
     )
     snap = create_snapshot(source, root / "snapshots")
+    for item in [Path(snap["path"]), *Path(snap["path"]).rglob("*")]:
+        os.chown(item, -1, verifier.pw_gid, follow_symlinks=False)
+        os.chmod(item, 0o550 if item.is_dir() or item.stat().st_mode & 0o111 else 0o440)
+    os.chown(root / "snapshots", -1, verifier.pw_gid)
+    os.chmod(root / "snapshots", 0o750)
     assert verify_snapshot(snap) == snap["tree_digest"]
     assert (Path(snap["path"]) / "check.py").stat().st_mode & 0o222 == 0
     run_dir = root / "verifier-run"
@@ -91,7 +97,8 @@ def test_real_supervisor_worker_snapshot_and_isolation(tmp_path):
         for argv in (("/usr/bin/python3", "network.py"),
                      ("/usr/bin/python3", "write_snapshot.py"),
                      ("/usr/bin/python3", "read_secret.py"),
-                     ("/usr/bin/python3", "sleep.py")):
+                     ("/usr/bin/python3", "sleep.py"),
+                     ("/usr/bin/python3", "flood.py")):
             bad_state = _state(source, argv)
             bad_manifest = build_manifest(bad_state, snap)
             observed = dispatch(socket_path, bad_manifest, snap["path"], output, expected_worker_uid=verifier.pw_uid)

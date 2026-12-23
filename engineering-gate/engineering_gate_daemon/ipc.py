@@ -18,10 +18,10 @@ MAX_REQUEST_ID_LEN = 128
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 RECEIPT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-ALLOWED_OPERATIONS = frozenset({"health", "task.status", "approval.pending", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote"})
+ALLOWED_OPERATIONS = frozenset({"health", "task.status", "approval.pending", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run"})
 ROLE_PERMISSIONS = {
     "approver": frozenset({"health", "task.status", "approval.pending", "approval.decide"}),
-    "builder": frozenset({"health", "task.status", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote"}),
+    "builder": frozenset({"health", "task.status", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run"}),
 }
 
 
@@ -134,6 +134,9 @@ def validate_request(value):
 
 
 def validate_payload(operation, payload):
+    if operation in ("verification.freeze", "verification.run"):
+        if set(payload) != {"task_id", "plan_revision", "plan_digest"} or type(payload["task_id"]) is not str or not payload["task_id"] or len(payload["task_id"])>256 or type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"],bool) or payload["plan_revision"]<0 or type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]): raise ProtocolError("verification payload is invalid")
+        return
     if operation == "execution.apply":
         if set(payload) != {"task_id", "plan_revision", "plan_digest", "approval_request_id", "operation_kind", "target", "content"}:
             raise ProtocolError("execution.apply payload schema is invalid")

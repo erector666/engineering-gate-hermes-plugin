@@ -113,6 +113,7 @@ class Daemon:
         self.approvals = None
         self._report = None
         self.permits = None
+        self.verification = None
 
     def _ensure_protected_dirs(self):
         for directory, label in (
@@ -139,6 +140,8 @@ class Daemon:
         store, report = open_state(self.paths)
         self.approvals = ApprovalStore(self.paths)
         self.permits = PermitLedger(self.paths.permits)
+        from engineering_gate_verification.frozen import FrozenStore
+        self.verification = FrozenStore(self.paths.verification)
         public = ensure_daemon_key(self.paths)
         self.store = store
         self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
@@ -468,7 +471,27 @@ class Daemon:
         return task, binding
 
     def _execution_apply(self, payload):
+        import fcntl
+        fd=os.open(self.paths.workspace_lock,os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX)
+            return self._execution_apply_locked(payload)
+        finally:
+            fcntl.flock(fd,fcntl.LOCK_UN); os.close(fd)
+
+    def _execution_apply_locked(self, payload):
         task, binding = self._require_execution_binding(payload)
+        # Legacy approved plans without structured commands remain executable for
+        # Phase 4 compatibility; they cannot enter daemon verification lifecycle.
+        frozen_ready=bool(task.plan.verification_commands and task.plan.acceptance_criteria)
+        if frozen_ready:
+            frozen=self.verification.freeze(task)
+            from engineering_gate_verification.frozen import digest_file
+            for test in frozen["required_tests"]:
+                for name, expected in test["test_file_digests"]:
+                    test_path=Path(task.plan.workspace_root)/name
+                    if not test_path.is_file() or digest_file(test_path)!=expected:
+                        raise PermissionError("acceptance test changed since freeze")
         if payload["operation_kind"] != "write": raise PermissionError("only local WRITE is supported")
         if payload["target"] not in {op.target for op in task.plan.operations if op.kind is OperationKind.WRITE}:
             raise PermissionError("target is not present in current plan")
@@ -537,6 +560,40 @@ class Daemon:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker artifact digest mismatch")
                 raise PermissionError("worker artifact digest mismatch; outcome uncertain")
             self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="write completed")
+            from engineering_gate_core.models import ExecutionPermit, MutationScope, NormalizedOperation
+            from engineering_gate_core.models import OperationKind as CoreOperationKind
+            from engineering_gate_core.workflow import Event
+            if frozen_ready:
+                from engineering_gate_verification.snapshot import create_snapshot
+                from engineering_gate_verification.frozen import digest_file
+                frozen, old_snapshot, _ = self.verification.get(str(task.task_id), int(task.revision), str(task.plan_digest))
+                if old_snapshot is not None: raise PermissionError("verification snapshot already exists")
+                for test in frozen["required_tests"]:
+                    for name, expected in test["test_file_digests"]:
+                        test_path = Path(task.plan.workspace_root) / name
+                        if not test_path.is_file() or digest_file(test_path) != expected:
+                            raise PermissionError("acceptance test changed since freeze")
+                from .paths import validate_no_symlink_path
+                validate_no_symlink_path(self.paths.snapshots, allow_missing=False)
+                verifier_group=__import__('grp').getgrnam('engineering-gate').gr_gid
+                validate_owned_dir(self.paths.snapshots,uid=os.geteuid(),gid=verifier_group,mode=0o750,label='snapshot directory')
+                snapshot=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
+                try:
+                    verifier=__import__('pwd').getpwnam('engineering-gate-verifier')
+                    for item in [Path(snapshot['path']),*Path(snapshot['path']).rglob('*')]:
+                        os.chown(item,-1,verifier.pw_gid,follow_symlinks=False)
+                        os.chmod(item,0o550 if item.is_dir() else (0o550 if item.stat().st_mode&0o111 else 0o440))
+                    os.chown(self.paths.snapshots,os.geteuid(),verifier.pw_gid); os.chmod(self.paths.snapshots,0o750)
+                except KeyError: pass
+                from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+                tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t.get('adapter','generic-exact-argv'),tuple(t.get('required_test_ids',()))) for t in frozen['required_tests'])
+                from engineering_gate_verification.snapshot import verify_snapshot
+                tree=verify_snapshot(snapshot)
+                body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests}
+                manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests]}))
+                self.verification.bind_snapshot(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot,manifest.payload() | {'digest':manifest.digest})
+                op=next((planned for planned in task.plan.operations if planned.kind is CoreOperationKind.WRITE and planned.target==target),NormalizedOperation(CoreOperationKind.WRITE,target))
+                self.store.transition(task.task_id,Event.IMPLEMENTATION_STARTED,ExecutionPermit(task.task_id,task.revision,task.plan_digest,MutationScope((op,))))
             return {"permit_id":permit_id,"artifact_digest":result["digest"]}
         except PermissionError as exc:
             uncertain="uncertain" in str(exc).lower() or "malformed" in str(exc).lower()
@@ -595,7 +652,55 @@ class Daemon:
             return self._execution_apply(payload)
         if operation == "execution.apply_remote":
             return self._execution_apply_remote(payload)
+        if operation == "verification.freeze":
+            task=self.store.load(payload['task_id'])
+            if task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest'] or task.state is not TaskState.APPROVED: raise PermissionError('verification freeze binding is stale')
+            return {'frozen':True,'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest)} | {'spec_digest':hashlib.sha256(json.dumps(self.verification.freeze(task),sort_keys=True,separators=(',',':')).encode()).hexdigest()}
+        if operation == "verification.run":
+            return self._verification_run(payload)
         raise PermissionError("operation is not permitted")
+
+    def _verification_run(self,payload):
+        task=self.store.load(payload['task_id'])
+        if task.state is not TaskState.IMPLEMENTING or task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest']: raise PermissionError('verification task binding is stale')
+        frozen,snapshot,bound=self.verification.get(payload['task_id'],payload['plan_revision'],payload['plan_digest'])
+        if snapshot is None: raise PermissionError('daemon snapshot missing')
+        from engineering_gate_verification.snapshot import verify_snapshot
+        from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+        from engineering_gate_verification.supervisor import VerificationSupervisor, validate_observations
+        tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t.get('adapter','generic-exact-argv'),tuple(t.get('required_test_ids',()))) for t in frozen['required_tests'])
+        for t in tests:
+            for name,digest in t.test_file_digests:
+                p=Path(snapshot['path'])/name
+                from engineering_gate_verification.frozen import digest_file
+                if not p.is_file() or digest_file(p)!=digest: raise PermissionError('acceptance test changed since freeze')
+        tree=verify_snapshot(snapshot)
+        base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests}
+        manifest=VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':base['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in base['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests]}))
+        if bound and bound.get('digest') != manifest.digest: raise PermissionError('stale manifest binding')
+        uid=__import__('pwd').getpwnam('engineering-gate-verifier').pw_uid
+        supervisor=VerificationSupervisor(self.paths.verifier_socket,expected_worker_uid=uid)
+        try:
+            from engineering_gate_verification.supervisor import dispatch
+            output=self.paths.runtime/'verification-result.json'
+            observed=dispatch(self.paths.verifier_socket,manifest,snapshot['path'],output,expected_worker_uid=uid)
+            report=validate_observations(manifest,snapshot['path'],observed)
+            evidence=[]
+            from engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER
+            for result in report.observations:
+                test=next((t for t in tests if t.test_id==result.get('test_id')),None)
+                if test is None: continue
+                for criterion in test.criterion_ids:
+                    now=_utcnow().isoformat()
+                    evidence.append(_issue_observed_evidence(_OBSERVED_EVIDENCE_ISSUER,task_id=task.task_id,plan_revision=int(task.revision),plan_digest=str(task.plan_digest),criterion_id=criterion,argv=test.argv,workspace_identity=task.plan.workspace_identity,started_at=result.get('started_at',now),completed_at=result.get('completed_at',now),exit_code=result.get('exit_code') if type(result.get('exit_code')) is int else 125,stdout_digest=result.get('stdout_digest','0'*64),stderr_digest=result.get('stderr_digest','0'*64),output_summary=result.get('summary','')[:512],timed_out=bool(result.get('timed_out')),execution_id=manifest.digest))
+            accepted=report.accepted and len(evidence)==sum(len(t.criterion_ids) for t in tests)
+            payload=json.dumps({'reason':report.reason,'criteria':report.criteria,'observations':report.observations},default=str,sort_keys=True)
+            self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],manifest.digest,int(accepted),payload)
+            if accepted: self.store._record_gate_verification(task.task_id,expected_revision=int(task.revision),expected_plan_digest=str(task.plan_digest),observations=tuple(evidence))
+            return {'accepted':accepted,'manifest_digest':manifest.digest,'snapshot_id':snapshot['snapshot_id'],'reason':report.reason}
+        except Exception as exc:
+            self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],'',0,json.dumps({'reason':type(exc).__name__},sort_keys=True))
+            raise
 
     def run(self):
         require_service_identity()

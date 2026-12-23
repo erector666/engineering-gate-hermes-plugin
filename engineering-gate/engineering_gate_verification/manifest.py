@@ -12,6 +12,8 @@ class RequiredTest:
     timeout_seconds:int
     output_cap_bytes:int
     test_file_digests:tuple[tuple[str,str],...]=()
+    adapter:str="generic-exact-argv"
+    required_test_ids:tuple[str,...]=()
     def __post_init__(self):
         if not self.test_id or not self.criterion_ids or not self.argv or any(type(x)is not str or not x for x in self.argv): raise ValueError('invalid required test')
         if type(self.timeout_seconds)is not int or not 1<=self.timeout_seconds<=3600: raise ValueError('invalid timeout')
@@ -28,7 +30,7 @@ class VerificationManifest:
     required_tests:tuple[RequiredTest,...]
     digest:str
     def payload(self):
-        return {'task_id':self.task_id,'plan_revision':self.plan_revision,'plan_digest':self.plan_digest,'snapshot_id':self.snapshot_id,'snapshot_tree_digest':self.snapshot_tree_digest,'acceptance_criteria':[list(x) for x in self.acceptance_criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests]} for t in self.required_tests]}
+        return {'task_id':self.task_id,'plan_revision':self.plan_revision,'plan_digest':self.plan_digest,'snapshot_id':self.snapshot_id,'snapshot_tree_digest':self.snapshot_tree_digest,'acceptance_criteria':[list(x) for x in self.acceptance_criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in self.required_tests]}
 
 def _hash(p): return hashlib.sha256(json.dumps(p,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest()
 def _file_digests(argv,snapshot):
@@ -61,4 +63,4 @@ def build_manifest(state,snapshot,required_tests=None):
             if re.fullmatch('[0-9a-f]{64}',dig) is None or hashlib.sha256((Path(sp)/path).read_bytes()).hexdigest()!=dig: raise ValueError('test file digest mismatch')
     if covered!=known: raise ValueError('incomplete criterion coverage')
     base=dict(task_id=str(state.task_id),plan_revision=int(state.revision),plan_digest=str(state.plan_digest),snapshot_id=sid,snapshot_tree_digest=sd,acceptance_criteria=criteria,required_tests=tests)
-    return VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':sid,'snapshot_tree_digest':sd,'acceptance_criteria':[list(x) for x in criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests]} for t in tests]}))
+    return VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':sid,'snapshot_tree_digest':sd,'acceptance_criteria':[list(x) for x in criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests]}))

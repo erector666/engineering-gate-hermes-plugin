@@ -106,3 +106,9 @@ class DaemonPaths:
     def verifier_socket_dir(self): return self.data_dir.parent / "engineering-gate-verifier-run"
     @property
     def verifier_socket(self): return self.verifier_socket_dir / "verifier.sock"
+    @property
+    def snapshots(self): return self.data_dir.parent / "engineering-gate-snapshots"
+    @property
+    def verification(self): return self.data_dir / "verification.sqlite3"
+    @property
+    def workspace_lock(self): return self.runtime / "workspace.lock"

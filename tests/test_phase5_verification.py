@@ -37,7 +37,7 @@ def test_manifest_coverage_and_tamper_rejected(tmp_path):
     assert m.required_tests[0].test_file_digests
     bad=RequiredTest('t',('unknown',),('check.py',),2,100)
     with pytest.raises(ValueError): build_manifest(state,snap,(bad,))
-    obs={'task_id':'task1','manifest_digest':m.digest,'snapshot_tree_digest':m.snapshot_tree_digest,'results':[{'test_id':'test-1','exit_code':0,'timed_out':False,'stdout_digest':hashlib.sha256(b'').hexdigest(),'stderr_digest':hashlib.sha256(b'').hexdigest(),'summary':'','skipped':False,'output_over_cap':False}]}
+    obs={'task_id':'task1','manifest_digest':m.digest,'snapshot_tree_digest':m.snapshot_tree_digest,'results':[{'test_id':'test-1','exit_code':0,'timed_out':False,'stdout_digest':hashlib.sha256(b'').hexdigest(),'stderr_digest':hashlib.sha256(b'').hexdigest(),'summary':'','skipped':False,'output_over_cap':False,'adapter_evidence':{'adapter':'generic-exact-argv','observed_test_ids':['test-1'],'failures':0,'skips':0,'errors':0,'passed':True}}]}
     assert validate_observations(m,snap['path'],obs).accepted
     obs['results'][0]['exit_code']=1
     assert not validate_observations(m,snap['path'],obs).accepted
@@ -51,7 +51,7 @@ def test_supervisor_rejects_fabricated_pass_missing_unknown_and_modified_snapsho
     src=tmp_path/'src'; src.mkdir(); (src/'check.py').write_text('print(1)')
     snap=create_snapshot(src,tmp_path/'snaps'); state=state_for(src); m=build_manifest(state,snap)
     base={'task_id':'task1','manifest_digest':m.digest,'snapshot_tree_digest':m.snapshot_tree_digest}
-    good={'test_id':'test-1','exit_code':0,'timed_out':False,'stdout_digest':'0'*64,'stderr_digest':'0'*64,'summary':'','skipped':False,'output_over_cap':False}
+    good={'test_id':'test-1','exit_code':0,'timed_out':False,'stdout_digest':'0'*64,'stderr_digest':'0'*64,'summary':'','skipped':False,'output_over_cap':False,'adapter_evidence':{'adapter':'generic-exact-argv','observed_test_ids':['test-1'],'failures':0,'skips':0,'errors':0,'passed':True}}
     # A reported passed flag cannot override contradictory observations.
     assert not validate_observations(m,snap['path'],{**base,'results':[dict(good,exit_code=1,passed=True)]}).accepted
     # Missing required test / duplicate / unknown test.
