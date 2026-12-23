@@ -105,7 +105,7 @@ def _unlink_runtime(path):
 
 
 class Daemon:
-    def __init__(self, paths):
+    def __init__(self, paths, *, reviewer_provider=None):
         self.paths = paths
         self._stop = False
         self.config = None
@@ -114,6 +114,9 @@ class Daemon:
         self._report = None
         self.permits = None
         self.verification = None
+        self.reviewer_provider = reviewer_provider
+        self._reviewer_provider_injected = reviewer_provider is not None
+        self.review_store = None
 
     def _ensure_protected_dirs(self):
         for directory, label in (
@@ -137,17 +140,42 @@ class Daemon:
     def _initialize_unlocked(self):
         self._ensure_protected_dirs()
         self.config = load_config(self.paths)
+        if not self._reviewer_provider_injected:
+            self.reviewer_provider = self._load_reviewer_provider()
         store, report = open_state(self.paths)
         self.approvals = ApprovalStore(self.paths)
         self.permits = PermitLedger(self.paths.permits)
         from engineering_gate_verification.frozen import FrozenStore
         self.verification = FrozenStore(self.paths.verification)
+        from .review_store import ReviewStore
+        self.review_store = ReviewStore(self.paths.reviews)
         public = ensure_daemon_key(self.paths)
         self.store = store
         self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
         self._reconcile_approval_artifacts()
         self._reconcile_verification_artifacts()
         return store, self._report
+
+    def _load_reviewer_provider(self):
+        path=self.paths.reviewer_config
+        if not path.exists() and not path.is_symlink(): return None
+        validate_owned_file(path,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label="reviewer config file")
+        try:
+            def pairs(items):
+                out={}
+                for k,v in items:
+                    if k in out: raise ValueError("duplicate reviewer config field")
+                    out[k]=v
+                return out
+            raw=json.loads(path.read_text(encoding="utf-8"),object_pairs_hook=pairs)
+            fields={"version","socket","expected_uid","key_id","reviewer_id","reviewer_provider","timeout_seconds"}
+            if type(raw) is not dict or set(raw)!=fields or raw["version"]!=1: raise ValueError("invalid reviewer config schema")
+            from engineering_gate_core.review_provider import ReviewerProviderIdentity
+            from .review_provider import SocketReviewProvider
+            ident=ReviewerProviderIdentity(raw["key_id"],raw["reviewer_id"],raw["reviewer_provider"])
+            if type(raw["socket"]) is not str or not raw["socket"].startswith("/") or type(raw["expected_uid"]) is not int or type(raw["timeout_seconds"]) not in (int,float): raise ValueError("invalid reviewer config values")
+            return SocketReviewProvider(raw["socket"],ident,expected_uid=raw["expected_uid"],timeout_seconds=raw["timeout_seconds"])
+        except Exception as exc: raise ValueError("reviewer config is malformed") from exc
 
     def _reconcile_verification_artifacts(self):
         """Fail closed on a journal/lifecycle mismatch; finish accepted crash windows."""
@@ -405,6 +433,7 @@ class Daemon:
             raise PermissionError("task is not awaiting this exact approval request")
         approved = payload["decision"] == "approve"
         if approved:
+            self._require_semantic_plan_review(task)
             risk = self._current_risk(task)
             if not self.config.policy.requires_human(risk):
                 raise PermissionError("current policy does not authorize human approval for this risk")
@@ -431,6 +460,48 @@ class Daemon:
             return normalize_plan_risk(task.plan)
         except Exception as exc:
             raise PermissionError("current plan risk cannot be classified") from exc
+
+    def _require_semantic_plan_review(self, task):
+        from engineering_gate_core.governance_policy import ReviewMilestone
+        risk=self._current_risk(task)
+        if self.config.review_policy.semantic_review_required(ReviewMilestone.PLAN_REVIEW,risk) and not self.review_store.has_binding(str(task.task_id),int(task.revision),str(task.plan_digest),'plan_review',key_lookup=self.store.get_reviewer_key,policy_version=self.config.review_policy.policy_version,now=_utcnow()):
+            raise PermissionError('current plan lacks accepted semantic review evidence')
+
+    def _milestone_review(self, operation, payload):
+        from engineering_gate_core.governance_policy import ReviewMilestone
+        from engineering_gate_core.review_producers import produce_plan_review, produce_result_review
+        from engineering_gate_core.review_tools import SnapshotInspector
+        from engineering_gate_core.workflow import Event
+        task=self.store.load(payload['task_id'])
+        expected=TaskState.PLAN_REVIEW if operation=='review.plan' else TaskState.VERIFYING
+        if task.state is not expected or int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest'] or task.plan is None or canonical_plan_digest(task.plan)!=task.plan_digest:
+            raise PermissionError('review binding is stale or task is at the wrong milestone')
+        inspector=None
+        if operation=='review.plan':
+            # Freeze an immutable content snapshot before semantic inspection.
+            from engineering_gate_verification.snapshot import create_snapshot
+            snap=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
+            from engineering_gate_verification.snapshot import verify_snapshot
+            tree=verify_snapshot(snap)
+            inspector=SnapshotInspector(snap['path'],expected_digest=tree)
+            result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
+            artifact=result.artifact
+            self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
+            self.store.transition(task.task_id,Event.PLAN_REVIEW_PASSED if artifact.verdict.value=='approved' else Event.PLAN_REVIEW_FAILED,artifact)
+        else:
+            frozen,snapshot,bound=self.verification.get(str(task.task_id),int(task.revision),str(task.plan_digest))
+            if snapshot is None or bound is None: raise PermissionError('daemon-owned verification snapshot is missing')
+            from engineering_gate_verification.snapshot import verify_snapshot
+            tree=verify_snapshot(snapshot)
+            if tree!=bound.get('snapshot_tree_digest'): raise PermissionError('verification snapshot tree digest is invalid')
+            inspector=SnapshotInspector(snapshot['path'],expected_digest=tree)
+            result=produce_result_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
+            artifact=result.artifact
+            self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
+            from engineering_gate_core.models import ReviewVerdict
+            event={ReviewVerdict.PASS:Event.RESULT_REVIEW_PASSED,ReviewVerdict.IMPLEMENT_FIX:Event.IMPLEMENTATION_FIX_REQUIRED,ReviewVerdict.REPLAN:Event.REPLAN_REQUIRED}[artifact.verdict]
+            self.store.transition(task.task_id,event,artifact)
+        return {'task_id':str(task.task_id),'state':self.store.load(str(task.task_id)).state.value,'verdict':artifact.verdict.value,'semantic_required':result.semantic_required,'cached':result.cached}
 
     def _match_current_approval(self, task, payload, expected_state):
         request = task.approval_request
@@ -491,6 +562,7 @@ class Daemon:
             raise PermissionError("current plan risk cannot be classified") from exc
         if not self.config.policy.requires_human(risk):
             raise PermissionError("human receipt is no longer required by current policy")
+        self._require_semantic_plan_review(task)
         stored = self.approvals.get_receipt(payload["receipt_id"])
         if stored["policy_version"] != self.config.policy.policy_version:
             raise PermissionError("approval receipt policy version is stale")
@@ -513,6 +585,7 @@ class Daemon:
                 or task.plan.workspace_identity is None
                 or capture_workspace_identity(task.plan.workspace_root) != task.plan.workspace_identity):
             raise PermissionError("current approved task and consumed approval binding required")
+        self._require_semantic_plan_review(task)
         binding = task.approval_consumption
         records = self.approvals.list_receipts(str(task.task_id)) if binding.kind == "receipt" else self.approvals.list_waivers(str(task.task_id)) if binding.kind == "waiver" else []
         key = "receipt_id" if binding.kind == "receipt" else "waiver_id"
@@ -696,6 +769,20 @@ class Daemon:
             }
         if operation == "approval.pending":
             return {"tasks": self._pending_approvals()}
+        if operation == "approval.request":
+            task = self.store.load(payload["task_id"])
+            if (task.state is not TaskState.AWAITING_APPROVAL or task.plan is None
+                    or int(task.revision) != payload["plan_revision"]
+                    or str(task.plan_digest) != payload["plan_digest"]
+                    or canonical_plan_digest(task.plan) != task.plan_digest):
+                raise PermissionError("task is not awaiting this exact current plan")
+            from engineering_gate_core.models import ApprovalRequest
+            from engineering_gate_core.workflow import Event
+            if task.approval_request is not None:
+                return {"request_id": task.approval_request.request_id}
+            request = ApprovalRequest(task.task_id, task.revision, task.plan_digest, uuid4().hex)
+            updated = self.store.transition(task.task_id, Event.APPROVAL_REQUESTED, request)
+            return {"request_id": updated.approval_request.request_id}
         if operation == "approval.decide":
             return self._decide_approval(peer, payload)
         if operation == "approval.consume":
@@ -714,6 +801,8 @@ class Daemon:
             return {'frozen':True,'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest)} | {'spec_digest':hashlib.sha256(json.dumps(self.verification.freeze(task),sort_keys=True,separators=(',',':')).encode()).hexdigest()}
         if operation == "verification.run":
             return self._verification_run(payload)
+        if operation in ("review.plan","review.result"):
+            return self._milestone_review(operation,payload)
         raise PermissionError("operation is not permitted")
 
     def _verification_run(self,payload):

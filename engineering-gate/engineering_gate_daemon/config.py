@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel
+from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy
 
 from .paths import validate_owned_file
 
@@ -21,6 +21,7 @@ class DaemonConfig:
     approver_uids: frozenset[int]
     builder_uids: frozenset[int]
     policy: HumanApprovalPolicy
+    review_policy: ReviewMilestonePolicy = ReviewMilestonePolicy("phase6-review-v1")
 
     def role_for_uid(self, uid):
         if type(uid) is not int:
@@ -84,13 +85,22 @@ def load_config(paths):
         raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_strict_pairs)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError("daemon config file is malformed") from exc
-    if type(raw) is not dict or set(raw) != {"version", "protocol_version", "roles", "approval_policy"}:
+    if type(raw) is not dict or set(raw) not in ({"version", "protocol_version", "roles", "approval_policy"}, {"version", "protocol_version", "roles", "approval_policy", "review_policy"}):
         raise ValueError("daemon config schema is invalid")
     if raw.get("version") != CONFIG_VERSION or raw.get("protocol_version") != 1:
         raise ValueError("daemon config version/protocol is unsupported")
     roles = _parse_roles(raw["roles"])
     policy = _parse_policy(raw["approval_policy"])
-    return DaemonConfig(1, roles["approver"], roles["builder"], policy)
+    rp=_parse_review_policy(raw.get("review_policy"))
+    return DaemonConfig(1, roles["approver"], roles["builder"], policy, rp)
+
+def _parse_review_policy(raw):
+    if raw is None: return ReviewMilestonePolicy("phase6-review-v1")
+    if type(raw) is not dict or set(raw)!={"version","semantic_review_required_for","semantic_milestones"}: raise ValueError("daemon config review policy schema is invalid")
+    try:
+        from engineering_gate_core.governance_policy import ReviewMilestone
+        return ReviewMilestonePolicy(raw["version"],tuple(RiskLevel(x) for x in raw["semantic_review_required_for"]),tuple(ReviewMilestone(x) for x in raw["semantic_milestones"]))
+    except (TypeError,ValueError,KeyError) as exc: raise ValueError("daemon config review policy is invalid") from exc
 
 
 def _strict_pairs(pairs):
@@ -103,8 +113,9 @@ def _strict_pairs(pairs):
 
 
 def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_POLICY_VERSION,
-                   required_for=tuple(level.value for level in RiskLevel), approval_ttl_seconds=300):
-    return {
+                   required_for=tuple(level.value for level in RiskLevel), approval_ttl_seconds=300,
+                   review_policy=None):
+    payload = {
         "version": CONFIG_VERSION,
         "protocol_version": 1,
         "roles": {
@@ -117,6 +128,15 @@ def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_
             "approval_ttl_seconds": approval_ttl_seconds,
         },
     }
+    if review_policy is not None:
+        if type(review_policy) is not ReviewMilestonePolicy:
+            raise ValueError("review_policy must be ReviewMilestonePolicy")
+        payload["review_policy"] = {
+            "version": review_policy.policy_version,
+            "semantic_review_required_for": [level.value for level in review_policy.semantic_review_required_for],
+            "semantic_milestones": [milestone.value for milestone in review_policy.semantic_milestones],
+        }
+    return payload
 
 
 def write_config(paths, **kwargs):

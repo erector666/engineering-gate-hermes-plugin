@@ -46,6 +46,26 @@ def _permits_backup_path(target):
 def _verification_backup_path(target):
     return target.with_suffix(target.suffix + ".verification.sqlite3")
 
+def _reviews_backup_path(target): return target.with_suffix(target.suffix + ".reviews.sqlite3")
+
+def _validate_review_database(path):
+    with sqlite3.connect(path) as db:
+        if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok': raise ValueError('review backup integrity check failed')
+        tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if tables!={'metadata','semantic_cache','review_evidence'}: raise ValueError('review backup tables are malformed')
+        triggers={r[0]:(r[1] or '').upper() for r in db.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'")}
+        for name,needle in (('review_evidence_no_update','BEFORE UPDATE'),('review_evidence_no_delete','BEFORE DELETE')):
+            if name not in triggers or needle not in triggers[name] or 'RAISE(ABORT' not in triggers[name]: raise ValueError('review backup append-only trigger is missing or malformed')
+        row=db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
+        if row is None or row[0]!='1': raise ValueError('review backup schema version is unsupported')
+
+def _validate_review_manifest(source):
+    validate_owned_file(source,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='review backup file')
+    mp=_manifest_path(source); validate_owned_file(mp,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='review backup manifest')
+    m=json.loads(mp.read_text())
+    if type(m)is not dict or set(m)!=BACKUP_MANIFEST_FIELDS or m.get('format')!='engineering-gate-reviews-backup-v1' or m.get('integrity_check')!='ok' or m.get('schema_version')!=1 or m.get('sha256')!=hashlib.sha256(source.read_bytes()).hexdigest(): raise ValueError('review backup manifest is invalid')
+    _validate_review_database(source)
+
 def _validate_verification_database(path):
     with sqlite3.connect(path) as db:
         if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok': raise ValueError('verification backup integrity check failed')
@@ -186,6 +206,17 @@ def _backup_state_unlocked(paths, destination=None):
                 finally: os.close(vfd)
             finally:
                 try: os.unlink(verification_temp)
+                except FileNotFoundError: pass
+        if paths.reviews.exists():
+            review_target=_reviews_backup_path(target); rfd,review_temp=tempfile.mkstemp(prefix='.reviews-backup-',dir=paths.backups); os.fchmod(rfd,0o600); os.close(rfd)
+            try:
+                _copy_sqlite(paths.reviews,review_temp); _validate_review_database(Path(review_temp)); os.replace(review_temp,review_target); os.chmod(review_target,0o600)
+                rm={'format':'engineering-gate-reviews-backup-v1','sha256':hashlib.sha256(review_target.read_bytes()).hexdigest(),'integrity_check':'ok','schema_version':1}
+                rp=_manifest_path(review_target); rfd=os.open(rp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
+                try: os.write(rfd,(json.dumps(rm,sort_keys=True)+'\n').encode())
+                finally: os.close(rfd)
+            finally:
+                try: os.unlink(review_temp)
                 except FileNotFoundError: pass
         return target
     finally:
@@ -395,6 +426,10 @@ def _restore_state_unlocked(paths, source):
         verification_source=validate_no_symlink_path(verification_source,allow_missing=False); _validate_verification_manifest(verification_source)
     elif paths.verification.exists():
         raise ValueError('verification backup companion is missing; refusing restore while live verification journal exists')
+    review_source=_reviews_backup_path(source); has_review_source=review_source.exists() or review_source.is_symlink()
+    if has_review_source:
+        review_source=validate_no_symlink_path(review_source,allow_missing=False); _validate_review_manifest(review_source)
+    elif paths.reviews.exists(): raise ValueError('review backup companion is missing; refusing restore while live review store exists')
     fd, temp_path = tempfile.mkstemp(prefix=".restore-", dir=paths.data_dir)
     os.fchmod(fd, 0o600)
     os.close(fd)
@@ -440,6 +475,13 @@ def _restore_state_unlocked(paths, source):
             finally:
                 try: os.unlink(verification_temp)
                 except FileNotFoundError: pass
+        if has_review_source:
+            review_temp=paths.data_dir/('.restore-reviews-'+next(tempfile._get_candidate_names()))
+            try:
+                _copy_sqlite(review_source,review_temp); _validate_review_database(review_temp); os.chmod(review_temp,0o600); os.replace(review_temp,paths.reviews)
+            finally:
+                try: os.unlink(review_temp)
+                except FileNotFoundError: pass
         return {
             "restored": True,
             "schema_version": schema_version(paths.state),
@@ -448,6 +490,7 @@ def _restore_state_unlocked(paths, source):
             "invalidated_approval_artifacts": bool(has_approval_source),
             "invalidated_permit_artifacts": bool(has_permit_source),
             "restored_verification_journal": bool(has_verification_source),
+            "restored_review_store": bool(has_review_source),
         }
     finally:
         try:

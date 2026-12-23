@@ -43,6 +43,7 @@ Default maximum reviewer freshness and active lease lifetime are both 300 second
 - [Phase 3 IPC and human approval](docs/architecture/phase3-ipc-approval.md): versioned Unix-socket IPC, OS peer-role separation, independent approval CLI, receipts and deterministic policy waivers.
 - [Phase 4 local execution boundary](docs/development/phase4-local-execution.md): signed one-shot local permits, durable permit ledger, separate execution worker UID/socket, OS read-only builder workspace, thin harness request bridge and default-deny remote boundary.
 - [Phase 5 verification boundary](docs/development/phase5-verification.md): immutable snapshots, protected manifests, trusted evidence validation and isolated no-network verification worker.
+- [Phase 6 review producers](docs/development/phase6-review-producers.md): daemon-owned automatic plan/result review, semantic risk policy, signed evidence persistence, and cache/authorization separation.
 - [Tests](tests/): core and adapter regression tests, including replay, revocation, expiry, crash recovery, identity mismatches, dispatch bypass and approval-packet races.
 
 The core is separated from the Hermes adapter; other harness integrations are not established by this repository.
@@ -53,7 +54,7 @@ The core is separated from the Hermes adapter; other harness integrations are no
 - Gate-owned mutation support is currently limited to the exact `write_file` argument shape. Shell commands, Git pushes, deployments, database writes and arbitrary API mutations are not supported execution operations.
 - Tool-level enforcement is not OS isolation. Direct filesystem access, alternative processes or execution paths outside the protected dispatcher require separate containment.
 - Reviewer separation depends on operator-provisioned OS identities, socket permissions and trusted key management.
-- The current reviewer uses a fixed OpenAI Responses API model and sends approval/proposal content to that service; assess confidentiality and provider suitability before using real data.
+- Phase 6 review producers are provider-neutral. The daemon can load a protected `reviewer-config.json` and use the bounded Unix-socket `SocketReviewProvider`; the separate reviewer service owns its injected backend and private signing key. This is deployment configured and does not require a Hermes instance install. The socket round trip and signature checks are covered locally; live external model and multi-UID deployment behavior have not been exercised.
 - A failed verification can occur after a committed write; verification failure is not automatic rollback.
 - Regulatory certification, institutional compliance workflows and enterprise production readiness are not claimed.
 
@@ -76,4 +77,4 @@ These tests use synthetic or mocked provider transport; they do not prove live p
 
 ## Status
 
-The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase2-protected-daemon` branch adds the Phase 2 daemon/state/key-separation skeleton, and the `phase3-ipc-approval` branch adds the Phase 3 versioned IPC, approval CLI, receipt and policy-waiver controls plus the Phase 4 local signed-permit execution worker, OS workspace boundary, thin harness bridge and default-deny remote boundary, and the Phase 5 immutable-snapshot verification supervisor/worker boundary. Phase 6+ (automatic review producers, remote connectors) is not implemented. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
+The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase3-ipc-approval` development branch contains Phase 3 through Phase 6 implementation work, including automatic review milestones. Phase 7 is not implemented; no deployment or live external reviewer integration is claimed. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
