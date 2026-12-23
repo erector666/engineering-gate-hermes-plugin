@@ -1,0 +1,142 @@
+"""Daemon-owned role map and deterministic human-approval policy."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+
+from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel
+
+from .paths import validate_owned_file
+
+CONFIG_VERSION = "engineering-gate-daemon-config-v1"
+DEFAULT_POLICY_VERSION = "missing-policy-v0"
+DEFAULT_POLICY = HumanApprovalPolicy(DEFAULT_POLICY_VERSION, tuple(RiskLevel), 300)
+
+
+@dataclass(frozen=True)
+class DaemonConfig:
+    protocol_version: int
+    approver_uids: frozenset[int]
+    builder_uids: frozenset[int]
+    policy: HumanApprovalPolicy
+
+    def role_for_uid(self, uid):
+        if type(uid) is not int:
+            return None
+        if uid in self.approver_uids:
+            return "approver"
+        if uid in self.builder_uids:
+            return "builder"
+        return None
+
+
+def _valid_uid(value):
+    return type(value) is int and 0 <= value <= 2**32 - 2
+
+
+def _parse_roles(raw):
+    if type(raw) is not dict or set(raw) != {"approver", "builder"}:
+        raise ValueError("daemon config roles must contain approval and builder UID lists")
+    parsed = {}
+    for role in ("approver", "builder"):
+        values = raw[role]
+        if type(values) is not list or any(not _valid_uid(uid) for uid in values):
+            raise ValueError(f"daemon config role {role!r} must be a list of integer UIDs")
+        if len(set(values)) != len(values):
+            raise ValueError(f"daemon config role {role!r} contains duplicate UIDs")
+        parsed[role] = frozenset(values)
+    if parsed["approver"] & parsed["builder"]:
+        raise ValueError("daemon config approver and builder UIDs must be disjoint")
+    return parsed
+
+
+def _parse_policy(raw):
+    if raw is None:
+        return DEFAULT_POLICY
+    if type(raw) is not dict or set(raw) != {"version", "required_for", "approval_ttl_seconds"}:
+        raise ValueError("daemon config approval_policy schema is invalid")
+    version = raw["version"]
+    required = raw["required_for"]
+    ttl = raw["approval_ttl_seconds"]
+    if type(required) is not list or any(type(value) is not str for value in required):
+        raise ValueError("daemon config required_for must be a list of risk levels")
+    try:
+        levels = tuple(RiskLevel(value) for value in required)
+    except ValueError as exc:
+        raise ValueError("daemon config required_for contains an unknown risk level") from exc
+    if any(type(value) is not str for value in (version,)) or not version.strip():
+        raise ValueError("daemon config policy version is invalid")
+    try:
+        return HumanApprovalPolicy(version, levels, ttl)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("daemon config approval policy is invalid") from exc
+
+
+def load_config(paths):
+    path = Path(paths.config)
+    if not path.exists() and not path.is_symlink():
+        return DaemonConfig(1, frozenset(), frozenset(), DEFAULT_POLICY)
+    validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+                        label="daemon config file")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_strict_pairs)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("daemon config file is malformed") from exc
+    if type(raw) is not dict or set(raw) != {"version", "protocol_version", "roles", "approval_policy"}:
+        raise ValueError("daemon config schema is invalid")
+    if raw.get("version") != CONFIG_VERSION or raw.get("protocol_version") != 1:
+        raise ValueError("daemon config version/protocol is unsupported")
+    roles = _parse_roles(raw["roles"])
+    policy = _parse_policy(raw["approval_policy"])
+    return DaemonConfig(1, roles["approver"], roles["builder"], policy)
+
+
+def _strict_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate daemon config field")
+        result[key] = value
+    return result
+
+
+def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_POLICY_VERSION,
+                   required_for=tuple(level.value for level in RiskLevel), approval_ttl_seconds=300):
+    return {
+        "version": CONFIG_VERSION,
+        "protocol_version": 1,
+        "roles": {
+            "approver": list(approver_uids),
+            "builder": list(builder_uids),
+        },
+        "approval_policy": {
+            "version": policy_version,
+            "required_for": list(required_for),
+            "approval_ttl_seconds": approval_ttl_seconds,
+        },
+    }
+
+
+def write_config(paths, **kwargs):
+    validate_owned_dir_parent = paths.data_dir
+    if not validate_owned_dir_parent.exists():
+        raise FileNotFoundError("daemon data directory does not exist")
+    from .paths import validate_owned_dir
+    validate_owned_dir(paths.data_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+                       label="daemon data directory")
+    payload = json.dumps(config_payload(**kwargs), sort_keys=True, indent=2) + "\n"
+    fd = os.open(paths.config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, payload.encode("utf-8"))
+    finally:
+        os.close(fd)
+    return paths.config
+
+
+__all__ = [
+    "CONFIG_VERSION", "DEFAULT_POLICY_VERSION", "DEFAULT_POLICY", "DaemonConfig",
+    "load_config", "config_payload", "write_config",
+]

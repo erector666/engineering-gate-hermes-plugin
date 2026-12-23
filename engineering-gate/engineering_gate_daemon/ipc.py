@@ -1,0 +1,323 @@
+"""Versioned, bounded Unix-socket IPC with SO_PEERCRED and explicit role permissions."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import stat
+import struct
+import time
+
+from .paths import validate_owned_dir
+
+PROTOCOL_VERSION = 1
+MAX_FRAME_BYTES = 65536
+MAX_REQUEST_ID_LEN = 128
+REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
+RECEIPT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+ALLOWED_OPERATIONS = frozenset({"health", "task.status", "approval.pending", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver"})
+ROLE_PERMISSIONS = {
+    "approver": frozenset({"health", "task.status", "approval.pending", "approval.decide"}),
+    "builder": frozenset({"health", "task.status", "approval.consume", "approval.waiver", "approval.consume_waiver"}),
+}
+
+
+class ProtocolError(ValueError):
+    """The IPC frame or request schema is invalid."""
+
+
+class IpcUnavailableError(OSError):
+    """The daemon socket is unavailable or refuses the connection."""
+
+
+class PeerIdentity:
+    __slots__ = ("pid", "uid", "gid")
+
+    def __init__(self, pid, uid, gid):
+        self.pid = pid
+        self.uid = uid
+        self.gid = gid
+
+
+def _strict_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ProtocolError("duplicate JSON field")
+        result[key] = value
+    return result
+
+
+def canonical_json(value):
+    try:
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                          allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, UnicodeEncodeError) as exc:
+        raise ProtocolError("response/request is not canonicalizable JSON") from exc
+
+
+def encode_frame(value):
+    payload = canonical_json(value)
+    if not payload or len(payload) > MAX_FRAME_BYTES:
+        raise ProtocolError("frame exceeds maximum size")
+    return struct.pack("!I", len(payload)) + payload
+
+
+def recv_exact(connection, size):
+    chunks = []
+    remaining = size
+    while remaining:
+        chunk = connection.recv(remaining)
+        if not chunk:
+            raise ProtocolError("connection closed before frame completed")
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def send_frame(connection, value):
+    connection.sendall(encode_frame(value))
+
+
+def recv_frame(connection):
+    length = struct.unpack("!I", recv_exact(connection, 4))[0]
+    if length < 2 or length > MAX_FRAME_BYTES:
+        raise ProtocolError("frame length is invalid or exceeds maximum size")
+    raw = recv_exact(connection, length)
+    try:
+        text = raw.decode("utf-8", errors="strict")
+        value = json.loads(text, object_pairs_hook=_strict_object,
+                           parse_constant=lambda token: (_ for _ in ()).throw(ProtocolError("invalid JSON number")))
+    except ProtocolError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ProtocolError("frame is not strict UTF-8 JSON") from exc
+    if type(value) is not dict:
+        raise ProtocolError("frame must be a JSON object")
+    return value
+
+
+def read_peer(connection):
+    try:
+        raw = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        pid, uid, gid = struct.unpack("3i", raw)
+    except (OSError, AttributeError, struct.error) as exc:
+        raise ProtocolError("SO_PEERCRED unavailable") from exc
+    if pid <= 0 or uid < 0 or gid < 0:
+        raise ProtocolError("invalid peer credentials")
+    return PeerIdentity(pid, uid, gid)
+
+
+def validate_request(value):
+    if type(value) is not dict or set(value) != {"version", "request_id", "operation", "payload"}:
+        raise ProtocolError("request envelope schema is invalid")
+    if type(value["version"]) is not int or value["version"] != PROTOCOL_VERSION:
+        raise ProtocolError("unsupported protocol version")
+    request_id = value["request_id"]
+    if type(request_id) is not str or not REQUEST_ID_RE.fullmatch(request_id) or len(request_id) > MAX_REQUEST_ID_LEN:
+        raise ProtocolError("request_id is invalid")
+    operation = value["operation"]
+    if type(operation) is not str or operation not in ALLOWED_OPERATIONS:
+        raise ProtocolError("operation is unsupported")
+    payload = value["payload"]
+    if type(payload) is not dict:
+        raise ProtocolError("payload must be an object")
+    validate_payload(operation, payload)
+    return operation, payload
+
+
+def validate_payload(operation, payload):
+    if operation in ("health", "approval.pending"):
+        if set(payload) != set():
+            raise ProtocolError("operation takes an empty payload")
+        return
+    if operation == "task.status":
+        if set(payload) != {"task_id"} or type(payload["task_id"]) is not str or not payload["task_id"] \
+                or len(payload["task_id"]) > 256:
+            raise ProtocolError("task.status payload is invalid")
+        return
+    if operation == "approval.decide":
+        if set(payload) != {"task_id", "plan_revision", "plan_digest", "approval_request_id", "decision"}:
+            raise ProtocolError("approval.decide payload schema is invalid")
+        if type(payload["task_id"]) is not str or not payload["task_id"] or len(payload["task_id"]) > 256:
+            raise ProtocolError("task_id is invalid")
+        if type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"], bool) \
+                or payload["plan_revision"] < 0:
+            raise ProtocolError("plan_revision is invalid")
+        if type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]):
+            raise ProtocolError("plan_digest is invalid")
+        if type(payload["approval_request_id"]) is not str or not payload["approval_request_id"] \
+                or len(payload["approval_request_id"]) > 256:
+            raise ProtocolError("approval_request_id is invalid")
+        if payload["decision"] not in ("approve", "deny"):
+            raise ProtocolError("decision is invalid")
+        return
+    if operation == "approval.consume":
+        if set(payload) != {"receipt_id", "task_id", "plan_revision", "plan_digest", "approval_request_id"}:
+            raise ProtocolError("approval.consume payload schema is invalid")
+        if type(payload["receipt_id"]) is not str or not RECEIPT_ID_RE.fullmatch(payload["receipt_id"]):
+            raise ProtocolError("receipt_id is invalid")
+        if type(payload["task_id"]) is not str or not payload["task_id"] or len(payload["task_id"]) > 256:
+            raise ProtocolError("task_id is invalid")
+        if type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"], bool) \
+                or payload["plan_revision"] < 0:
+            raise ProtocolError("plan_revision is invalid")
+        if type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]):
+            raise ProtocolError("plan_digest is invalid")
+        if type(payload["approval_request_id"]) is not str or not payload["approval_request_id"] \
+                or len(payload["approval_request_id"]) > 256:
+            raise ProtocolError("approval_request_id is invalid")
+        return
+    if operation in ("approval.waiver", "approval.consume_waiver"):
+        expected = {"task_id", "plan_revision", "plan_digest", "approval_request_id"}
+        if operation == "approval.consume_waiver": expected.add("waiver_id")
+        if set(payload) != expected:
+            raise ProtocolError("policy waiver payload schema is invalid")
+        if type(payload["task_id"]) is not str or not payload["task_id"] or len(payload["task_id"]) > 256:
+            raise ProtocolError("task_id is invalid")
+        if type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"], bool) or payload["plan_revision"] < 0:
+            raise ProtocolError("plan_revision is invalid")
+        if type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]):
+            raise ProtocolError("plan_digest is invalid")
+        if type(payload["approval_request_id"]) is not str or not payload["approval_request_id"] or len(payload["approval_request_id"]) > 256:
+            raise ProtocolError("approval_request_id is invalid")
+        if operation == "approval.consume_waiver" and (type(payload["waiver_id"]) is not str or not RECEIPT_ID_RE.fullmatch(payload["waiver_id"])):
+            raise ProtocolError("waiver_id is invalid")
+        return
+    raise ProtocolError("unsupported operation")
+
+
+def success_response(request_id, data):
+    return {"version": PROTOCOL_VERSION, "request_id": request_id, "ok": True,
+            "code": "ok", "data": data, "error": None}
+
+
+def error_response(request_id, code, error):
+    if type(code) is not str or not code:
+        code = "error"
+    if type(error) is not str:
+        error = str(error)
+    return {"version": PROTOCOL_VERSION, "request_id": request_id if type(request_id) is str else "",
+            "ok": False, "code": code[:64], "data": None, "error": error[:512]}
+
+
+def request(socket_path, *, operation, payload, request_id):
+    """Send one versioned request to a running daemon and return its response frame."""
+    socket_path = Path(socket_path)
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.settimeout(5.0)
+    try:
+        try:
+            connection.connect(str(socket_path))
+        except OSError as exc:
+            raise IpcUnavailableError("daemon socket is unavailable") from exc
+        try:
+            send_frame(connection, {"version": PROTOCOL_VERSION, "request_id": request_id,
+                                    "operation": operation, "payload": payload})
+            response = recv_frame(connection)
+        except (OSError, ProtocolError) as exc:
+            raise IpcUnavailableError("daemon IPC failed") from exc
+        if type(response) is not dict or response.get("version") != PROTOCOL_VERSION \
+                or response.get("request_id") != request_id or type(response.get("ok")) is not bool:
+            raise ProtocolError("daemon response envelope is invalid")
+        return response
+    finally:
+        connection.close()
+
+
+class IpcServer:
+    def __init__(self, paths, dispatch, *, read_timeout=2.0):
+        self.paths = paths
+        self.dispatch = dispatch
+        self.read_timeout = float(read_timeout)
+        self._socket = None
+
+    def start(self):
+        validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+                           label="daemon socket directory")
+        if self.paths.socket.exists() or self.paths.socket.is_symlink():
+            info = self.paths.socket.lstat()
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid() or info.st_gid != os.getegid():
+                raise PermissionError("stale socket path is not a service-owned socket")
+            self.paths.socket.unlink()
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(str(self.paths.socket))
+            os.chmod(self.paths.socket, 0o660)
+            server.listen(16)
+            server.settimeout(0.1)
+        except BaseException:
+            server.close()
+            raise
+        self._socket = server
+
+    def close(self):
+        server, self._socket = self._socket, None
+        if server is not None:
+            try:
+                server.close()
+            finally:
+                if self.paths.socket.exists() or self.paths.socket.is_symlink():
+                    info = self.paths.socket.lstat()
+                    if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid():
+                        self.paths.socket.unlink()
+
+    def poll(self, timeout=0.1):
+        if self._socket is None:
+            raise ProtocolError("IPC server is not started")
+        self._socket.settimeout(timeout)
+        try:
+            connection, _ = self._socket.accept()
+        except socket.timeout:
+            return False
+        except OSError:
+            return False
+        with connection:
+            connection.settimeout(self.read_timeout)
+            request_id = ""
+            try:
+                try:
+                    peer = read_peer(connection)
+                except ProtocolError as exc:
+                    send_frame(connection, error_response("", "peer_auth_failed", str(exc)))
+                    return True
+                try:
+                    raw = recv_frame(connection)
+                except ProtocolError as exc:
+                    send_frame(connection, error_response("", "malformed_request", str(exc)))
+                    return True
+                request_id = raw.get("request_id") if type(raw.get("request_id")) is str else ""
+                try:
+                    operation, payload = validate_request(raw)
+                except ProtocolError as exc:
+                    send_frame(connection, error_response(request_id, "malformed_request", str(exc)))
+                    return True
+                try:
+                    result = self.dispatch(peer, request_id, operation, payload)
+                except PermissionError as exc:
+                    response = error_response(request_id, "forbidden", str(exc))
+                except Exception as exc:
+                    response = error_response(request_id, "daemon_error", str(exc))
+                else:
+                    response = success_response(request_id, result)
+                send_frame(connection, response)
+            except (OSError, ProtocolError):
+                return True
+            return True
+
+    def serve_until(self, stop):
+        try:
+            while not stop():
+                self.poll()
+        finally:
+            self.close()
+
+
+__all__ = [
+    "PROTOCOL_VERSION", "MAX_FRAME_BYTES", "ALLOWED_OPERATIONS", "ROLE_PERMISSIONS",
+    "ProtocolError", "IpcUnavailableError", "PeerIdentity", "IpcServer", "request",
+    "validate_request", "validate_payload", "success_response", "error_response",
+]

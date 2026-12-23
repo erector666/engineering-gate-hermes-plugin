@@ -40,6 +40,7 @@ Default maximum reviewer freshness and active lease lifetime are both 300 second
 - [Hermes adapter](engineering-gate/adapters/hermes/): tool interception, trusted runtime context and approval correlation.
 - [Reviewer service](engineering-gate/reviewer_service/README.md): separate signing service, operator key lifecycle and deployment prerequisites.
 - [Phase 2 daemon foundation](docs/architecture/phase2-daemon.md): protected daemon-owned SQLite state, dedicated service identity, key separation, migration and backup/restore skeleton.
+- [Phase 3 IPC and human approval](docs/architecture/phase3-ipc-approval.md): versioned Unix-socket IPC, OS peer-role separation, independent approval CLI, receipts and deterministic policy waivers.
 - [Tests](tests/): core and adapter regression tests, including replay, revocation, expiry, crash recovery, identity mismatches, dispatch bypass and approval-packet races.
 
 The core is separated from the Hermes adapter; other harness integrations are not established by this repository.
@@ -73,4 +74,4 @@ These tests use synthetic or mocked provider transport; they do not prove live p
 
 ## Status
 
-The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase2-protected-daemon` branch adds the Phase 2 daemon/state/key-separation skeleton; Phase 3 IPC and later phases are intentionally not implemented. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
+The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase2-protected-daemon` branch adds the Phase 2 daemon/state/key-separation skeleton, and the `phase3-ipc-approval` branch adds the Phase 3 versioned IPC, approval CLI, receipt and policy-waiver controls. Phase 4+ (workspace isolation, execution/verification workers and remote connectors) is not implemented. The default branch contains older implementation work; consult the advanced development branch for the controls described here.

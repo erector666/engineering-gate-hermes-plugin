@@ -52,6 +52,8 @@ def set_service_owner(paths):
     uid, gid = service_ids()
     for p in (paths.data_dir, paths.keys, paths.backups, paths.runtime):
         p.mkdir(mode=0o700, parents=True, exist_ok=True); os.chown(p, uid, gid); os.chmod(p, 0o700)
+    paths.socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
+    os.chown(paths.socket_dir, uid, gid); os.chmod(paths.socket_dir, 0o710)
 
 
 def test_provision_dirs_key_and_unit(tmp_path):

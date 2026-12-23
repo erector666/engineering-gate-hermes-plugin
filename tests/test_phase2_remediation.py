@@ -134,7 +134,14 @@ def test_concurrent_daemon_startup_is_single_writer(tmp_path):
         first = start_daemon(paths, env, python)
         second = start_daemon(paths, env, python)
         try:
-            time.sleep(1.5)
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                running = [p for p in (first, second) if p.poll() is None]
+                if len(running) == 1:
+                    status = Daemon(paths).status()
+                    if status["running"] and status["pid"] == running[0].pid:
+                        break
+                time.sleep(0.05)
             running = [p for p in (first, second) if p.poll() is None]
             assert len(running) == 1, [
                 (p.poll(), p.stderr.read().decode(errors="replace") if p.poll() is not None else "")

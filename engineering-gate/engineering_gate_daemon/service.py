@@ -1,6 +1,9 @@
-"""Deterministic Phase 2 daemon skeleton with crash-aware runtime state."""
+"""Phase 3 deterministic daemon with versioned Unix-socket IPC and approval operations."""
 from __future__ import annotations
 
+from dataclasses import fields, is_dataclass
+from datetime import datetime, timezone
+from enum import Enum
 import json
 import os
 from pathlib import Path
@@ -8,11 +11,39 @@ import signal
 import tempfile
 import time
 
+from engineering_gate_core.models import ApprovalReceipt, TaskState
+from engineering_gate_core.governance_policy import RiskLevel, TrustedNormalizedRiskInput, classify_risk
+from engineering_gate_core.workflow import canonical_plan_digest
+from engineering_gate_core.state_store import _record_from_json
+
+from .approval_store import ApprovalStore
+from .config import load_config
 from .identity import configured_service_ids, require_service_identity
+from .ipc import IpcServer, PROTOCOL_VERSION, ROLE_PERMISSIONS
 from .keys import ensure_daemon_key, daemon_fingerprint
 from .locking import daemon_lock
 from .paths import validate_owned_dir, validate_owned_file
 from .state import open_state, schema_version
+
+
+def _jsonable(value):
+    if isinstance(value, Enum):
+        return value.value
+    if is_dataclass(value) and not isinstance(value, type):
+        return {field.name: _jsonable(getattr(value, field.name)) for field in fields(value)}
+    if isinstance(value, tuple):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, list):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if value is None or type(value) in (str, int, bool, float):
+        return value
+    raise TypeError(f"unsupported JSON value: {type(value).__name__}")
+
+
+def _utcnow():
+    return datetime.now(timezone.utc).replace(microsecond=0)
 
 
 def _process_start_ticks(pid):
@@ -69,6 +100,10 @@ class Daemon:
     def __init__(self, paths):
         self.paths = paths
         self._stop = False
+        self.config = None
+        self.store = None
+        self.approvals = None
+        self._report = None
 
     def _ensure_protected_dirs(self):
         for directory, label in (
@@ -81,12 +116,23 @@ class Daemon:
             else:
                 directory.mkdir(mode=0o700)
                 validate_owned_dir(directory, uid=os.geteuid(), gid=os.getegid(), mode=0o700, label=label)
+        if self.paths.socket_dir.exists() or self.paths.socket_dir.is_symlink():
+            validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+                               label="daemon socket directory")
+        else:
+            self.paths.socket_dir.mkdir(mode=0o710)
+            validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+                               label="daemon socket directory")
 
     def _initialize_unlocked(self):
         self._ensure_protected_dirs()
+        self.config = load_config(self.paths)
         store, report = open_state(self.paths)
+        self.approvals = ApprovalStore(self.paths)
         public = ensure_daemon_key(self.paths)
-        return store, {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
+        self.store = store
+        self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
+        return store, self._report
 
     def initialize(self):
         with daemon_lock(self.paths):
@@ -137,8 +183,182 @@ class Daemon:
                 })
         return result
 
+    def _pending_approvals(self):
+        connection = self.store._connect()
+        try:
+            rows = connection.execute("SELECT task_id,payload FROM task_state ORDER BY task_id").fetchall()
+        finally:
+            connection.close()
+        pending = []
+        for task_id, payload in rows:
+            task = _record_from_json(payload)
+            if task.state is not TaskState.AWAITING_APPROVAL or task.approval_request is None or task.plan is None:
+                continue
+            try:
+                if canonical_plan_digest(task.plan) != task.plan_digest:
+                    raise ValueError("canonical plan digest mismatch")
+                operation_kinds = tuple(op.kind for op in task.plan.operations)
+                risk = classify_risk(TrustedNormalizedRiskInput(operation_kinds, len(task.plan.operations))).value
+                requires_human = self.config.policy.requires_human(RiskLevel(risk))
+            except Exception:
+                risk = "unknown"
+                requires_human = True
+            request = task.approval_request
+            pending.append({
+                "task_id": str(task.task_id),
+                "objective": task.task.objective,
+                "state": task.state.value,
+                "revision": int(task.revision),
+                "plan_digest": str(task.plan_digest),
+                "approval_request_id": request.request_id,
+                "plan": _jsonable(task.plan),
+                "blast_radius": _jsonable(task.blast_radius),
+                "plan_review": _jsonable(task.plan_review),
+                "risk": risk,
+                "requires_human": requires_human,
+                "policy_version": self.config.policy.policy_version,
+                "approval_ttl_seconds": self.config.policy.approval_ttl_seconds,
+            })
+        return pending
+
+    def _decide_approval(self, peer, payload):
+        task = self.store.load(payload["task_id"])
+        request = task.approval_request
+        if (task.state is not TaskState.AWAITING_APPROVAL or request is None or task.plan is None
+                or request.task_id != task.task_id or int(request.revision) != payload["plan_revision"]
+                or str(request.digest) != payload["plan_digest"] or request.request_id != payload["approval_request_id"]
+                or int(task.revision) != payload["plan_revision"] or str(task.plan_digest) != payload["plan_digest"]
+                or canonical_plan_digest(task.plan) != task.plan_digest):
+            raise PermissionError("task is not awaiting this exact approval request")
+        approved = payload["decision"] == "approve"
+        if approved:
+            risk = self._current_risk(task)
+            if not self.config.policy.requires_human(risk):
+                raise PermissionError("current policy does not authorize human approval for this risk")
+        receipt = self.approvals.create_receipt(
+            task_id=str(task.task_id), plan_revision=int(task.revision), plan_digest=str(task.plan_digest),
+            approval_request_id=request.request_id, approver_uid=peer.uid, approver_gid=peer.gid,
+            policy_version=self.config.policy.policy_version, decision=payload["decision"],
+            ttl_seconds=self.config.policy.approval_ttl_seconds,
+        )
+        try:
+            self.store.record_approval(
+                task.task_id,
+                ApprovalReceipt(request.request_id, task.task_id, request.revision, request.digest,
+                                task.task.requester, approved),
+            )
+        except Exception:
+            raise
+        return receipt
+
+    def _current_risk(self, task):
+        if task.plan is None or canonical_plan_digest(task.plan) != task.plan_digest:
+            raise PermissionError("current canonical plan digest is invalid")
+        try:
+            return classify_risk(TrustedNormalizedRiskInput(
+                tuple(op.kind for op in task.plan.operations), len(task.plan.operations)))
+        except Exception as exc:
+            raise PermissionError("current plan risk cannot be classified") from exc
+
+    def _match_current_approval(self, task, payload, expected_state):
+        request = task.approval_request
+        if (task.state is not expected_state or request is None or task.plan is None
+                or request.task_id != task.task_id or int(request.revision) != payload["plan_revision"]
+                or str(request.digest) != payload["plan_digest"] or request.request_id != payload["approval_request_id"]
+                or int(task.revision) != payload["plan_revision"] or str(task.plan_digest) != payload["plan_digest"]
+                or canonical_plan_digest(task.plan) != task.plan_digest):
+            raise PermissionError("task does not match this exact current approval binding")
+        return request
+
+    def _create_waiver(self, peer, payload):
+        task = self.store.load(payload["task_id"])
+        self._match_current_approval(task, payload, TaskState.AWAITING_APPROVAL)
+        risk = self._current_risk(task)
+        policy = self.config.policy
+        if policy.requires_human(risk):
+            raise PermissionError("current policy requires human approval for this risk")
+        waiver = self.approvals.create_waiver(
+            task_id=str(task.task_id), plan_revision=int(task.revision), plan_digest=str(task.plan_digest),
+            approval_request_id=task.approval_request.request_id, policy_version=policy.policy_version,
+            risk_level=risk.value, ttl_seconds=policy.approval_ttl_seconds)
+        self.store.record_approval(task.task_id, ApprovalReceipt(
+            task.approval_request.request_id, task.task_id, task.approval_request.revision,
+            task.approval_request.digest, task.task.requester, True))
+        return waiver
+
+    def _consume_waiver(self, peer, payload):
+        task = self.store.load(payload["task_id"])
+        self._match_current_approval(task, payload, TaskState.APPROVED)
+        if task.approval is None or not task.approval.approved:
+            raise PermissionError("task has no approved lifecycle binding")
+        risk = self._current_risk(task)
+        policy = self.config.policy
+        if policy.requires_human(risk):
+            raise PermissionError("current policy requires human approval for this risk")
+        return {"consumed": True, "waiver": self.approvals.consume_waiver(
+            waiver_id=payload["waiver_id"], task_id=payload["task_id"],
+            plan_revision=payload["plan_revision"], plan_digest=payload["plan_digest"],
+            approval_request_id=payload["approval_request_id"], policy_version=policy.policy_version,
+            risk_level=risk.value, actor_uid=peer.uid)}
+
+    def _consume_approval(self, peer, payload):
+        task = self.store.load(payload["task_id"])
+        if (task.state is not TaskState.APPROVED or task.approval is None
+                or int(task.revision) != payload["plan_revision"] or str(task.plan_digest) != payload["plan_digest"]
+                or task.approval.request_id != payload["approval_request_id"]):
+            raise PermissionError("receipt does not match current approved task revision")
+        # Policy is re-evaluated at use time. A receipt minted under an older
+        # policy cannot silently outlive a policy change.
+        if task.plan is None:
+            raise PermissionError("approved task has no current plan")
+        try:
+            risk = classify_risk(TrustedNormalizedRiskInput(
+                tuple(op.kind for op in task.plan.operations), len(task.plan.operations)))
+        except Exception as exc:
+            raise PermissionError("current plan risk cannot be classified") from exc
+        if not self.config.policy.requires_human(risk):
+            raise PermissionError("human receipt is no longer required by current policy")
+        stored = self.approvals.get_receipt(payload["receipt_id"])
+        if stored["policy_version"] != self.config.policy.policy_version:
+            raise PermissionError("approval receipt policy version is stale")
+        receipt = self.approvals.consume_receipt(
+            receipt_id=payload["receipt_id"], task_id=payload["task_id"],
+            plan_revision=payload["plan_revision"], plan_digest=payload["plan_digest"],
+            approval_request_id=payload["approval_request_id"], actor_uid=peer.uid,
+        )
+        return {"consumed": True, "receipt": receipt}
+
+    def _dispatch_request(self, peer, request_id, operation, payload):
+        role = self.config.role_for_uid(peer.uid)
+        if role is None:
+            raise PermissionError("peer UID is not an authorized daemon role")
+        if operation not in ROLE_PERMISSIONS.get(role, frozenset()):
+            raise PermissionError("role is not permitted to invoke this operation")
+        if operation == "health":
+            return {"protocol_version": PROTOCOL_VERSION, "schema_version": self._report["schema_version"],
+                    "daemon_key_fingerprint": self._report["daemon_key_fingerprint"]}
+        if operation == "task.status":
+            task = self.store.load(payload["task_id"])
+            return {
+                "task_id": str(task.task_id), "state": task.state.value, "revision": int(task.revision),
+                "plan_digest": str(task.plan_digest),
+                "approval_request_id": None if task.approval_request is None else task.approval_request.request_id,
+                "approved": bool(task.approval.approved) if task.approval is not None else None,
+            }
+        if operation == "approval.pending":
+            return {"tasks": self._pending_approvals()}
+        if operation == "approval.decide":
+            return self._decide_approval(peer, payload)
+        if operation == "approval.consume":
+            return self._consume_approval(peer, payload)
+        if operation == "approval.waiver":
+            return self._create_waiver(peer, payload)
+        if operation == "approval.consume_waiver":
+            return self._consume_waiver(peer, payload)
+        raise PermissionError("operation is not permitted")
+
     def run(self):
-        uid, gid = require_service_identity()
+        require_service_identity()
         with daemon_lock(self.paths):
             # Lock acquired before any initialization, migration, recovery or state mutation.
             store, report = self._initialize_unlocked()
@@ -151,16 +371,19 @@ class Daemon:
             }
             if runtime["pid_start_ticks"] is None:
                 raise RuntimeError("unable to determine daemon process start time")
+            server = IpcServer(self.paths, self._dispatch_request)
+            server.start()
             _write_runtime(self.paths.runtime_json, runtime)
             previous = {}
             for sig in (signal.SIGTERM, signal.SIGINT):
                 previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
             try:
                 while not self._stop:
-                    time.sleep(0.1)
+                    server.poll(0.1)
             finally:
                 for sig, handler in previous.items():
                     signal.signal(sig, handler)
+                server.close()
                 _unlink_runtime(self.paths.runtime_json)
         return 0
 

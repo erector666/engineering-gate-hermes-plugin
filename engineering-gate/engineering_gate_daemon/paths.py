@@ -65,12 +65,21 @@ def validate_owned_file(path: Path, *, uid=None, gid=None, mode=0o600,
 @dataclass(frozen=True)
 class DaemonPaths:
     data_dir: Path = Path("/var/lib/engineering-gate")
+    socket_dir: Path | None = None
 
     def __post_init__(self):
         object.__setattr__(self, "data_dir", validate_no_symlink_path(Path(self.data_dir)))
+        if self.socket_dir is None:
+            object.__setattr__(self, "socket_dir", validate_no_symlink_path(self.data_dir.parent / "engineering-gate-run"))
+        else:
+            object.__setattr__(self, "socket_dir", validate_no_symlink_path(Path(self.socket_dir)))
 
     @property
     def state(self): return self.data_dir / "state.sqlite3"
+    @property
+    def approvals(self): return self.data_dir / "approvals.sqlite3"
+    @property
+    def config(self): return self.data_dir / "daemon-config.json"
     @property
     def keys(self): return self.data_dir / "keys"
     @property
@@ -85,3 +94,5 @@ class DaemonPaths:
     def lock(self): return self.runtime / "daemon.lock"
     @property
     def runtime_json(self): return self.runtime / "runtime.json"
+    @property
+    def socket(self): return self.socket_dir / "gate.sock"

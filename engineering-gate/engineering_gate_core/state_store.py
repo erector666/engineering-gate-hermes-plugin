@@ -104,6 +104,12 @@ def _encode(value):
 
 def _matches_type(value, annotation):
     """Check a decoded value against the JSON-safe model annotation."""
+    # Python 3.10 leaves forward references nested inside PEP 585 containers
+    # (for example tuple["NormalizedOperation", ...]) as strings here.
+    if isinstance(annotation, str):
+        annotation = getattr(models, annotation, None)
+        if annotation is None:
+            return False
     if hasattr(annotation, "__supertype__"):
         return _matches_type(value, annotation.__supertype__)
     if annotation is typing.Any:
