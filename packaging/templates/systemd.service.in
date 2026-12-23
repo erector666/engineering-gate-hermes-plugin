@@ -14,6 +14,7 @@ PrivateTmp=true
 ReadWritePaths={{data_dir}} {{extra_write_paths}}
 WorkingDirectory={{release}}
 Environment=PYTHONPATH={{release}}/engineering-gate
+Environment=EG_RELEASE_VERSION={{release_version}}
 {{environment_file}}ExecStart={{command}}
 Restart=on-failure
 

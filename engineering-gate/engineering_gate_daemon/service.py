@@ -155,7 +155,8 @@ class Daemon:
         self.operations.reconcile_restart()
         public = ensure_daemon_key(self.paths)
         self.store = store
-        self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
+        self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public),
+                        "release_version": os.environ.get("EG_RELEASE_VERSION", "unknown")}
         self._reconcile_approval_artifacts()
         self._reconcile_verification_artifacts()
         return store, self._report
@@ -864,7 +865,8 @@ class Daemon:
             self.operations.accept_verified_escalation(str(task.task_id),payload['attestation']);return {'verified':True}
         if operation == "health":
             return {"protocol_version": PROTOCOL_VERSION, "schema_version": self._report["schema_version"],
-                    "daemon_key_fingerprint": self._report["daemon_key_fingerprint"]}
+                    "daemon_key_fingerprint": self._report["daemon_key_fingerprint"],
+                    "release_version": self._report.get("release_version", "unknown")}
         if operation == "task.status":
             task = self.store.load(payload["task_id"])
             return {

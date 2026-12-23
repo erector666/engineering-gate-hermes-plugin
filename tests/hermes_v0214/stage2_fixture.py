@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "engineering-gate"))
 
 from adapters.hermes.approval_sidecar import ApprovalSidecar
 from engineering_gate_core.models import (
-    AcceptanceCriterion, ApprovalReceipt, ApprovalRequest, Evidence,
+    AcceptanceCriterion, ApprovalConsumption, ApprovalReceipt, ApprovalRequest, Evidence,
     InspectionEvidenceRef, NormalizedOperation, OperationKind, Plan,
     PlanReview, RequesterIdentity, ReviewVerdict, VerificationCommand,
 )
@@ -103,6 +103,10 @@ def seed_approved_fixture(
     receipt = ApprovalReceipt(request.request_id, current.task_id, current.revision,
                               current.plan_digest, current.task.requester, True)
     store.record_approval(task_id, receipt)
+    current = store.load(task_id)
+    store.record_approval_consumption(task_id, ApprovalConsumption(
+        "receipt", f"hermes-approval-{request.request_id}", current.task_id,
+        current.revision, current.plan_digest, request.request_id))
     record = sidecar.find_unique_approved(profile_id, task_id, request.request_id)
     if record is None:
         raise RuntimeError("fixture did not persist a unique delivered approval")

@@ -118,7 +118,8 @@ WantedBy=multi-user.target
 
 
 def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), builder_uids=(),
-              policy_version="missing-policy-v0", required_for=None, approval_ttl_seconds=300):
+              policy_version="missing-policy-v0", required_for=None, approval_ttl_seconds=300,
+              preserve_existing=True):
     user, group = pwd.getpwnam(SERVICE), grp.getgrnam(SERVICE)
     if os.geteuid() != 0: raise PermissionError("provisioning requires root to assign the service identity")
     paths.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -141,20 +142,34 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
     # Generate with service ownership semantics without changing process identity.
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, PublicFormat
-    key = Ed25519PrivateKey.generate()
-    for target, data, mode in ((paths.daemon_private_key, key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()), 0o600),
-                               (paths.daemon_public_key, key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw), 0o644)):
-        fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, mode)
-        try: os.write(fd, data); os.fchown(fd, user.pw_uid, group.gr_gid)
-        finally: os.close(fd)
+    key = None
+    if paths.daemon_private_key.exists() or paths.daemon_public_key.exists():
+        if not preserve_existing or not paths.daemon_private_key.is_file() or not paths.daemon_public_key.is_file():
+            raise ValueError("existing daemon key material is incomplete")
+        from .paths import validate_owned_file
+        validate_owned_file(paths.daemon_private_key,uid=user.pw_uid,gid=group.gr_gid,mode=0o600,label="daemon private key")
+        validate_owned_file(paths.daemon_public_key,uid=user.pw_uid,gid=group.gr_gid,mode=0o644,label="daemon public key")
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
+        key=Ed25519PrivateKey.from_private_bytes(paths.daemon_private_key.read_bytes())
+        if key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw)!=paths.daemon_public_key.read_bytes(): raise ValueError("existing daemon key pair does not match")
+    else:
+        if not preserve_existing and (paths.daemon_private_key.exists() or paths.daemon_public_key.exists()): raise FileExistsError("key material exists")
+        key = Ed25519PrivateKey.generate()
+        for target, data, mode in ((paths.daemon_private_key, key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption()), 0o600),
+                                   (paths.daemon_public_key, key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw), 0o644)):
+            fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os,"O_NOFOLLOW",0), mode)
+            try: os.write(fd, data); os.fchown(fd, user.pw_uid, group.gr_gid)
+            finally: os.close(fd)
     # Approvers can read the endpoint pin from the protected runtime directory.
     pin = paths.socket_dir / "daemon-authorization.pub"
-    fd = os.open(pin, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o644)
-    try:
-        os.write(fd, key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
-        os.fchown(fd, user.pw_uid, group.gr_gid)
-    finally:
-        os.close(fd)
+    pin_data=paths.daemon_public_key.read_bytes()
+    if pin.exists():
+        if pin.is_symlink() or not pin.is_file() or pin.read_bytes()!=pin_data: raise ValueError("existing daemon pin is unsafe or mismatched")
+    else:
+        fd = os.open(pin, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o644)
+        try: os.write(fd,pin_data); os.fchown(fd,user.pw_uid,group.gr_gid)
+        finally: os.close(fd)
     worker_pin = paths.worker_socket_dir / "daemon-authorization.pub"
     fd = os.open(worker_pin, os.O_CREAT | os.O_TRUNC | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o644)
     try:
@@ -169,13 +184,15 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
         required_for=tuple(level.value for level in RiskLevel) if required_for is None else required_for,
         approval_ttl_seconds=approval_ttl_seconds,
     ), sort_keys=True, indent=2) + "\n"
-    fd = os.open(paths.config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    try:
-        os.fchmod(fd, 0o600)
-        os.fchown(fd, user.pw_uid, group.gr_gid)
-        os.write(fd, payload.encode("utf-8"))
-    finally:
-        os.close(fd)
+    if paths.config.exists():
+        if not preserve_existing: raise FileExistsError(paths.config)
+        from .paths import validate_owned_file
+        validate_owned_file(paths.config,uid=user.pw_uid,gid=group.gr_gid,mode=0o600,label="daemon config")
+        json.loads(paths.config.read_text())
+    else:
+        fd = os.open(paths.config, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try: os.fchmod(fd,0o600); os.fchown(fd,user.pw_uid,group.gr_gid); os.write(fd,payload.encode("utf-8"))
+        finally: os.close(fd)
     if unit_path:
         target = Path(unit_path)
         if install_unit and target.parent != Path("/etc/systemd/system"):

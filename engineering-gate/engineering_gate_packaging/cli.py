@@ -67,17 +67,17 @@ def migrate_hermes(source, data_dir, *, dry_run=False):
 
 def main(argv=None):
     p=argparse.ArgumentParser(prog="engineering-gate-packaging"); p.add_argument("command",choices=("health","diagnose","version","list-components","install","uninstall","upgrade","rollback","migrate-hermes"))
-    p.add_argument("--prefix",default="/opt/engineering-gate"); p.add_argument("--version"); p.add_argument("--data-dir",default="/var/lib/engineering-gate"); p.add_argument("--manifests",default=str(_DEFAULT_MANIFESTS)); p.add_argument("--apply-system",action="store_true"); p.add_argument("--purge",action="store_true"); p.add_argument("--restore-backup",action="store_true"); p.add_argument("--source"); p.add_argument("--dry-run",action="store_true")
+    p.add_argument("--prefix",default="/opt/engineering-gate"); p.add_argument("--version"); p.add_argument("--data-dir",default="/var/lib/engineering-gate"); p.add_argument("--socket-dir",default="/var/lib/engineering-gate-run"); p.add_argument("--systemd-dir",default="/etc/systemd/system"); p.add_argument("--unit-prefix",default="engineering-gate"); p.add_argument("--manifests",default=str(_DEFAULT_MANIFESTS)); p.add_argument("--apply-system",action="store_true"); p.add_argument("--purge",action="store_true"); p.add_argument("--restore-backup",action="store_true"); p.add_argument("--source"); p.add_argument("--dry-run",action="store_true")
     a=p.parse_args(argv)
     if a.command in ("health","diagnose"): out=_health(a.data_dir,a.manifests)
     elif a.command=="version": out={"packaging":"1.0.0","components":{k:v["version"] for k,v in load_manifests(a.manifests).items()}}
     elif a.command=="list-components": out={"components":load_manifests(a.manifests)}
-    elif a.command=="install": out=install(a.prefix,a.version or "1.0.0",manifests=a.manifests,apply_system=a.apply_system)
-    elif a.command=="uninstall": out=uninstall(a.prefix,purge=a.purge)
+    elif a.command=="install": out=install(a.prefix,a.version or "1.0.0",manifests=a.manifests,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix)
+    elif a.command=="uninstall": out=uninstall(a.prefix,purge=a.purge,systemd_dir=a.systemd_dir,unit_prefix=a.unit_prefix)
     elif a.command=="upgrade":
         if not a.version: raise ValueError("upgrade requires --version")
-        out=upgrade(a.prefix,a.version,manifests=a.manifests,apply_system=a.apply_system)
-    elif a.command=="rollback": out=rollback(a.prefix,a.version,restore_backup=a.restore_backup)
+        out=upgrade(a.prefix,a.version,manifests=a.manifests,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix)
+    elif a.command=="rollback": out=rollback(a.prefix,a.version,restore_backup=a.restore_backup,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix)
     else:
         if not a.source: raise ValueError("migrate-hermes requires --source")
         out=migrate_hermes(a.source,a.data_dir,dry_run=a.dry_run)

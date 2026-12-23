@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"engineering-gate"))
 from engineering_gate_packaging.manifests import load_manifests
-from engineering_gate_packaging.installer import install,uninstall,upgrade,rollback
+from engineering_gate_packaging.installer import install,uninstall,upgrade,rollback,_owned,_system_apply
 from engineering_gate_packaging.cli import _health
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -45,6 +45,43 @@ def test_manifest_integrity_and_diagnostics_fail_closed(tmp_path):
     with pytest.raises(ValueError): rollback(prefix,"1.0.0")
     report=_health(tmp_path/"missing",MAN)
     assert not report["ok"] and "database" in report["errors"]
+
+def test_manifest_rejects_extra_files_and_unsafe_paths(tmp_path):
+    a=install(tmp_path/"p",manifests=MAN); release=Path(a["release"])
+    (release/"unexpected").write_text("extra")
+    with pytest.raises(ValueError): _owned(release)
+    (release/"unexpected").unlink()
+    data=json.loads((release/"install-manifest.json").read_text()); data["files"][0]["path"]="../escape"
+    (release/"install-manifest.json").write_text(json.dumps(data))
+    with pytest.raises(ValueError): _owned(release)
+
+def test_generated_units_and_injected_systemctl(tmp_path):
+    calls=[]; a=install(tmp_path/"prefix",version="3.4.5",manifests=MAN)
+    systemd=tmp_path/"systemd"; systemd.mkdir(mode=0o755)
+    import os
+    os.chmod(systemd,0o755)
+    from engineering_gate_packaging.installer import _units
+    units=_units(Path(a["release"]),"/tmp/gate-data","eg-test","/tmp/gate-sock")
+    _system_apply(units,systemd,"restart",lambda args:calls.append(args))
+    assert calls[0]==["systemctl","daemon-reload"]
+    assert all(x[1]=="restart" and x[2].startswith("eg-test-") for x in calls[1:])
+    assert "EG_RELEASE_VERSION=3.4.5" in (systemd/"eg-test-daemon.service").read_text()
+
+def test_adr_metric_missing_is_incomplete():
+    sys.path.insert(0,str(ROOT/"benchmarks/phase8"))
+    from run_phase8_acceptance import evaluate
+    report=evaluate({"task_completion_rate":1.0},{}, {})
+    assert report["status"]=="INCOMPLETE" and "authorization_latency_p95_ms" in report["unmeasured"]
+
+def test_schema_incompatibility_refused_before_pointer_switch(tmp_path):
+    from engineering_gate_packaging.installer import _supports
+    prefix=tmp_path/"prefix"; a=install(prefix,manifests=MAN)
+    data=tmp_path/"data"; data.mkdir()
+    with sqlite3.connect(data/"state.sqlite3") as db:
+        db.execute("CREATE TABLE metadata(key TEXT,value TEXT)"); db.execute("INSERT INTO metadata VALUES('schema_version','6')")
+    with pytest.raises(ValueError,match="does not support live state schema"):
+        _supports(Path(a["release"]),data)
+    assert (prefix/"current").resolve()==Path(a["release"])
 
 def test_missing_adapter_does_not_change_enforcement():
     # Adapter manifest is metadata only; the real OS workspace boundary remains independent.
