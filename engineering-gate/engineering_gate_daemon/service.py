@@ -7,6 +7,7 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import tempfile
 import time
@@ -24,6 +25,13 @@ from .keys import ensure_daemon_key, daemon_fingerprint
 from .locking import daemon_lock
 from .paths import validate_owned_dir, validate_owned_file
 from .state import open_state, schema_version
+from .permit_ledger import PermitLedger, PermitLedgerError
+from .keys import _read_owned
+from engineering_gate_core.execution_permit import sign_execution_permit, canonical_operation_digest
+from engineering_gate_core.models import OperationKind
+from engineering_gate_core.workflow import capture_workspace_identity
+import hashlib, socket, struct
+from uuid import uuid4
 
 
 def _jsonable(value):
@@ -104,6 +112,7 @@ class Daemon:
         self.store = None
         self.approvals = None
         self._report = None
+        self.permits = None
 
     def _ensure_protected_dirs(self):
         for directory, label in (
@@ -129,6 +138,7 @@ class Daemon:
         self.config = load_config(self.paths)
         store, report = open_state(self.paths)
         self.approvals = ApprovalStore(self.paths)
+        self.permits = PermitLedger(self.paths.permits)
         public = ensure_daemon_key(self.paths)
         self.store = store
         self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
@@ -433,6 +443,115 @@ class Daemon:
         self._record_consumption(task, "receipt", payload["receipt_id"])
         return {"consumed": True, "receipt": receipt}
 
+    def _require_execution_binding(self, payload):
+        task = self.store.load(payload["task_id"])
+        request = task.approval_request
+        if (task.state is not TaskState.APPROVED or task.approval is None or not task.approval.approved
+                or task.approval_consumption is None or task.plan is None or request is None
+                or int(task.revision) != payload["plan_revision"] or str(task.plan_digest) != payload["plan_digest"]
+                or request.request_id != payload["approval_request_id"] or task.approval.request_id != request.request_id
+                or canonical_plan_digest(task.plan) != task.plan_digest
+                or task.plan.workspace_identity is None
+                or capture_workspace_identity(task.plan.workspace_root) != task.plan.workspace_identity):
+            raise PermissionError("current approved task and consumed approval binding required")
+        binding = task.approval_consumption
+        records = self.approvals.list_receipts(str(task.task_id)) if binding.kind == "receipt" else self.approvals.list_waivers(str(task.task_id)) if binding.kind == "waiver" else []
+        key = "receipt_id" if binding.kind == "receipt" else "waiver_id"
+        matched = any(item.get(key) == binding.artifact_id and item.get("consumed_at") is not None
+            and item.get("task_id") == str(task.task_id) and item.get("plan_revision") == int(task.revision)
+            and item.get("plan_digest") == str(task.plan_digest) and item.get("approval_request_id") == request.request_id
+            and item.get("policy_version") == self.config.policy.policy_version
+            and item.get("integrity_digest" if binding.kind == "waiver" else "receipt_digest") ==
+                (self.approvals._waiver_digest(item) if binding.kind == "waiver" else _receipt_digest(item))
+            and (self.approvals.receipt_consumption_audited(binding.artifact_id, str(task.task_id)) if binding.kind == "receipt" else self.approvals.waiver_consumption_audited(binding.artifact_id, str(task.task_id))) for item in records)
+        if not matched: raise PermissionError("durable approval consumption is invalid")
+        return task, binding
+
+    def _execution_apply(self, payload):
+        task, binding = self._require_execution_binding(payload)
+        if payload["operation_kind"] != "write": raise PermissionError("only local WRITE is supported")
+        if payload["target"] not in {op.target for op in task.plan.operations if op.kind is OperationKind.WRITE}:
+            raise PermissionError("target is not present in current plan")
+        from pathlib import PureWindowsPath
+        target=payload["target"]
+        if "\\" in target or "\x00" in target or target.startswith("/") or PureWindowsPath(target).drive or any(x in ("", ".", "..") for x in target.split("/")):
+            raise PermissionError("target is not canonical relative path")
+        digest=canonical_operation_digest("write",target,payload["content"])
+        now=_utcnow(); expires=now.replace(microsecond=0)+__import__("datetime").timedelta(seconds=30)
+        try: permit_id=self.permits.reserve(task_id=str(task.task_id),workspace=task.plan.workspace_identity.canonical_path,operation=target,digest=digest,expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"),now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        except PermitLedgerError as exc: raise PermissionError(str(exc)) from exc
+        try:
+            secret=_read_owned(self.paths.daemon_private_key, owner=os.geteuid(), group=os.getegid(), mode=0o600, length=32)
+            fields={"schema_version":1,"signature_algorithm":"Ed25519","permit_id":permit_id,"authorization_id":permit_id,
+                "task_id":str(task.task_id),"plan_revision":int(task.revision),"plan_digest":str(task.plan_digest),
+                "operation_kind":"write","target":target,"argument_digest":digest,
+                "workspace_identity":{"canonical_path":task.plan.workspace_identity.canonical_path,"device":task.plan.workspace_identity.device,"inode":task.plan.workspace_identity.inode},
+                "approval_consumption_kind":binding.kind,"approval_consumption_artifact_id":binding.artifact_id,
+                "policy_version":self.config.policy.policy_version,"issued_at":now.strftime("%Y-%m-%dT%H:%M:%SZ"),"expires_at":expires.strftime("%Y-%m-%dT%H:%M:%SZ"),"nonce":uuid4().hex}
+            signed=sign_execution_permit(fields,secret)
+            request={"permit":signed.canonical_payload.hex(),"signature":signed.signature.hex(),"target":target,"content":payload["content"]}
+            conn=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); conn.settimeout(2.0)
+            try:
+                conn.connect(str(self.paths.worker_socket))
+                if hasattr(socket, "SO_PEERCRED"):
+                    _, worker_uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                    try: expected_worker_uid = __import__("pwd").getpwnam("engineering-gate-worker").pw_uid
+                    except KeyError: raise PermissionError("execution worker identity is not provisioned")
+                    if worker_uid != expected_worker_uid: raise PermissionError("execution worker peer UID mismatch")
+                deadline=time.monotonic()+2.0
+                body=json.dumps(request,separators=(",",":" )).encode(); conn.sendall(struct.pack("!I",len(body))+body)
+                def recv_worker(size):
+                    chunks=[]
+                    while size:
+                        left=deadline-time.monotonic()
+                        if left<=0: raise TimeoutError("worker deadline exceeded")
+                        conn.settimeout(left); chunk=conn.recv(size)
+                        if not chunk: raise OSError("worker response truncated")
+                        chunks.append(chunk); size-=len(chunk)
+                    return b"".join(chunks)
+                header=recv_worker(4)
+                size=struct.unpack("!I",header)[0]
+                if size<2 or size>4096: raise ValueError("worker response size invalid")
+                raw=recv_worker(size)
+                def strict_pairs(pairs):
+                    result={}
+                    for key,value in pairs:
+                        if key in result: raise ValueError("duplicate worker response field")
+                        result[key]=value
+                    return result
+                result=json.loads(raw.decode("utf-8",errors="strict"), object_pairs_hook=strict_pairs)
+            finally: conn.close()
+            if type(result) is not dict or set(result)!={"ok","digest"} or result["ok"] is not True or type(result["digest"]) is not str or re.fullmatch(r"[0-9a-f]{64}", result["digest"]) is None:
+                self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker definitive denial")
+                raise PermissionError("worker denied execution")
+            expected_artifact_digest = hashlib.sha256(payload["content"].encode("utf-8")).hexdigest()
+            if result["digest"] != expected_artifact_digest:
+                self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker artifact digest mismatch")
+                raise PermissionError("worker artifact digest mismatch; outcome uncertain")
+            self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="write completed")
+            return {"permit_id":permit_id,"artifact_digest":result["digest"]}
+        except PermissionError:
+            try: self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="definitive dispatch denial")
+            except Exception: pass
+            raise
+        except Exception as exc:
+            try: self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail=type(exc).__name__)
+            except Exception: pass
+            raise PermissionError("worker outcome uncertain; operation cannot be retried") from exc
+
+    def _execution_apply_remote(self, payload):
+        self._require_execution_binding(payload)
+        from .remote import RemoteOperation, RemoteDenied
+        operation = RemoteOperation(payload["connector_id"], payload["resource"], payload["action"],
+                                    payload["parameters_digest"], payload["credential_ref"])
+        registry = getattr(self, "remote_connectors", None)
+        if registry is None:
+            raise PermissionError("remote connectors are not configured; operation denied")
+        try:
+            return registry.dispatch(operation)
+        except RemoteDenied as exc:
+            raise PermissionError(str(exc)) from exc
+
     def _dispatch_request(self, peer, request_id, operation, payload):
         role = self.config.role_for_uid(peer.uid)
         if role is None:
@@ -460,6 +579,10 @@ class Daemon:
             return self._create_waiver(peer, payload)
         if operation == "approval.consume_waiver":
             return self._consume_waiver(peer, payload)
+        if operation == "execution.apply":
+            return self._execution_apply(payload)
+        if operation == "execution.apply_remote":
+            return self._execution_apply_remote(payload)
         raise PermissionError("operation is not permitted")
 
     def run(self):

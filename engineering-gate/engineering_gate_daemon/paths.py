@@ -79,6 +79,8 @@ class DaemonPaths:
     @property
     def approvals(self): return self.data_dir / "approvals.sqlite3"
     @property
+    def permits(self): return self.data_dir / "permits.sqlite3"
+    @property
     def config(self): return self.data_dir / "daemon-config.json"
     @property
     def keys(self): return self.data_dir / "keys"
@@ -96,3 +98,7 @@ class DaemonPaths:
     def runtime_json(self): return self.runtime / "runtime.json"
     @property
     def socket(self): return self.socket_dir / "gate.sock"
+    @property
+    def worker_socket_dir(self): return self.data_dir.parent / "engineering-gate-worker-run"
+    @property
+    def worker_socket(self): return self.worker_socket_dir / "worker.sock"

@@ -18,10 +18,10 @@ MAX_REQUEST_ID_LEN = 128
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 RECEIPT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-ALLOWED_OPERATIONS = frozenset({"health", "task.status", "approval.pending", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver"})
+ALLOWED_OPERATIONS = frozenset({"health", "task.status", "approval.pending", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote"})
 ROLE_PERMISSIONS = {
     "approver": frozenset({"health", "task.status", "approval.pending", "approval.decide"}),
-    "builder": frozenset({"health", "task.status", "approval.consume", "approval.waiver", "approval.consume_waiver"}),
+    "builder": frozenset({"health", "task.status", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote"}),
 }
 
 
@@ -134,6 +134,37 @@ def validate_request(value):
 
 
 def validate_payload(operation, payload):
+    if operation == "execution.apply":
+        if set(payload) != {"task_id", "plan_revision", "plan_digest", "approval_request_id", "operation_kind", "target", "content"}:
+            raise ProtocolError("execution.apply payload schema is invalid")
+        if any(type(payload[k]) is not str or not payload[k] or len(payload[k]) > limit for k, limit in (("task_id",256),("approval_request_id",256),("operation_kind",32),("target",4096))):
+            raise ProtocolError("execution.apply text field is invalid")
+        if type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"], bool) or payload["plan_revision"] < 0:
+            raise ProtocolError("execution.apply revision is invalid")
+        if type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]):
+            raise ProtocolError("execution.apply digest is invalid")
+        if type(payload["content"]) is not str or len(payload["content"].encode("utf-8")) > 900000:
+            raise ProtocolError("execution.apply content is invalid or too large")
+        return
+    if operation == "execution.apply_remote":
+        expected = {"task_id", "plan_revision", "plan_digest", "approval_request_id", "connector_id", "resource", "action", "parameters_digest", "credential_ref"}
+        if set(payload) != expected:
+            raise ProtocolError("execution.apply_remote payload schema is invalid")
+        for key, limit in (("task_id",256),("approval_request_id",256),("connector_id",128),("resource",512),("action",128)):
+            if type(payload[key]) is not str or not payload[key] or len(payload[key]) > limit:
+                raise ProtocolError("execution.apply_remote text field is invalid")
+        if type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"], bool) or payload["plan_revision"] < 0:
+            raise ProtocolError("execution.apply_remote revision is invalid")
+        if type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]):
+            raise ProtocolError("execution.apply_remote digest is invalid")
+        if type(payload["parameters_digest"]) is not str or not DIGEST_RE.fullmatch(payload["parameters_digest"]):
+            raise ProtocolError("execution.apply_remote parameters_digest is invalid")
+        ref = payload["credential_ref"]
+        if ref is not None and (type(ref) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", ref)):
+            raise ProtocolError("execution.apply_remote credential_ref is invalid")
+        if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", payload[k]) for k in ("connector_id", "action")) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]*(?:/[A-Za-z0-9][A-Za-z0-9._:-]*){0,15}", payload["resource"]):
+            raise ProtocolError("execution.apply_remote identifier is invalid")
+        return
     if operation in ("health", "approval.pending"):
         if set(payload) != set():
             raise ProtocolError("operation takes an empty payload")

@@ -2,11 +2,45 @@ import grp
 import json
 import os
 import pwd
+import subprocess
 from pathlib import Path
 
 from .keys import ensure_daemon_key
 
 SERVICE = "engineering-gate"
+WORKER = "engineering-gate-worker"
+
+
+def provision_worker_identity():
+    """Idempotently create the dedicated non-login worker identity (root only)."""
+    if os.geteuid() != 0: raise PermissionError("worker identity provisioning requires root")
+    try: gate = grp.getgrnam(SERVICE)
+    except KeyError:
+        subprocess.run(["groupadd", "--system", SERVICE], check=True)
+        gate = grp.getgrnam(SERVICE)
+    try: account = pwd.getpwnam(WORKER)
+    except KeyError:
+        subprocess.run(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "--gid", SERVICE, WORKER], check=True)
+        account = pwd.getpwnam(WORKER)
+    if account.pw_gid != gate.gr_gid: raise PermissionError("worker primary group must be engineering-gate")
+    return account.pw_uid, gate.gr_gid
+
+
+def provision_protected_workspace(workspace, *, builder_uid):
+    """Make a workspace worker-owned and non-writable by its configured builder UID."""
+    worker_uid, gate_gid = provision_worker_identity()
+    if type(builder_uid) is not int or builder_uid < 0 or builder_uid == worker_uid:
+        raise ValueError("a distinct configured builder UID is required")
+    root = Path(workspace).resolve(strict=True)
+    if root == Path("/") or root.is_symlink(): raise ValueError("unsafe workspace root")
+    for path in (root, *root.rglob("*")):
+        info = path.lstat()
+        if path.is_symlink(): raise ValueError("workspace contains a symlink")
+        os.chown(path, worker_uid, gate_gid, follow_symlinks=False)
+        # Builder needs traversal/read access; only the worker owner may mutate.
+        # The service group deliberately receives no write bit either.
+        os.chmod(path, 0o755 if path.is_dir() else 0o644, follow_symlinks=False)
+    return {"workspace": str(root), "worker_uid": worker_uid, "builder_uid": builder_uid, "group_gid": gate_gid}
 
 
 def unit_text(data_dir="/var/lib/engineering-gate", install_root="/opt/engineering-gate", executable="/usr/bin/python3"):
@@ -45,6 +79,9 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
         os.chown(directory, user.pw_uid, group.gr_gid); os.chmod(directory, 0o700)
     paths.socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
     os.chown(paths.socket_dir, user.pw_uid, group.gr_gid); os.chmod(paths.socket_dir, 0o710)
+    worker_uid, worker_gid = provision_worker_identity()
+    paths.worker_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
+    os.chown(paths.worker_socket_dir, worker_uid, worker_gid); os.chmod(paths.worker_socket_dir, 0o710)
     # Generate with service ownership semantics without changing process identity.
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption, PublicFormat
@@ -62,6 +99,13 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
         os.fchown(fd, user.pw_uid, group.gr_gid)
     finally:
         os.close(fd)
+    worker_pin = paths.worker_socket_dir / "daemon-authorization.pub"
+    fd = os.open(worker_pin, os.O_CREAT | os.O_TRUNC | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    try:
+        os.write(fd, key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
+        os.fchown(fd, worker_uid, worker_gid)
+        os.fchmod(fd, 0o644)
+    finally: os.close(fd)
     from .config import config_payload
     from engineering_gate_core.governance_policy import RiskLevel
     payload = json.dumps(config_payload(
