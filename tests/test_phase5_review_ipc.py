@@ -39,11 +39,11 @@ def test_absolute_deadline_spans_dripped_header_and_body():
 
 
 def test_generic_adapter_requires_real_identity_marker_and_unittest_results():
-    assert not validate('generic-exact-argv','req-1',('x',),'PASS\n')['passed']
-    assert validate('generic-exact-argv','req-1',('x',),'EG_TEST:req-1:PASS\n')['passed']
-    evidence=validate('python-unittest','suite',('python','-m','unittest','test_a.TestA'),
+    assert not validate('generic-exact-argv','req-1',('x',),'EG_TEST:req-1:PASS\n')['passed']
+    assert not validate('python-unittest','req-1',('/usr/bin/python3','-m','unittest','-v','x'),'Ran 1 test in 0.01s\nOK\n')['passed']
+    evidence=validate('python-unittest','suite',('/usr/bin/python3','-m','unittest','-v','test_a.TestA'),
                       'test_ok (test_a.TestA) ... ok\n\nRan 1 test in 0.001s\n\nOK\n')
     assert evidence['passed'] and evidence['observed_test_ids']==['test_ok (test_a.TestA)']
-    skipped=validate('python-unittest','suite',('python','-m','unittest'),
+    skipped=validate('python-unittest','suite',('/usr/bin/python3','-m','unittest','-v','x'),
                      'test_ok (x) ... skipped\n\nRan 1 test in 0.001s\n\nOK (skipped=1)\n')
     assert not skipped['passed']

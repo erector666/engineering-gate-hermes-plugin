@@ -146,7 +146,63 @@ class Daemon:
         self.store = store
         self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
         self._reconcile_approval_artifacts()
+        self._reconcile_verification_artifacts()
         return store, self._report
+
+    def _reconcile_verification_artifacts(self):
+        """Fail closed on a journal/lifecycle mismatch; finish accepted crash windows."""
+        from engineering_gate_core.models import _issue_observed_evidence, _ISSUER
+        from engineering_gate_core.models import TaskState
+        connection=self.verification.connect()
+        try: rows=connection.execute('SELECT task_id,revision,plan_digest,snapshot,manifest,accepted,payload FROM evidence ORDER BY id').fetchall()
+        finally: connection.close()
+        accepted={}
+        for task_id,revision,digest,snapshot,manifest,ok,payload in rows:
+            if not ok: continue
+            accepted[(task_id,revision,digest)]=(snapshot,manifest,json.loads(payload))
+        state_conn=self.store._connect()
+        try: tasks=state_conn.execute('SELECT task_id,payload FROM task_state').fetchall()
+        finally: state_conn.close()
+        for task_id,payload in tasks:
+            task=_record_from_json(payload)
+            binding=(str(task.task_id),int(task.revision),str(task.plan_digest))
+            row=accepted.get(binding)
+            if task.state is TaskState.VERIFYING:
+                if row is None: raise RuntimeError('verifying task has no accepted verification journal evidence')
+                snap,manifest,stored=row
+                frozen,snapshot,bound=self.verification.get(*binding)
+                from engineering_gate_verification.snapshot import verify_snapshot
+                if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest or verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'):
+                    raise RuntimeError('verification lifecycle/journal binding mismatch')
+                expected={c[0] for c in frozen['acceptance_criteria']}
+                matched=[result for result in (task.verification or ()) if any(getattr(x,'execution_id',None)==manifest for x in result.evidence)]
+                if (stored.get('reason')!='accepted' or type(stored.get('criteria')) is not dict
+                        or set(stored['criteria'])!=expected or any(x is not True for x in stored['criteria'].values())
+                        or {getattr(x,'criterion_id',None) for x in matched}!=expected or len(matched)!=len(expected)):
+                    raise RuntimeError('verification lifecycle/journal evidence mismatch')
+            elif task.state is TaskState.IMPLEMENTING and row is not None:
+                snap,manifest,stored=row
+                frozen,snapshot,bound=self.verification.get(*binding)
+                if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest: raise RuntimeError('accepted verification binding mismatch')
+                from engineering_gate_verification.snapshot import verify_snapshot
+                if verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'): raise RuntimeError('accepted verification snapshot mismatch')
+                observations=stored.get('observations',[])
+                if (stored.get('reason')!='accepted' or type(stored.get('criteria')) is not dict
+                        or any(value is not True for value in stored['criteria'].values())
+                        or type(observations) is not list
+                        or len({item.get('test_id') for item in observations if type(item) is dict})!=len(observations)
+                        or any(type(item) is not dict or item.get('exit_code')!=0 or item.get('timed_out') is not False
+                               or item.get('skipped') or item.get('output_over_cap')
+                               or not (item.get('adapter_evidence') or {}).get('passed') for item in observations)):
+                    raise RuntimeError('accepted journal observations are invalid')
+                evidence=[]
+                for item in observations:
+                    t=next((t for t in frozen['required_tests'] if t['test_id']==item.get('test_id')),None)
+                    if t is None: raise RuntimeError('accepted journal observations malformed')
+                    for criterion in t['criterion_ids']:
+                        evidence.append(_issue_observed_evidence(_ISSUER,task_id=task.task_id,plan_revision=task.revision,plan_digest=task.plan_digest,criterion_id=criterion,argv=tuple(t['argv']),workspace_identity=task.plan.workspace_identity,started_at=item.get('started_at'),completed_at=item.get('completed_at'),exit_code=item.get('exit_code'),stdout_digest=item.get('stdout_digest'),stderr_digest=item.get('stderr_digest'),output_summary=item.get('summary','')[:512],timed_out=bool(item.get('timed_out')),execution_id=manifest))
+                if len(evidence)!=sum(len(t['criterion_ids']) for t in frozen['required_tests']): raise RuntimeError('accepted journal evidence incomplete')
+                self.store._record_gate_verification(task.task_id,expected_revision=task.revision,expected_plan_digest=task.plan_digest,observations=tuple(evidence))
 
     def _reconcile_approval_artifacts(self):
         """Complete only live, intact, unexpired artifacts matching the current request."""
@@ -586,11 +642,11 @@ class Daemon:
                     os.chown(self.paths.snapshots,os.geteuid(),verifier.pw_gid); os.chmod(self.paths.snapshots,0o750)
                 except KeyError: pass
                 from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
-                tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t.get('adapter','generic-exact-argv'),tuple(t.get('required_test_ids',()))) for t in frozen['required_tests'])
+                tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
                 from engineering_gate_verification.snapshot import verify_snapshot
                 tree=verify_snapshot(snapshot)
-                body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests}
-                manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests]}))
+                body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
+                manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in body['bundle_files']],'bundle_digest':body['bundle_digest']}))
                 self.verification.bind_snapshot(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot,manifest.payload() | {'digest':manifest.digest})
                 op=next((planned for planned in task.plan.operations if planned.kind is CoreOperationKind.WRITE and planned.target==target),NormalizedOperation(CoreOperationKind.WRITE,target))
                 self.store.transition(task.task_id,Event.IMPLEMENTATION_STARTED,ExecutionPermit(task.task_id,task.revision,task.plan_digest,MutationScope((op,))))
@@ -668,15 +724,15 @@ class Daemon:
         from engineering_gate_verification.snapshot import verify_snapshot
         from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
         from engineering_gate_verification.supervisor import VerificationSupervisor, validate_observations
-        tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t.get('adapter','generic-exact-argv'),tuple(t.get('required_test_ids',()))) for t in frozen['required_tests'])
+        tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
         for t in tests:
             for name,digest in t.test_file_digests:
                 p=Path(snapshot['path'])/name
                 from engineering_gate_verification.frozen import digest_file
                 if not p.is_file() or digest_file(p)!=digest: raise PermissionError('acceptance test changed since freeze')
         tree=verify_snapshot(snapshot)
-        base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests}
-        manifest=VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':base['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in base['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests]}))
+        base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
+        manifest=VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':base['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in base['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in base['bundle_files']],'bundle_digest':base['bundle_digest']}))
         if bound and bound.get('digest') != manifest.digest: raise PermissionError('stale manifest binding')
         uid=__import__('pwd').getpwnam('engineering-gate-verifier').pw_uid
         supervisor=VerificationSupervisor(self.paths.verifier_socket,expected_worker_uid=uid)

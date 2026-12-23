@@ -24,17 +24,13 @@ class FrozenStore:
         criteria=tuple((x.criterion_id,x.description) for x in state.plan.acceptance_criteria)
         known={x[0] for x in criteria}; cmds=state.plan.verification_commands
         if not criteria or not cmds: raise ValueError('acceptance criteria and required tests required')
-        tests=[]; covered=set()
+        from .bundle import resolve_bundle
+        tests=[]; covered=set(); bundle=[]
         for i,c in enumerate(cmds):
-            files=[]
-            for arg in c.argv:
-                p=Path(arg)
-                if p.is_absolute() or '..' in p.parts: continue
-                f=Path(state.plan.workspace_root)/p
-                if f.is_file(): files.append((p.as_posix(),digest_file(f)))
-            tests.append({'test_id':'test-'+str(i+1),'criterion_ids':list(c.criterion_ids),'argv':list(c.argv),'timeout_seconds':c.timeout_seconds,'output_cap_bytes':c.output_cap_bytes,'test_file_digests':[list(x) for x in sorted(set(files))],'adapter':'generic-exact-argv','required_test_ids':[]}); covered.update(c.criterion_ids)
+            files,bundle_digest,selectors=resolve_bundle(state.plan.workspace_root,c.argv,[o.target for o in state.plan.operations])
+            tests.append({'test_id':'test-'+str(i+1),'criterion_ids':list(c.criterion_ids),'argv':list(c.argv),'timeout_seconds':c.timeout_seconds,'output_cap_bytes':c.output_cap_bytes,'test_file_digests':files,'adapter':'python-unittest','required_test_ids':list(selectors)}); bundle.extend(files); covered.update(c.criterion_ids)
         if len({x['test_id'] for x in tests})!=len(tests) or covered!=known: raise ValueError('required tests malformed or incomplete')
-        payload={'task_id':str(state.task_id),'plan_revision':int(state.revision),'plan_digest':str(state.plan_digest),'acceptance_criteria':[list(x) for x in criteria],'required_tests':tests}
+        bundle=sorted(set(tuple(x) for x in bundle)); payload={'task_id':str(state.task_id),'plan_revision':int(state.revision),'plan_digest':str(state.plan_digest),'acceptance_criteria':[list(x) for x in criteria],'required_tests':tests,'bundle_files':[list(x) for x in bundle],'bundle_digest':hashlib.sha256(canonical([list(x) for x in bundle]).encode()).hexdigest()}
         c=self.connect()
         try:
             row=c.execute('SELECT payload FROM frozen WHERE task_id=? AND revision=? AND plan_digest=?',(payload['task_id'],payload['plan_revision'],payload['plan_digest'])).fetchone()

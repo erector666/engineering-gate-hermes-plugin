@@ -42,11 +42,33 @@ def test_real_supervisor_worker_snapshot_and_isolation(tmp_path):
     os.chmod(root, 0o755)
     source = root / "source"
     source.mkdir()
-    (source / "check.py").write_text("print('EG_TEST:test-1:PASS')\n")
-    (source / "network.py").write_text("import socket; socket.create_connection(('1.1.1.1', 80), timeout=2)\n")
-    (source / "write_snapshot.py").write_text("open('out.txt', 'w').write('bad')\n")
-    (source / "sleep.py").write_text("import os, time; p=os.fork(); os.setsid() if p==0 else None; time.sleep(10)\n")
-    (source / "flood.py").write_text("import os; [os.write(1, b'x'*65536) for _ in range(256)]\n")
+    (source / "tests").mkdir()
+    (source / "tests" / "__init__.py").write_text("")
+    (source / "tests" / "test_probes.py").write_text('''import ctypes, errno, os, socket, time, unittest
+from pathlib import Path
+class Probes(unittest.TestCase):
+ def test_ready(self): self.assertTrue(True)
+ def test_status(self):
+  status=Path('/proc/self/status').read_text()
+  self.assertIn('NoNewPrivs:\\t1',status)
+  for key in ('CapEff','CapPrm','CapBnd'): self.assertIn(key+':\\t0000000000000000',status)
+ def test_mount_and_unshare(self):
+  libc=ctypes.CDLL(None,use_errno=True)
+  self.assertEqual(libc.mount(None,b'/',None,32|1,None),-1); self.assertEqual(ctypes.get_errno(),errno.EPERM)
+  self.assertEqual(libc.unshare(0x00020000),-1); self.assertEqual(ctypes.get_errno(),errno.EPERM)
+ def test_chroot_escape(self):
+  with self.assertRaises(PermissionError): os.chroot('/')
+ def test_snapshot_write(self):
+      with self.assertRaises(OSError): Path('tests/probe-write').write_text('bad')
+ def test_host_write(self):
+  with self.assertRaises(OSError): Path('/workspace/tests/host-probe').write_text('bad')
+ def test_network(self):
+  with self.assertRaises(OSError): socket.create_connection(('1.1.1.1',80),timeout=1)
+ def test_secret(self):
+  with self.assertRaises(OSError): Path(%r).read_text()
+ def test_sleep(self): time.sleep(10)
+ def test_flood(self): os.write(1,b'x'*8192)
+''' % str(root / 'daemon-secret.txt'))
     secret = root / "daemon-secret.txt"
     secret.write_text("do-not-read")
     os.chmod(secret, 0o600)
@@ -60,7 +82,7 @@ def test_real_supervisor_worker_snapshot_and_isolation(tmp_path):
     os.chown(root / "snapshots", -1, verifier.pw_gid)
     os.chmod(root / "snapshots", 0o750)
     assert verify_snapshot(snap) == snap["tree_digest"]
-    assert (Path(snap["path"]) / "check.py").stat().st_mode & 0o222 == 0
+    assert (Path(snap["path"]) / "tests" / "test_probes.py").stat().st_mode & 0o222 == 0
     run_dir = root / "verifier-run"
     run_dir.mkdir()
     os.chown(run_dir, verifier.pw_uid, verifier.pw_gid)
@@ -87,23 +109,25 @@ def test_real_supervisor_worker_snapshot_and_isolation(tmp_path):
             time.sleep(0.025)
         assert socket_path.exists(), worker.stderr.read().decode(errors="replace")
         output = root / "output"
-        state = _state(source, ("/usr/bin/python3", "check.py"))
+        state = _state(source, ("/usr/bin/python3", "-m", "unittest", "-v", "tests.test_probes.Probes.test_ready"))
         manifest = build_manifest(state, snap)
         observed = dispatch(socket_path, manifest, snap["path"], output, expected_worker_uid=verifier.pw_uid)
         report = validate_observations(manifest, snap["path"], observed)
         assert report.accepted, report
         assert report.criteria == {"c1": True}
 
-        for argv in (("/usr/bin/python3", "network.py"),
-                     ("/usr/bin/python3", "write_snapshot.py"),
-                     ("/usr/bin/python3", "read_secret.py"),
-                     ("/usr/bin/python3", "sleep.py"),
-                     ("/usr/bin/python3", "flood.py")):
+        for method in ('test_status','test_mount_and_unshare','test_chroot_escape','test_snapshot_write','test_host_write','test_network','test_secret'):
+            argv=("/usr/bin/python3","-m","unittest","-v",f"tests.test_probes.Probes.{method}")
             bad_state = _state(source, argv)
             bad_manifest = build_manifest(bad_state, snap)
             observed = dispatch(socket_path, bad_manifest, snap["path"], output, expected_worker_uid=verifier.pw_uid)
             report = validate_observations(bad_manifest, snap["path"], observed)
-            assert report.accepted is False, (argv, report)
+            assert report.accepted is True, (argv, report)
+        for method in ('test_sleep','test_flood'):
+            argv=("/usr/bin/python3","-m","unittest","-v",f"tests.test_probes.Probes.{method}")
+            bad_state=_state(source,argv); bad_manifest=build_manifest(bad_state,snap)
+            observed=dispatch(socket_path,bad_manifest,snap['path'],output,expected_worker_uid=verifier.pw_uid)
+            assert not validate_observations(bad_manifest,snap['path'],observed).accepted
         assert verify_snapshot(snap) == snap["tree_digest"]
     finally:
         if worker.poll() is None:

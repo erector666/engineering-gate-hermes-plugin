@@ -81,3 +81,37 @@ def test_restore_approvals_and_permits_companions_together(tmp_path):
     assert backup.with_suffix(backup.suffix + ".permits.sqlite3").exists()
     result = restore_state(paths, backup)
     assert result["invalidated_approval_artifacts"] and result["invalidated_permit_artifacts"]
+
+
+def test_verification_journal_backup_round_trip_and_missing_guard(tmp_path):
+    from engineering_gate_verification.frozen import FrozenStore
+    paths, store, _, _, _ = _setup(tmp_path)
+    journal=FrozenStore(paths.verification)
+    journal.record('task',1,'a'*64,'snap','b'*64,1,'{}')
+    backup=backup_state(paths)
+    companion=backup.with_suffix(backup.suffix+'.verification.sqlite3')
+    assert companion.exists()
+    paths.verification.unlink(); FrozenStore(paths.verification)
+    restore_state(paths,backup)
+    with sqlite3.connect(paths.verification) as db: assert db.execute('SELECT COUNT(*) FROM evidence').fetchone()[0]==1
+    companion.unlink(); companion.with_suffix(companion.suffix+'.json').unlink()
+    with pytest.raises(ValueError): restore_state(paths,backup)
+
+
+@pytest.mark.parametrize('damage',['tampered','malformed'])
+def test_bad_verification_companion_refused(tmp_path,damage):
+    import hashlib, json
+    from engineering_gate_verification.frozen import FrozenStore
+    paths,_,_,_,_=_setup(tmp_path)
+    FrozenStore(paths.verification)
+    backup=backup_state(paths)
+    companion=backup.with_suffix(backup.suffix+'.verification.sqlite3')
+    if damage=='tampered':
+        companion.write_bytes(companion.read_bytes()+b'x')
+    else:
+        with sqlite3.connect(companion) as db: db.execute('ALTER TABLE evidence ADD COLUMN unexpected TEXT')
+        manifest_path=companion.with_suffix(companion.suffix+'.json')
+        manifest=json.loads(manifest_path.read_text()); manifest['sha256']=hashlib.sha256(companion.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest)+'\n')
+    with pytest.raises(ValueError): restore_state(paths,backup)
+    assert open_state(paths)[0].load('task').state.value=='inspect'

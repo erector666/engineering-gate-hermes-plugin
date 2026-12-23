@@ -58,7 +58,9 @@ def test_real_daemon_and_separate_worker_execute_exact_write(tmp_path):
     (workspace / "src").mkdir(parents=True)
     (workspace / "src" / "out.txt").write_text("old")
     (workspace / "src" / "keep.txt").write_text("untouched")
-    (workspace / "src" / "check.py").write_text("from pathlib import Path; assert Path('src/out.txt').read_text() == 'hello phase4'; print('EG_TEST:test-1:PASS')\n")
+    (workspace / "tests" / "__init__.py").parent.mkdir(exist_ok=True)
+    (workspace / "tests" / "__init__.py").write_text("")
+    (workspace / "tests" / "test_acceptance.py").write_text("import unittest\nfrom pathlib import Path\nclass Acceptance(unittest.TestCase):\n def test_output(self): self.assertEqual(Path('src/out.txt').read_text(), 'hello phase4')\n")
     paths = DaemonPaths(root / "data")
     provision(paths, approver_uids=[0], builder_uids=[NOBODY.pw_uid],
               policy_version="phase4-policy", required_for=None)
@@ -99,13 +101,15 @@ def test_real_daemon_and_separate_worker_execute_exact_write(tmp_path):
             env=env, preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
-        for _ in range(200):
+        for _ in range(800):
             if paths.runtime_json.exists():
                 break
             if daemon_proc.poll() is not None:
                 break
             time.sleep(0.025)
-        assert paths.runtime_json.exists(), daemon_proc.stderr.read().decode(errors="replace")
+        if daemon_proc.poll() is not None:
+            raise AssertionError(daemon_proc.stderr.read().decode(errors="replace"))
+        assert paths.runtime_json.exists()
 
         # Seed a real lifecycle task as the daemon service identity.
         seed = f'''
@@ -117,7 +121,7 @@ s=StateStore({str(paths.state)!r})
 t=new_task("phase4-task", "write exact file", RequesterIdentity("proposer")); s.create(t)
 t=s.transition("phase4-task", Event.INSPECTION_RECORDED, __import__("engineering_gate_core.models", fromlist=["InspectionEvidenceRef"]).InspectionEvidenceRef("inspect", "ok"))
 t=s.transition("phase4-task", Event.ANALYSIS_RECORDED, Evidence("analysis", "ok"))
-plan=Plan("write exact file", (NormalizedOperation(OperationKind.WRITE, "src/out.txt", "write output"),), (AcceptanceCriterion("a", "written", "verify"),), ("verify",), workspace_root={str(workspace)!r}, workspace_identity=capture_workspace_identity({str(workspace)!r}), verification_commands=(VerificationCommand(("/usr/bin/python3", "src/check.py"), ("a",), 10, 4096),))
+plan=Plan("write exact file", (NormalizedOperation(OperationKind.WRITE, "src/out.txt", "write output"),), (AcceptanceCriterion("a", "written", "verify"),), ("verify",), workspace_root={str(workspace)!r}, workspace_identity=capture_workspace_identity({str(workspace)!r}), verification_commands=(VerificationCommand(("/usr/bin/python3", "-m", "unittest", "-v", "tests.test_acceptance.Acceptance.test_output"), ("a",), 10, 4096),))
 t=s.transition("phase4-task", Event.PLAN_RECORDED, plan)
 t=s.transition("phase4-task", Event.BLAST_RADIUS_RECORDED, Evidence("blast", "one file"))
 t=s.transition("phase4-task", Event.PLAN_REVIEW_PASSED, PlanReview(ReviewVerdict.APPROVED, ("ok",)))

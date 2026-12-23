@@ -61,8 +61,8 @@ def validate_observations(manifest,snapshot,observed):
     for t in manifest.required_tests:
         r=by.get(t.test_id); ev=r.get('adapter_evidence',{}) if r else {}
         ids=ev.get('observed_test_ids',[]) if type(ev)is dict else []
-        expected=set(t.required_test_ids or ((t.test_id,) if t.adapter=='generic-exact-argv' else ()))
-        passed=bool(r and r.get('exit_code')==0 and r.get('timed_out') is False and not r.get('skipped') and not r.get('output_over_cap') and type(ev)is dict and ev.get('adapter')==t.adapter and ev.get('passed') is True and expected and expected<=set(ids) and ev.get('failures')==0 and ev.get('skips')==0 and ev.get('errors')==0)
+        expected=set(t.required_test_ids)
+        passed=bool(t.adapter=='python-unittest' and r and r.get('exit_code')==0 and r.get('timed_out') is False and not r.get('skipped') and not r.get('output_over_cap') and type(ev)is dict and ev.get('adapter')==t.adapter and ev.get('passed') is True and expected and expected<=set(ev.get('matched_selectors',[])) and ids and ev.get('failures')==0 and ev.get('skips')==0 and ev.get('errors')==0)
         if r:
             for key in ('stdout_digest','stderr_digest'):
                 if type(r.get(key))is not str or len(r[key])!=64 or any(c not in '0123456789abcdef' for c in r[key]): passed=False

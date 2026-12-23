@@ -6,6 +6,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import ctypes
 from pathlib import Path
 
 
@@ -68,7 +69,24 @@ def main():
     (root / "dev").mkdir(mode=0o755, exist_ok=True)
     (root / "dev/null").touch(); mount("/dev/null", root / "dev/null")
     (root / "dev/urandom").touch(); mount("/dev/urandom", root / "dev/urandom")
-    os.chroot(root); os.chdir("/workspace")
+    os.chroot(root); os.chdir("/")
+    # A procfs instance belongs to this PID namespace and exposes no host process tree.
+    Path('/proc').mkdir(mode=0o555, exist_ok=True)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.mount(b'proc', b'/proc', b'proc', 1 | 2 | 4 | 8, None) != 0: raise OSError(ctypes.get_errno(), 'proc mount failed')
+    os.chdir('/workspace')
+    # Complete trusted mounts before irrevocably dropping privilege.
+    PR_SET_NO_NEW_PRIVS = 38
+    if libc.prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0: raise OSError(ctypes.get_errno(), 'no_new_privs failed')
+    PR_CAPBSET_DROP = 24
+    for capability in range(64):
+        if libc.prctl(PR_CAPBSET_DROP, capability, 0, 0, 0) != 0:
+            err = ctypes.get_errno()
+            if err not in (22,): raise OSError(err, 'capability bounding-set drop failed')
+    class Header(ctypes.Structure): _fields_ = [('version', ctypes.c_uint32), ('pid', ctypes.c_int)]
+    class Data(ctypes.Structure): _fields_ = [('effective', ctypes.c_uint32), ('permitted', ctypes.c_uint32), ('inheritable', ctypes.c_uint32)]
+    header = Header(0x20080522, 0); data = (Data * 2)()
+    if libc.capset(ctypes.byref(header), ctypes.byref(data)) != 0: raise OSError(ctypes.get_errno(), 'capability clear failed')
     # Ensure an exact manifest argv: no shell and no argument rewriting.
     os.execv(argv[0], argv)
 

@@ -43,6 +43,33 @@ def _approvals_backup_path(target):
 def _permits_backup_path(target):
     return target.with_suffix(target.suffix + ".permits.sqlite3")
 
+def _verification_backup_path(target):
+    return target.with_suffix(target.suffix + ".verification.sqlite3")
+
+def _validate_verification_database(path):
+    with sqlite3.connect(path) as db:
+        if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok': raise ValueError('verification backup integrity check failed')
+        expected={'frozen':('task_id','revision','plan_digest','payload','snapshot','manifest'),'evidence':('id','task_id','revision','plan_digest','snapshot','manifest','accepted','payload','created')}
+        if {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} != set(expected)|{'sqlite_sequence'}: raise ValueError('verification backup tables are malformed')
+        for table,columns in expected.items():
+            if tuple(r[1] for r in db.execute('PRAGMA table_info('+table+')')) != columns: raise ValueError('verification backup columns are malformed')
+        triggers={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+        if not {'frozen_no_update','frozen_no_delete','evidence_no_update','evidence_no_delete'} <= triggers: raise ValueError('verification backup append-only triggers are missing')
+        sql={r[0]: (r[1] or '').upper() for r in db.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'")}
+        required_sql={'frozen_no_update':('BEFORE UPDATE','RAISE(ABORT'),
+                      'frozen_no_delete':('BEFORE DELETE','RAISE(ABORT'),
+                      'evidence_no_update':('BEFORE UPDATE','RAISE(ABORT'),
+                      'evidence_no_delete':('BEFORE DELETE','RAISE(ABORT')}
+        if any(any(token not in sql[name] for token in tokens) for name,tokens in required_sql.items()):
+            raise ValueError('verification backup append-only triggers are malformed')
+
+def _validate_verification_manifest(source):
+    validate_owned_file(source,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='verification backup file')
+    mp=_manifest_path(source); validate_owned_file(mp,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='verification backup manifest')
+    m=json.loads(mp.read_text())
+    if type(m)is not dict or set(m)!={'format','sha256','integrity_check','schema_version'} or m['format']!='engineering-gate-verification-backup-v1' or m['integrity_check']!='ok' or m['schema_version']!=1 or m['sha256']!=hashlib.sha256(source.read_bytes()).hexdigest(): raise ValueError('verification backup manifest is invalid')
+    _validate_verification_database(source)
+
 
 def _copy_sqlite(source_path, target_path):
     source = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True)
@@ -147,6 +174,18 @@ def _backup_state_unlocked(paths, destination=None):
                 finally: os.close(pfd)
             finally:
                 try: os.unlink(permits_temp)
+                except FileNotFoundError: pass
+        if paths.verification.exists():
+            verification_target=_verification_backup_path(target); vfd,verification_temp=tempfile.mkstemp(prefix='.verification-backup-',dir=paths.backups); os.fchmod(vfd,0o600); os.close(vfd)
+            try:
+                _copy_sqlite(paths.verification,verification_temp); _validate_verification_database(Path(verification_temp))
+                os.replace(verification_temp,verification_target); os.chmod(verification_target,0o600)
+                vm={'format':'engineering-gate-verification-backup-v1','sha256':hashlib.sha256(verification_target.read_bytes()).hexdigest(),'integrity_check':'ok','schema_version':1}
+                vp=_manifest_path(verification_target); vfd=os.open(vp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
+                try: os.write(vfd,(json.dumps(vm,sort_keys=True)+'\n').encode())
+                finally: os.close(vfd)
+            finally:
+                try: os.unlink(verification_temp)
                 except FileNotFoundError: pass
         return target
     finally:
@@ -350,6 +389,12 @@ def _restore_state_unlocked(paths, source):
         _validate_permit_manifest(permit_source)
     elif paths.permits.exists():
         raise ValueError("permits backup companion is missing; refusing restore while live permit authority exists")
+    verification_source=_verification_backup_path(source)
+    has_verification_source=verification_source.exists() or verification_source.is_symlink()
+    if has_verification_source:
+        verification_source=validate_no_symlink_path(verification_source,allow_missing=False); _validate_verification_manifest(verification_source)
+    elif paths.verification.exists():
+        raise ValueError('verification backup companion is missing; refusing restore while live verification journal exists')
     fd, temp_path = tempfile.mkstemp(prefix=".restore-", dir=paths.data_dir)
     os.fchmod(fd, 0o600)
     os.close(fd)
@@ -388,6 +433,13 @@ def _restore_state_unlocked(paths, source):
             finally:
                 try: os.unlink(permit_temp)
                 except FileNotFoundError: pass
+        if has_verification_source:
+            verification_temp=paths.data_dir/('.restore-verification-'+next(tempfile._get_candidate_names()))
+            try:
+                _copy_sqlite(verification_source,verification_temp); _validate_verification_database(verification_temp); os.chmod(verification_temp,0o600); os.replace(verification_temp,paths.verification)
+            finally:
+                try: os.unlink(verification_temp)
+                except FileNotFoundError: pass
         return {
             "restored": True,
             "schema_version": schema_version(paths.state),
@@ -395,6 +447,7 @@ def _restore_state_unlocked(paths, source):
             "sanitized_tasks": sanitized_tasks,
             "invalidated_approval_artifacts": bool(has_approval_source),
             "invalidated_permit_artifacts": bool(has_permit_source),
+            "restored_verification_journal": bool(has_verification_source),
         }
     finally:
         try:
