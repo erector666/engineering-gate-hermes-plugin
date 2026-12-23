@@ -132,7 +132,8 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
     verifier_uid, verifier_gid = provision_verifier_identity()
     provision_reviewer_identity()
     paths.worker_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
-    os.chown(paths.worker_socket_dir, worker_uid, worker_gid); os.chmod(paths.worker_socket_dir, 0o710)
+    # Worker-owned directory with daemon-group write/traverse for cancellation markers.
+    os.chown(paths.worker_socket_dir, worker_uid, group.gr_gid); os.chmod(paths.worker_socket_dir, 0o730)
     paths.verifier_socket_dir.mkdir(mode=0o710, parents=True, exist_ok=True)
     os.chown(paths.verifier_socket_dir, verifier_uid, verifier_gid); os.chmod(paths.verifier_socket_dir, 0o710)
     paths.snapshots.mkdir(mode=0o750, parents=True, exist_ok=True)

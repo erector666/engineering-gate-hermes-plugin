@@ -71,5 +71,5 @@ def test_remote_ipc_is_builder_only_bounded_and_daemon_default_denies():
 
 def test_adapter_does_not_replace_os_workspace_boundary():
     # The Phase 4 provisioning test exercises this OS enforcement without plugin callbacks.
-    from test_phase4_execution_permit import test_protected_workspace_denies_builder_and_daemon_os_writes
+    from tests.test_phase4_execution_permit import test_protected_workspace_denies_builder_and_daemon_os_writes
     assert callable(test_protected_workspace_denies_builder_and_daemon_os_writes)

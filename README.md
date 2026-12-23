@@ -44,6 +44,7 @@ Default maximum reviewer freshness and active lease lifetime are both 300 second
 - [Phase 4 local execution boundary](docs/development/phase4-local-execution.md): signed one-shot local permits, durable permit ledger, separate execution worker UID/socket, OS read-only builder workspace, thin harness request bridge and default-deny remote boundary.
 - [Phase 5 verification boundary](docs/development/phase5-verification.md): immutable snapshots, protected manifests, trusted evidence validation and isolated no-network verification worker.
 - [Phase 6 review producers](docs/development/phase6-review-producers.md): daemon-owned automatic plan/result review, semantic risk policy, signed evidence persistence, and cache/authorization separation.
+- [Phase 7 operational safeguards](docs/development/phase7-operational-safeguards.md): durable task budgets, retry fingerprints, signed escalation evidence, cancellation controls and operations status.
 - [Tests](tests/): core and adapter regression tests, including replay, revocation, expiry, crash recovery, identity mismatches, dispatch bypass and approval-packet races.
 
 The core is separated from the Hermes adapter; other harness integrations are not established by this repository.
@@ -77,4 +78,4 @@ These tests use synthetic or mocked provider transport; they do not prove live p
 
 ## Status
 
-The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase3-ipc-approval` development branch contains Phase 3 through Phase 6 implementation work, including automatic review milestones. Phase 7 is not implemented; no deployment or live external reviewer integration is claimed. The default branch contains older implementation work; consult the advanced development branch for the controls described here.
+The current priority is reproducible independent runtime verification, followed by supported installation, broader execution adapters and deployment isolation. The `phase3-ipc-approval` development branch contains Phase 3 through Phase 7 implementation work, including operational budgets and audit state. Provider usage accounting, verification subprocess termination and operations database backup companions remain unsupported; no deployment or live external reviewer integration is claimed. The default branch contains older implementation work; consult the advanced development branch for the controls described here.

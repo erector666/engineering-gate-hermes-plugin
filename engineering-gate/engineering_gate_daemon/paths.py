@@ -113,6 +113,8 @@ class DaemonPaths:
     @property
     def reviews(self): return self.data_dir / "reviews.sqlite3"
     @property
+    def operations(self): return self.data_dir / "operations.sqlite3"
+    @property
     def reviewer_config(self): return self.data_dir / "reviewer-config.json"
     @property
     def workspace_lock(self): return self.runtime / "workspace.lock"

@@ -117,6 +117,7 @@ class Daemon:
         self.reviewer_provider = reviewer_provider
         self._reviewer_provider_injected = reviewer_provider is not None
         self.review_store = None
+        self.operations = None
 
     def _ensure_protected_dirs(self):
         for directory, label in (
@@ -149,6 +150,9 @@ class Daemon:
         self.verification = FrozenStore(self.paths.verification)
         from .review_store import ReviewStore
         self.review_store = ReviewStore(self.paths.reviews)
+        from .operations_store import OperationsStore
+        self.operations = OperationsStore(self.paths.operations)
+        self.operations.reconcile_restart()
         public = ensure_daemon_key(self.paths)
         self.store = store
         self._report = {**report, "daemon_key_fingerprint": daemon_fingerprint(public)}
@@ -492,6 +496,14 @@ class Daemon:
             result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector)
             artifact=result.artifact
             self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
+            if artifact.verdict.value!='approved':
+                from engineering_gate_core.operations_policy import plan_review_failure_fingerprint
+                fp=plan_review_failure_fingerprint((str(task.task_id),int(task.revision),str(task.plan_digest)),_jsonable(artifact.findings))
+                if not self.operations.record_correction(str(task.task_id),fp,'review_failure'): raise PermissionError('operational review failure limit reached; task suspended')
+                if self.operations.state(str(task.task_id))['review_failures'] >= self.config.escalation_policy.failure_threshold:
+                    self.operations.require_escalation(str(task.task_id),'plan review failure threshold reached')
+                    self.operations.suspend(str(task.task_id),'required model escalation unavailable')
+                    raise PermissionError('required model escalation unavailable; task suspended')
             self.store.transition(task.task_id,Event.PLAN_REVIEW_PASSED if artifact.verdict.value=='approved' else Event.PLAN_REVIEW_FAILED,artifact)
         else:
             frozen,snapshot,bound=self.verification.get(str(task.task_id),int(task.revision),str(task.plan_digest))
@@ -505,6 +517,16 @@ class Daemon:
             self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
             from engineering_gate_core.models import ReviewVerdict
             event={ReviewVerdict.PASS:Event.RESULT_REVIEW_PASSED,ReviewVerdict.IMPLEMENT_FIX:Event.IMPLEMENTATION_FIX_REQUIRED,ReviewVerdict.REPLAN:Event.REPLAN_REQUIRED}[artifact.verdict]
+            if artifact.verdict is not ReviewVerdict.PASS:
+                from engineering_gate_core.operations_policy import result_review_correction_fingerprint
+                fp=result_review_correction_fingerprint((str(task.task_id),int(task.revision),str(task.plan_digest)),artifact.verdict.value,_jsonable(artifact.findings),_jsonable(task.verification))
+                if not self.operations.record_correction(str(task.task_id),fp,'correction'): raise PermissionError('operational correction limit reached; task suspended')
+                if self.operations.state(str(task.task_id))['corrections'] >= self.config.escalation_policy.failure_threshold:
+                    self.operations.require_escalation(str(task.task_id),'result review correction threshold reached')
+                    self.operations.suspend(str(task.task_id),'required model escalation unavailable')
+                    raise PermissionError('required model escalation unavailable; task suspended')
+            else:
+                self.operations.db.execute('UPDATE tasks SET no_progress=0 WHERE task_id=?',(str(task.task_id),))
             self.store.transition(task.task_id,event,artifact)
         return {'task_id':str(task.task_id),'state':self.store.load(str(task.task_id)).state.value,'verdict':artifact.verdict.value,'semantic_required':result.semantic_required,'cached':result.cached}
 
@@ -648,7 +670,9 @@ class Daemon:
                 "approval_consumption_kind":binding.kind,"approval_consumption_artifact_id":binding.artifact_id,
                 "policy_version":self.config.policy.policy_version,"issued_at":now.strftime("%Y-%m-%dT%H:%M:%SZ"),"expires_at":expires.strftime("%Y-%m-%dT%H:%M:%SZ"),"nonce":uuid4().hex}
             signed=sign_execution_permit(fields,secret)
-            request={"permit":signed.canonical_payload.hex(),"signature":signed.signature.hex(),"target":target,"content":payload["content"]}
+            marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
+            request={"permit":signed.canonical_payload.hex(),"signature":signed.signature.hex(),"target":target,"content":payload["content"],"cancellation_marker":str(marker)}
+            self.operations.mark_in_flight(str(task.task_id),'execution.apply')
             conn=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); conn.settimeout(2.0)
             try:
                 conn.connect(str(self.paths.worker_socket))
@@ -683,6 +707,7 @@ class Daemon:
             if type(result) is not dict or set(result)!={"ok","digest","uncertain"} or type(result["uncertain"]) is not bool:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="malformed worker response")
                 raise PermissionError("worker response malformed; outcome uncertain")
+            self.operations.finish(str(task.task_id),'uncertain' if result['uncertain'] else 'definitive')
             if result["uncertain"]:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker reported uncertain outcome")
                 raise PermissionError("worker outcome uncertain; operation cannot be retried")
@@ -761,6 +786,32 @@ class Daemon:
             raise PermissionError("peer UID is not an authorized daemon role")
         if operation not in ROLE_PERMISSIONS.get(role, frozenset()):
             raise PermissionError("role is not permitted to invoke this operation")
+        if operation not in ("health", "approval.pending", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation"):
+            task_id=payload.get('task_id')
+            if task_id:
+                task=self.store.load(task_id)
+                if task.plan is None or canonical_plan_digest(task.plan)!=task.plan_digest: raise PermissionError('operational task binding is invalid')
+                risk=self._current_risk(task)
+                self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),risk,self.config.operations_policy.budget_for(risk))
+                self.operations.check_or_deny(str(task.task_id),operation,(int(payload.get('plan_revision',task.revision)),str(payload.get('plan_digest',task.plan_digest))))
+                self.operations.record_telemetry(str(task.task_id),operation,{'actor_uid':peer.uid})
+        if operation == 'operations.status': return self.operations.state(payload['task_id']) | {'telemetry':self.operations.telemetry(payload['task_id'])}
+        if operation == 'operations.cancel':
+            task=self.store.load(payload['task_id']);
+            if int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest']: raise PermissionError('cancellation binding is stale')
+            self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),self._current_risk(task),self.config.operations_policy.budget_for(self._current_risk(task)))
+            self.operations.request_cancel(str(task.task_id),f'uid:{peer.uid}',payload['reason'])
+            marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
+            try:
+                fd=os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o644);os.write(fd,b'cancelled\n');os.close(fd)
+            except FileExistsError: pass
+            return {'cancelled':True,'status':self.operations.state(str(task.task_id))['status']}
+        if operation == 'operations.attest_escalation':
+            task=self.store.load(payload['task_id']);self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),self._current_risk(task),self.config.operations_policy.budget_for(self._current_risk(task)))
+            from engineering_gate_core.operations_policy import verify_model_attestation
+            if not verify_model_attestation(payload['attestation'],payload['signature'],self.store.get_reviewer_key,task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),required_capability=self.config.escalation_policy.required_capability):
+                self.operations.suspend(str(task.task_id),'model escalation attestation invalid or unverifiable');raise PermissionError('model escalation attestation is invalid or unverifiable')
+            self.operations.accept_verified_escalation(str(task.task_id),payload['attestation']);return {'verified':True}
         if operation == "health":
             return {"protocol_version": PROTOCOL_VERSION, "schema_version": self._report["schema_version"],
                     "daemon_key_fingerprint": self._report["daemon_key_fingerprint"]}
@@ -823,6 +874,7 @@ class Daemon:
         evidence=(Evidence('plan:'+str(task.plan_digest),'authoritative approved plan'),Evidence('verification:'+verification_digest,'daemon accepted verification evidence'),Evidence('result-review:'+str(task.plan_digest),'passed semantic result review'))
         artifact=Handoff('Completed verified task '+str(task.task_id),evidence)
         updated=self.store.transition(task.task_id,Event.HANDOFF_RECORDED,artifact)
+        self.operations.mark_completed(str(task.task_id))
         target=self.paths.data_dir/'handoffs'/str(task.task_id)
         target.parent.mkdir(mode=0o700,parents=True,exist_ok=True); raw=json.dumps({'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'summary':artifact.summary,'evidence':[{'evidence_id':x.evidence_id,'description':x.description} for x in evidence]},sort_keys=True,separators=(',',':')).encode()
         fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)

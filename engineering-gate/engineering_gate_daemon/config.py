@@ -6,7 +6,8 @@ import json
 import os
 from pathlib import Path
 
-from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy
+from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy, EscalationPolicy
+from engineering_gate_core.operations_policy import OperationalPolicy, TaskBudget
 
 from .paths import validate_owned_file
 
@@ -22,6 +23,8 @@ class DaemonConfig:
     builder_uids: frozenset[int]
     policy: HumanApprovalPolicy
     review_policy: ReviewMilestonePolicy = ReviewMilestonePolicy("phase6-review-v1")
+    operations_policy: OperationalPolicy = OperationalPolicy()
+    escalation_policy: EscalationPolicy = EscalationPolicy("phase7-escalation-v1")
 
     def role_for_uid(self, uid):
         if type(uid) is not int:
@@ -85,14 +88,37 @@ def load_config(paths):
         raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_strict_pairs)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError("daemon config file is malformed") from exc
-    if type(raw) is not dict or set(raw) not in ({"version", "protocol_version", "roles", "approval_policy"}, {"version", "protocol_version", "roles", "approval_policy", "review_policy"}):
+    allowed={"version", "protocol_version", "roles", "approval_policy", "review_policy", "operations_policy", "escalation_policy"}
+    if type(raw) is not dict or not {"version", "protocol_version", "roles", "approval_policy"} <= set(raw) or set(raw)-allowed:
         raise ValueError("daemon config schema is invalid")
     if raw.get("version") != CONFIG_VERSION or raw.get("protocol_version") != 1:
         raise ValueError("daemon config version/protocol is unsupported")
     roles = _parse_roles(raw["roles"])
     policy = _parse_policy(raw["approval_policy"])
     rp=_parse_review_policy(raw.get("review_policy"))
-    return DaemonConfig(1, roles["approver"], roles["builder"], policy, rp)
+    op=_parse_operations_policy(raw.get("operations_policy"))
+    ep=_parse_escalation_policy(raw.get("escalation_policy"))
+    return DaemonConfig(1, roles["approver"], roles["builder"], policy, rp, op, ep)
+
+def _parse_escalation_policy(raw):
+    if raw is None: return EscalationPolicy("phase7-escalation-v1")
+    if type(raw)is not dict or set(raw)!={"policy_version","failure_threshold","required_capability","require_independent_observation","on_unavailable"}: raise ValueError('daemon escalation policy schema is invalid')
+    try:return EscalationPolicy(**raw)
+    except (TypeError,ValueError) as exc:raise ValueError('daemon escalation policy is invalid') from exc
+
+def _parse_operations_policy(raw):
+    if raw is None: return OperationalPolicy()
+    try:
+        if type(raw)is not dict or set(raw)!={"version","budgets","required_escalation_after"}: raise ValueError()
+        budgets=[]
+        if type(raw['budgets']) is not dict: raise ValueError()
+        for risk in RiskLevel:
+            item=raw['budgets'][risk.value]
+            if type(item)is not dict or set(item)!={"max_correction_attempts","max_wall_seconds","max_model_calls","max_tokens","max_cost_usd","max_no_progress","max_review_failures"}: raise ValueError()
+            budgets.append((risk,TaskBudget(**item)))
+        if len(raw['budgets'])!=len(budgets): raise ValueError()
+        return OperationalPolicy(raw['version'],tuple(budgets),raw['required_escalation_after'])
+    except (TypeError,ValueError,KeyError) as exc: raise ValueError("daemon operational policy is invalid") from exc
 
 def _parse_review_policy(raw):
     if raw is None: return ReviewMilestonePolicy("phase6-review-v1")
@@ -114,7 +140,7 @@ def _strict_pairs(pairs):
 
 def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_POLICY_VERSION,
                    required_for=tuple(level.value for level in RiskLevel), approval_ttl_seconds=300,
-                   review_policy=None):
+                   review_policy=None, operations_policy=None, escalation_policy=None):
     payload = {
         "version": CONFIG_VERSION,
         "protocol_version": 1,
@@ -136,6 +162,12 @@ def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_
             "semantic_review_required_for": [level.value for level in review_policy.semantic_review_required_for],
             "semantic_milestones": [milestone.value for milestone in review_policy.semantic_milestones],
         }
+    if operations_policy is not None:
+        if type(operations_policy)is not OperationalPolicy: raise ValueError('operations_policy must be OperationalPolicy')
+        payload['operations_policy']={'version':operations_policy.version,'required_escalation_after':operations_policy.required_escalation_after,'budgets':{risk.value:budget.__dict__ for risk,budget in operations_policy.budgets}}
+    if escalation_policy is not None:
+        if type(escalation_policy)is not EscalationPolicy: raise ValueError('escalation_policy must be EscalationPolicy')
+        payload['escalation_policy']={name:getattr(escalation_policy,name) for name in ('policy_version','failure_threshold','required_capability','require_independent_observation','on_unavailable')}
     return payload
 
 

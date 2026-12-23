@@ -36,7 +36,7 @@ class WorkerReplayLedger:
     def finish(self,pid,status):
         with self.db() as db: db.execute("UPDATE permits SET status=? WHERE permit_id=? AND status='IN_PROGRESS'",(status,pid))
 
-def apply_write(*, permit, signature, public_key, workspace, target, content, expected=None, replay_ledger=None):
+def apply_write(*, permit, signature, public_key, workspace, target, content, expected=None, replay_ledger=None, cancellation_marker=None):
     signed=SignedExecutionPermit(bytes.fromhex(permit),bytes.fromhex(signature))
     identity=verify_execution_permit(signed,public_key,expected=expected)
     if type(content) is not str or canonical_operation_digest("write",target,content)!=identity["argument_digest"] or target!=identity["target"]: raise ExecutionPermitError("worker operation binding mismatch")
@@ -73,6 +73,8 @@ def apply_write(*, permit, signature, public_key, workspace, target, content, ex
                 os.close(out); os.unlink(temp,dir_fd=parent); raise
             os.close(out)
             try:
+                if cancellation_marker and Path(cancellation_marker).exists():
+                    raise PermissionError('task cancelled before worker commit')
                 os.replace(temp,name,src_dir_fd=parent,dst_dir_fd=parent); committed=True
                 os.fsync(parent)
             finally:
@@ -125,8 +127,10 @@ def serve(socket_path, public_key_path, workspace, *, allowed_daemon_uid=None, r
                         value[k]=v
                     return value
                 req=json.loads(raw.decode("utf-8",errors="strict"),object_pairs_hook=pairs)
-                if type(req) is not dict or set(req)!={"permit","signature","target","content"}: raise ValueError("request schema invalid")
-                result=apply_write(permit=req["permit"],signature=req["signature"],public_key=key,workspace=workspace,target=req["target"],content=req["content"],replay_ledger=replay)
+                if type(req) is not dict or set(req) not in ({"permit","signature","target","content"},{"permit","signature","target","content","cancellation_marker"}): raise ValueError("request schema invalid")
+                marker=req.get('cancellation_marker')
+                if marker is not None and (type(marker)is not str or not marker.startswith(str(path.parent)+"/")): raise ValueError('cancellation marker path invalid')
+                result=apply_write(permit=req["permit"],signature=req["signature"],public_key=key,workspace=workspace,target=req["target"],content=req["content"],replay_ledger=replay,cancellation_marker=marker)
             except Exception as exc: result={"ok":False,"digest":"","uncertain":False}
             out=json.dumps(result,separators=(",",":" )).encode(); conn.sendall(struct.pack("!I",len(out))+out)
 

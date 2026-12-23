@@ -18,10 +18,10 @@ MAX_REQUEST_ID_LEN = 128
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 RECEIPT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-ALLOWED_OPERATIONS = frozenset({"health", "task.status", "approval.pending", "approval.request", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"})
+ALLOWED_OPERATIONS = frozenset({"health", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.pending", "approval.request", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"})
 ROLE_PERMISSIONS = {
-    "approver": frozenset({"health", "task.status", "approval.pending", "approval.decide"}),
-    "builder": frozenset({"health", "task.status", "approval.request", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"}),
+    "approver": frozenset({"health", "task.status", "operations.status", "operations.attest_escalation", "approval.pending", "approval.decide"}),
+    "builder": frozenset({"health", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.request", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"}),
 }
 
 
@@ -134,6 +134,15 @@ def validate_request(value):
 
 
 def validate_payload(operation, payload):
+    if operation=='operations.status':
+        if set(payload)!={'task_id'} or type(payload['task_id']) is not str or not payload['task_id'] or len(payload['task_id'])>256: raise ProtocolError('operations.status payload is invalid')
+        return
+    if operation=='operations.cancel':
+        if set(payload)!={'task_id','plan_revision','plan_digest','reason'} or type(payload.get('task_id')) is not str or not payload['task_id'] or len(payload['task_id'])>256 or type(payload.get('plan_revision')) is not int or isinstance(payload['plan_revision'],bool) or payload['plan_revision']<0 or type(payload.get('plan_digest')) is not str or not DIGEST_RE.fullmatch(payload['plan_digest']) or type(payload.get('reason')) is not str or not payload['reason'].strip() or len(payload['reason'])>512: raise ProtocolError('operations.cancel payload is invalid')
+        return
+    if operation=='operations.attest_escalation':
+        if set(payload)!={'task_id','attestation','signature'} or type(payload.get('task_id')) is not str or not payload['task_id'] or type(payload.get('attestation')) is not dict or type(payload.get('signature')) is not str or len(payload['signature'])>512: raise ProtocolError('operations.attest_escalation payload is invalid')
+        return
     if operation in ("verification.freeze", "verification.run", "review.plan", "review.result"):
         if set(payload) != {"task_id", "plan_revision", "plan_digest"} or type(payload["task_id"]) is not str or not payload["task_id"] or len(payload["task_id"])>256 or type(payload["plan_revision"]) is not int or isinstance(payload["plan_revision"],bool) or payload["plan_revision"]<0 or type(payload["plan_digest"]) is not str or not DIGEST_RE.fullmatch(payload["plan_digest"]): raise ProtocolError("verification payload is invalid")
         return
