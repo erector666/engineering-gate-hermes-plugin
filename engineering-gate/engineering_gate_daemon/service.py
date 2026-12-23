@@ -478,7 +478,9 @@ class Daemon:
             raise PermissionError("target is not canonical relative path")
         digest=canonical_operation_digest("write",target,payload["content"])
         now=_utcnow(); expires=now.replace(microsecond=0)+__import__("datetime").timedelta(seconds=30)
-        try: permit_id=self.permits.reserve(task_id=str(task.task_id),workspace=task.plan.workspace_identity.canonical_path,operation=target,digest=digest,expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"),now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        budget=len({(op.kind.value,op.target) for op in task.plan.operations if op.kind is OperationKind.WRITE})
+        operation=json.dumps({"kind":"write","target":target},sort_keys=True,separators=(",",":"))
+        try: permit_id=self.permits.reserve(task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),workspace=task.plan.workspace_identity.canonical_path,operation=operation,digest=digest,budget=budget,expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"),now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
         except PermitLedgerError as exc: raise PermissionError(str(exc)) from exc
         try:
             secret=_read_owned(self.paths.daemon_private_key, owner=os.geteuid(), group=os.getegid(), mode=0o600, length=32)
@@ -493,11 +495,11 @@ class Daemon:
             conn=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); conn.settimeout(2.0)
             try:
                 conn.connect(str(self.paths.worker_socket))
-                if hasattr(socket, "SO_PEERCRED"):
-                    _, worker_uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-                    try: expected_worker_uid = __import__("pwd").getpwnam("engineering-gate-worker").pw_uid
-                    except KeyError: raise PermissionError("execution worker identity is not provisioned")
-                    if worker_uid != expected_worker_uid: raise PermissionError("execution worker peer UID mismatch")
+                if not hasattr(socket,"SO_PEERCRED"): raise PermissionError("worker peer authentication unavailable")
+                _, worker_uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+                try: expected_worker_uid = __import__("pwd").getpwnam("engineering-gate-worker").pw_uid
+                except KeyError: raise PermissionError("execution worker identity is not provisioned")
+                if worker_uid != expected_worker_uid: raise PermissionError("execution worker peer UID mismatch")
                 deadline=time.monotonic()+2.0
                 body=json.dumps(request,separators=(",",":" )).encode(); conn.sendall(struct.pack("!I",len(body))+body)
                 def recv_worker(size):
@@ -521,7 +523,13 @@ class Daemon:
                     return result
                 result=json.loads(raw.decode("utf-8",errors="strict"), object_pairs_hook=strict_pairs)
             finally: conn.close()
-            if type(result) is not dict or set(result)!={"ok","digest"} or result["ok"] is not True or type(result["digest"]) is not str or re.fullmatch(r"[0-9a-f]{64}", result["digest"]) is None:
+            if type(result) is not dict or set(result)!={"ok","digest","uncertain"} or type(result["uncertain"]) is not bool:
+                self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="malformed worker response")
+                raise PermissionError("worker response malformed; outcome uncertain")
+            if result["uncertain"]:
+                self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker reported uncertain outcome")
+                raise PermissionError("worker outcome uncertain; operation cannot be retried")
+            if result["ok"] is not True or type(result["digest"]) is not str or re.fullmatch(r"[0-9a-f]{64}", result["digest"]) is None:
                 self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker definitive denial")
                 raise PermissionError("worker denied execution")
             expected_artifact_digest = hashlib.sha256(payload["content"].encode("utf-8")).hexdigest()
@@ -530,9 +538,13 @@ class Daemon:
                 raise PermissionError("worker artifact digest mismatch; outcome uncertain")
             self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="write completed")
             return {"permit_id":permit_id,"artifact_digest":result["digest"]}
-        except PermissionError:
+        except PermissionError as exc:
+            uncertain="uncertain" in str(exc).lower() or "malformed" in str(exc).lower()
             try: self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="definitive dispatch denial")
             except Exception: pass
+            if uncertain:
+                try: self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker outcome ambiguous")
+                except Exception: pass
             raise
         except Exception as exc:
             try: self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail=type(exc).__name__)

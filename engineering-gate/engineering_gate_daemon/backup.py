@@ -29,10 +29,19 @@ APPROVAL_TABLE_COLUMNS = {
     "approval_audit": ("event_id", "receipt_id", "task_id", "event", "actor_uid", "occurred_at", "reason"),
     "policy_waivers": ("waiver_id", "task_id", "plan_revision", "plan_digest", "approval_request_id", "policy_version", "risk_level", "decision", "integrity_digest", "issued_at", "expires_at", "consumed_at"),
 }
+PERMIT_TABLE_COLUMNS = {
+    "metadata": ("key", "value"),
+    "permits": ("permit_id", "task_id", "workspace", "operation", "digest", "status", "expires_at", "created_at", "outcome", "plan_revision", "plan_digest", "budget"),
+    "permit_audit": ("id", "permit_id", "status", "at", "detail"),
+}
 
 
 def _approvals_backup_path(target):
     return target.with_suffix(target.suffix + ".approvals.sqlite3")
+
+
+def _permits_backup_path(target):
+    return target.with_suffix(target.suffix + ".permits.sqlite3")
 
 
 def _copy_sqlite(source_path, target_path):
@@ -122,6 +131,23 @@ def _backup_state_unlocked(paths, destination=None):
             finally:
                 try: os.unlink(approvals_temp)
                 except FileNotFoundError: pass
+        if paths.permits.exists():
+            permits_target = _permits_backup_path(target)
+            permits_manifest_path = _manifest_path(permits_target)
+            permits_fd, permits_temp = tempfile.mkstemp(prefix=".permits-backup-", dir=paths.backups)
+            os.fchmod(permits_fd, 0o600); os.close(permits_fd)
+            try:
+                _copy_sqlite(paths.permits, permits_temp)
+                _validate_permit_database(Path(permits_temp))
+                os.replace(permits_temp, permits_target); os.chmod(permits_target, 0o600)
+                permits_manifest = {"format": "engineering-gate-permits-backup-v1",
+                    "sha256": hashlib.sha256(permits_target.read_bytes()).hexdigest(), "integrity_check": "ok", "schema_version": 1}
+                pfd = os.open(permits_manifest_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                try: os.write(pfd, (json.dumps(permits_manifest, sort_keys=True) + "\n").encode("utf-8"))
+                finally: os.close(pfd)
+            finally:
+                try: os.unlink(permits_temp)
+                except FileNotFoundError: pass
         return target
     finally:
         try:
@@ -202,6 +228,57 @@ def _validate_approval_manifest(source):
     _validate_approval_database(source)
 
 
+def _validate_permit_database(source):
+    db = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    try:
+        if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok": raise ValueError("permits backup integrity check failed")
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if tables != set(PERMIT_TABLE_COLUMNS): raise ValueError("permits backup tables are malformed")
+        for table, expected in PERMIT_TABLE_COLUMNS.items():
+            actual = tuple(r[1] for r in db.execute(f"PRAGMA table_info({table})"))
+            if actual != expected: raise ValueError("permits backup columns are malformed")
+        row = db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
+        if row is None or row[0] != "1": raise ValueError("permits backup schema version is unsupported")
+        indexes = {r[0]: r[1] for r in db.execute("SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")}
+        if set(indexes) != {"one_operation", "one_inflight_task_workspace"}:
+            raise ValueError("permits backup constraints are malformed")
+        expected_sql = (
+            "CREATE UNIQUE INDEX one_operation ON permits(task_id,plan_revision,plan_digest,workspace,operation)",
+            "CREATE UNIQUE INDEX one_inflight_task_workspace ON permits(task_id,plan_revision,plan_digest,workspace) WHERE status='RESERVED'",
+        )
+        normalized = {" ".join(sql.upper().replace('"', '').split()) for sql in indexes.values()}
+        if normalized != {" ".join(sql.upper().split()) for sql in expected_sql}:
+            raise ValueError("permits backup constraints are malformed")
+    finally: db.close()
+
+
+def _validate_permit_manifest(source):
+    manifest_path = _manifest_path(source)
+    validate_owned_file(source, uid=os.geteuid(), gid=os.getegid(), mode=0o600, label="permits backup file")
+    validate_owned_file(manifest_path, uid=os.geteuid(), gid=os.getegid(), mode=0o600, label="permits backup manifest")
+    try: manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc: raise ValueError("permits backup manifest is malformed") from exc
+    if type(manifest) is not dict or set(manifest) != BACKUP_MANIFEST_FIELDS or manifest.get("format") != "engineering-gate-permits-backup-v1" or manifest.get("integrity_check") != "ok" or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
+        raise ValueError("permits backup manifest schema is invalid")
+    if manifest.get("sha256") != hashlib.sha256(source.read_bytes()).hexdigest(): raise ValueError("permits backup SHA-256 does not match manifest")
+    _validate_permit_database(source)
+
+
+def _invalidate_permit_database(path):
+    db = sqlite3.connect(path, isolation_level=None)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        now = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+        rows = db.execute("SELECT permit_id,status FROM permits").fetchall()
+        for permit_id, old_status in rows:
+            if old_status != "CONSUMED_UNCERTAIN":
+                db.execute("UPDATE permits SET status='CONSUMED_UNCERTAIN',outcome='invalidated by restore' WHERE permit_id=?", (permit_id,))
+            db.execute("INSERT INTO permit_audit(permit_id,status,at,detail) VALUES(?,'CONSUMED_UNCERTAIN',?,'RESTORE_INVALIDATED from ' || ?)", (permit_id, now, old_status))
+        db.commit()
+    except BaseException: db.rollback(); raise
+    finally: db.close()
+
+
 def _invalidate_approval_database(path):
     db = sqlite3.connect(path, isolation_level=None)
     try:
@@ -266,6 +343,13 @@ def _restore_state_unlocked(paths, source):
         _validate_approval_manifest(approval_source)
     elif paths.approvals.exists():
         raise ValueError("approvals backup companion is missing; refusing restore while live approval authority exists")
+    permit_source = _permits_backup_path(source)
+    has_permit_source = permit_source.exists() or permit_source.is_symlink()
+    if has_permit_source:
+        permit_source = validate_no_symlink_path(permit_source, allow_missing=False)
+        _validate_permit_manifest(permit_source)
+    elif paths.permits.exists():
+        raise ValueError("permits backup companion is missing; refusing restore while live permit authority exists")
     fd, temp_path = tempfile.mkstemp(prefix=".restore-", dir=paths.data_dir)
     os.fchmod(fd, 0o600)
     os.close(fd)
@@ -293,12 +377,24 @@ def _restore_state_unlocked(paths, source):
             finally:
                 try: os.unlink(approval_temp)
                 except FileNotFoundError: pass
+        if has_permit_source:
+            permit_temp = paths.data_dir / (".restore-permits-" + next(tempfile._get_candidate_names()))
+            try:
+                _copy_sqlite(permit_source, permit_temp)
+                _validate_permit_database(permit_temp)
+                _invalidate_permit_database(permit_temp)
+                os.chmod(permit_temp, 0o600)
+                os.replace(permit_temp, paths.permits)
+            finally:
+                try: os.unlink(permit_temp)
+                except FileNotFoundError: pass
         return {
             "restored": True,
             "schema_version": schema_version(paths.state),
             "invalidated_active_leases": invalidated_leases,
             "sanitized_tasks": sanitized_tasks,
             "invalidated_approval_artifacts": bool(has_approval_source),
+            "invalidated_permit_artifacts": bool(has_permit_source),
         }
     finally:
         try:

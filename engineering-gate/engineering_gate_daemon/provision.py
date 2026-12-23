@@ -3,6 +3,7 @@ import json
 import os
 import pwd
 import subprocess
+import stat
 from pathlib import Path
 
 from .keys import ensure_daemon_key
@@ -29,17 +30,38 @@ def provision_worker_identity():
 def provision_protected_workspace(workspace, *, builder_uid):
     """Make a workspace worker-owned and non-writable by its configured builder UID."""
     worker_uid, gate_gid = provision_worker_identity()
-    if type(builder_uid) is not int or builder_uid < 0 or builder_uid == worker_uid:
+    service_uid = pwd.getpwnam(SERVICE).pw_uid
+    if type(builder_uid) is not int or builder_uid <= 0 or builder_uid in (worker_uid, service_uid):
         raise ValueError("a distinct configured builder UID is required")
-    root = Path(workspace).resolve(strict=True)
-    if root == Path("/") or root.is_symlink(): raise ValueError("unsafe workspace root")
+    account = pwd.getpwuid(builder_uid)
+    forbidden_gids = {0, gate_gid, pwd.getpwuid(worker_uid).pw_gid}
+    try: builder_groups={g.gr_gid for g in grp.getgrall() if account.pw_name in g.gr_mem}
+    except Exception: builder_groups=set()
+    if account.pw_gid in forbidden_gids or builder_groups & forbidden_gids: raise ValueError("builder group is privileged")
+    candidate=Path(workspace)
+    if not candidate.is_absolute() or candidate.resolve(strict=True)!=candidate: raise ValueError("workspace must be canonical and absolute")
+    current=Path("/")
+    for component in candidate.parts[1:]:
+        current=current/component
+        info=current.lstat()
+        if stat.S_ISLNK(info.st_mode): raise ValueError("workspace path contains a symlink")
+        if current != candidate and (info.st_uid==builder_uid or info.st_mode & (stat.S_IWUSR if info.st_uid==builder_uid else 0)):
+            raise ValueError("builder-controlled workspace ancestor")
+        if current != candidate and (info.st_uid==builder_uid or (info.st_mode & 0o002 and not (info.st_mode & stat.S_ISVTX and info.st_uid in (0,service_uid,worker_uid)))):
+            raise ValueError("workspace ancestor can be relocated by builder")
+        if current != candidate and info.st_mode & 0o020 and info.st_gid in ({account.pw_gid} | builder_groups):
+            raise ValueError("workspace ancestor is builder-group writable")
+    root=candidate
+    if root == Path("/"): raise ValueError("unsafe workspace root")
     for path in (root, *root.rglob("*")):
         info = path.lstat()
-        if path.is_symlink(): raise ValueError("workspace contains a symlink")
+        if (stat.S_ISLNK(info.st_mode) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode))
+                or (stat.S_ISREG(info.st_mode) and info.st_nlink!=1)):
+            raise ValueError("workspace contains an unsafe entry")
+        mode=stat.S_IMODE(info.st_mode) & ~0o6022
+        if info.st_uid==builder_uid or info.st_mode & stat.S_IWUSR and info.st_uid==builder_uid: raise ValueError("builder-owned workspace entry")
         os.chown(path, worker_uid, gate_gid, follow_symlinks=False)
-        # Builder needs traversal/read access; only the worker owner may mutate.
-        # The service group deliberately receives no write bit either.
-        os.chmod(path, 0o755 if path.is_dir() else 0o644, follow_symlinks=False)
+        os.chmod(path, mode, follow_symlinks=False)
     return {"workspace": str(root), "worker_uid": worker_uid, "builder_uid": builder_uid, "group_gid": gate_gid}
 
 

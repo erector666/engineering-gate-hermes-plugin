@@ -21,9 +21,16 @@ class PermitLedger:
                     or stat.S_IMODE(info.st_mode) != 0o600):
                 raise PermissionError("permit ledger must be a daemon-owned mode 0600 regular file")
         with self._db() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS permits(permit_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, workspace TEXT NOT NULL, operation TEXT NOT NULL, digest TEXT NOT NULL, status TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, outcome TEXT)")
-            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_operation ON permits(task_id,workspace,operation,digest)")
-            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_inflight_task_workspace ON permits(task_id,workspace) WHERE status='RESERVED'")
+            db.execute("CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO metadata(key,value) VALUES('schema_version','1')")
+            db.execute("CREATE TABLE IF NOT EXISTS permits(permit_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, workspace TEXT NOT NULL, operation TEXT NOT NULL, digest TEXT NOT NULL, status TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL, outcome TEXT, plan_revision INTEGER NOT NULL DEFAULT 0, plan_digest TEXT NOT NULL DEFAULT '', budget INTEGER NOT NULL DEFAULT 1)")
+            cols={r[1] for r in db.execute("PRAGMA table_info(permits)")}
+            for name,typ,default in (("plan_revision","INTEGER","0"),("plan_digest","TEXT","''"),("budget","INTEGER","1")):
+                if name not in cols: db.execute(f"ALTER TABLE permits ADD COLUMN {name} {typ} NOT NULL DEFAULT {default}")
+            db.execute("DROP INDEX IF EXISTS one_operation")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_operation ON permits(task_id,plan_revision,plan_digest,workspace,operation)")
+            db.execute("DROP INDEX IF EXISTS one_inflight_task_workspace")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_inflight_task_workspace ON permits(task_id,plan_revision,plan_digest,workspace) WHERE status='RESERVED'")
             db.execute("CREATE TABLE IF NOT EXISTS permit_audit(id INTEGER PRIMARY KEY, permit_id TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, detail TEXT NOT NULL)")
             rows = db.execute("SELECT permit_id FROM permits WHERE status='RESERVED'").fetchall()
             db.execute("UPDATE permits SET status='CONSUMED_UNCERTAIN',outcome='recovered after restart' WHERE status='RESERVED'")
@@ -34,7 +41,8 @@ class PermitLedger:
         db.execute("PRAGMA busy_timeout=10000")
         return db
 
-    def reserve(self, *, task_id, workspace, operation, digest, expires_at, now):
+    def reserve(self, *, task_id, workspace, operation, digest, expires_at, now, plan_revision=0, plan_digest="", budget=1):
+        if type(budget) is not int or budget < 1: raise PermitLedgerError("invalid mutation budget")
         pid = uuid4().hex
         db = self._db()
         try:
@@ -43,7 +51,13 @@ class PermitLedger:
             db.execute("UPDATE permits SET status='CONSUMED_UNCERTAIN',outcome='permit expired while reserved' WHERE status='RESERVED' AND expires_at<=?", (now,))
             for (old_id,) in expired:
                 db.execute("INSERT INTO permit_audit(permit_id,status,at,detail) VALUES(?,'CONSUMED_UNCERTAIN',?,'permit expired while reserved')", (old_id, now))
-            db.execute("INSERT INTO permits VALUES(?,?,?,?,?,'RESERVED',?,?,NULL)", (pid, task_id, workspace, operation, digest, expires_at, now))
+            uncertain=db.execute("SELECT 1 FROM permits WHERE task_id=? AND plan_revision=? AND plan_digest=? AND status='CONSUMED_UNCERTAIN' LIMIT 1",(task_id,plan_revision,plan_digest)).fetchone()
+            used=db.execute("SELECT COUNT(*) FROM permits WHERE task_id=? AND plan_revision=? AND plan_digest=? AND workspace=?",(task_id,plan_revision,plan_digest,workspace)).fetchone()[0]
+            if uncertain:
+                db.commit(); raise PermitLedgerError("uncertain permit blocks this task plan")
+            if used>=budget:
+                db.commit(); raise PermitLedgerError("planned mutation budget exhausted")
+            db.execute("INSERT INTO permits(permit_id,task_id,workspace,operation,digest,status,expires_at,created_at,outcome,plan_revision,plan_digest,budget) VALUES(?,?,?,?,?,'RESERVED',?,?,NULL,?,?,?)", (pid, task_id, workspace, operation, digest, expires_at, now, plan_revision, plan_digest,budget))
             db.execute("INSERT INTO permit_audit(permit_id,status,at,detail) VALUES(?,'RESERVED',?,'dispatch reservation')", (pid, now))
             db.commit(); return pid
         except sqlite3.IntegrityError as exc:
