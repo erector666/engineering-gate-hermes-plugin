@@ -20,7 +20,7 @@ from engineering_gate_daemon.service import Daemon
 from engineering_gate_daemon.state import open_state, schema_version
 from engineering_gate_daemon.backup import backup_state, restore_state
 from engineering_gate_daemon.migration import migrate_schema, migrate_legacy
-from engineering_gate_daemon.keys import ensure_daemon_key, enroll_reviewer_public_key
+from engineering_gate_daemon.keys import ensure_daemon_key, enroll_reviewer_public_key, encode_reviewer_public_key
 from engineering_gate_core.models import RequesterIdentity
 from engineering_gate_core.workflow import new_task
 
@@ -130,14 +130,31 @@ def test_protected_state_permissions_symlink_and_bad_database(tmp_path):
 
 
 def test_daemon_key_separate_reviewer_public_enrollment(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     paths = DaemonPaths(tmp_path / "d"); paths.data_dir.mkdir(mode=0o700); paths.keys.mkdir(mode=0o700)
     pub = ensure_daemon_key(paths)
     store, _ = open_state(paths)
-    reviewer = tmp_path / "reviewer.pub"; reviewer.write_bytes(b"r" * 32); os.chmod(reviewer, 0o600)
+    reviewer_private = Ed25519PrivateKey.generate()
+    reviewer_public = reviewer_private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    reviewer = tmp_path / "reviewer-key.json"
+    reviewer.write_text(encode_reviewer_public_key(
+        key_id="rk", reviewer_id="reviewer", reviewer_provider="test", public_key=reviewer_public))
+    os.chmod(reviewer, 0o600)
     record = enroll_reviewer_public_key(store, "rk", "reviewer", "test", reviewer)
-    assert record.public_key == b"r" * 32 and pub != record.public_key
-    reviewer_private = tmp_path / "private.key"; reviewer_private.write_bytes(b"x" * 32); os.chmod(reviewer_private, 0o600)
-    with pytest.raises(Exception): enroll_reviewer_public_key(store, "bad", "reviewer", "test", reviewer_private)
+    assert record.public_key == reviewer_public and pub != record.public_key
+    # Raw 32-byte .pub files are deliberately rejected; explicit encoding is required.
+    raw_pub = tmp_path / "raw.pub"
+    raw_pub.write_bytes(reviewer_public)
+    os.chmod(raw_pub, 0o600)
+    with pytest.raises(ValueError):
+        enroll_reviewer_public_key(store, "raw", "reviewer", "test", raw_pub)
+    # A private key is not a valid public-key envelope.
+    reviewer_private_file = tmp_path / "private.key"
+    reviewer_private_file.write_bytes(reviewer_private.private_bytes_raw())
+    os.chmod(reviewer_private_file, 0o600)
+    with pytest.raises(Exception):
+        enroll_reviewer_public_key(store, "bad", "reviewer", "test", reviewer_private_file)
     assert not any(p.name == "private" for p in paths.keys.iterdir())
 
 

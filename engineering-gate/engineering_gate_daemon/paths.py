@@ -20,6 +20,48 @@ def validate_no_symlink_path(path: Path, *, allow_missing=True) -> Path:
     return path
 
 
+def validate_owned_dir(path: Path, *, uid=None, gid=None, mode=0o700,
+                       allow_missing=False, label="directory") -> bool:
+    """Validate an existing protected directory, rejecting symlinks and wrong modes."""
+    path = Path(path)
+    owner = os.geteuid() if uid is None else uid
+    group = os.getegid() if gid is None else gid
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if allow_missing:
+            return False
+        raise
+    if not stat.S_ISDIR(info.st_mode):
+        raise PermissionError(f"{label} must be a real directory, not a symlink or file")
+    if info.st_uid != owner or info.st_gid != group:
+        raise PermissionError(f"{label} must be owned by uid {owner} and gid {group}")
+    if stat.S_IMODE(info.st_mode) != mode:
+        raise PermissionError(f"{label} must have mode {mode:04o}")
+    return True
+
+
+def validate_owned_file(path: Path, *, uid=None, gid=None, mode=0o600,
+                        allow_missing=False, label="file") -> bool:
+    """Validate an existing protected file, rejecting symlinks and wrong modes."""
+    path = Path(path)
+    owner = os.geteuid() if uid is None else uid
+    group = os.getegid() if gid is None else gid
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if allow_missing:
+            return False
+        raise
+    if not stat.S_ISREG(info.st_mode):
+        raise PermissionError(f"{label} must be a real regular file, not a symlink")
+    if info.st_uid != owner or info.st_gid != group:
+        raise PermissionError(f"{label} must be owned by uid {owner} and gid {group}")
+    if stat.S_IMODE(info.st_mode) != mode:
+        raise PermissionError(f"{label} must have mode {mode:04o}")
+    return True
+
+
 @dataclass(frozen=True)
 class DaemonPaths:
     data_dir: Path = Path("/var/lib/engineering-gate")

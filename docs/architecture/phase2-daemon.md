@@ -8,15 +8,21 @@ phase features.
 
 `engineering-gate/engineering_gate_daemon/`:
 
-- `paths.py` — `DaemonPaths` and symlink-safe path validation.
+- `paths.py` — `DaemonPaths` and symlink-safe path/ownership/permission validation.
+- `identity.py` — configured `engineering-gate` service UID/GID lookup and exact run-time identity enforcement.
+- `locking.py` — non-blocking exclusive daemon lock acquired before any initialization, migration, recovery or administrative state mutation. Restore and offline migrations fail closed while the daemon lock is held.
 - `keys.py` — daemon-owned Ed25519 authorization key generation/loading and
-  reviewer **public-key-only** enrollment. Daemon storage never accepts a
-  reviewer private key.
+  reviewer **public-key-only** enrollment. Enrollment requires the explicit
+  `engineering-gate-reviewer-public-key-v1` JSON envelope (schema, Ed25519
+  algorithm, key/reviewer identities, base64 32-byte public key); raw `.pub`
+  bytes are rejected. Daemon storage never accepts a reviewer private key.
 - `state.py` — protected daemon state directory/state-file validation around
   `StateStore`; opening performs schema migration and crash recovery and
   reports RESERVED leases recovered to `CONSUMED_UNCERTAIN`.
-- `backup.py` — online SQLite backup with integrity/schema manifest and
-  atomic restore.
+- `backup.py` — online SQLite backup with mandatory manifest, SHA-256,
+  integrity, schema and table-structure validation before restore. Restore
+  conservatively invalidates all restored ACTIVE/RESERVED authorizations and
+  strips active task approvals/leases so fresh authorization is required.
 - `migration.py` — explicit schema migration (dry-run/apply with backup) and
   legacy Hermes profile state/approval-sidecar migration. Legacy approvals and
   leases are never imported; nonterminal active authority is mapped back to
@@ -27,8 +33,9 @@ phase features.
   `NoNewPrivileges=true`, `ProtectSystem=strict`, `ProtectHome=true`, and
   `PrivateTmp=true`.
 - `service.py` — deterministic single-instance daemon skeleton with an
-  exclusive runtime lock, runtime metadata, signal-based clean shutdown, and
-  no project subprocess execution.
+  exclusive runtime lock acquired before initialization, runtime metadata with
+  PID start-ticks for crash-aware status, signal-based clean shutdown, and no
+  project subprocess execution.
 - `cli.py` — operator entry point (`provision`, `initialize`, `run`, `status`,
   `backup`, `restore`, `migrate`, `migrate-legacy`, `enroll-reviewer`,
   `daemon-public-key`).

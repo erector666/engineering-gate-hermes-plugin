@@ -28,11 +28,14 @@ def main(argv=None):
     elif args.command == "status": result = daemon.status()
     elif args.command == "provision": result = provision(paths, args.unit_path, install_unit=args.install_unit)
     elif args.command == "backup": result = {"backup": str(backup_state(paths))}
-    elif args.command == "restore": result = {"schema_version": restore_state(paths, args.source)}
+    elif args.command == "restore": result = restore_state(paths, args.source)
     elif args.command == "migrate": result = migrate_schema(paths, dry_run=args.dry_run)
     elif args.command == "migrate-legacy": result = migrate_legacy(paths, args.legacy_state, args.legacy_approvals, dry_run=args.dry_run)
     elif args.command == "enroll-reviewer":
-        store, _ = open_state(paths); rec = enroll_reviewer_public_key(store, args.key_id, args.reviewer_id, args.reviewer_provider, args.reviewer_key)
+        from .locking import daemon_lock
+        with daemon_lock(paths):
+            store, _ = open_state(paths)
+            rec = enroll_reviewer_public_key(store, args.key_id, args.reviewer_id, args.reviewer_provider, args.reviewer_key)
         result = {"key_id": rec.key_id, "reviewer_id": rec.reviewer_id}
     elif args.command == "daemon-public-key": result = {"public_key": paths.daemon_public_key.read_bytes().hex()}
     else: result = {}
