@@ -25,6 +25,7 @@ class DaemonConfig:
     review_policy: ReviewMilestonePolicy = ReviewMilestonePolicy("phase6-review-v1")
     operations_policy: OperationalPolicy = OperationalPolicy()
     escalation_policy: EscalationPolicy = EscalationPolicy("phase7-escalation-v1")
+    oversight_uids: frozenset[int] = frozenset()
 
     def role_for_uid(self, uid):
         if type(uid) is not int:
@@ -33,6 +34,8 @@ class DaemonConfig:
             return "approver"
         if uid in self.builder_uids:
             return "builder"
+        if uid in self.oversight_uids:
+            return "oversight"
         return None
 
 
@@ -41,18 +44,18 @@ def _valid_uid(value):
 
 
 def _parse_roles(raw):
-    if type(raw) is not dict or set(raw) != {"approver", "builder"}:
+    if type(raw) is not dict or not {"approver", "builder"} <= set(raw) or set(raw) - {"approver", "builder", "oversight"}:
         raise ValueError("daemon config roles must contain approval and builder UID lists")
     parsed = {}
-    for role in ("approver", "builder"):
-        values = raw[role]
+    for role in ("approver", "builder", "oversight"):
+        values = raw.get(role, [])
         if type(values) is not list or any(not _valid_uid(uid) for uid in values):
             raise ValueError(f"daemon config role {role!r} must be a list of integer UIDs")
         if len(set(values)) != len(values):
             raise ValueError(f"daemon config role {role!r} contains duplicate UIDs")
         parsed[role] = frozenset(values)
-    if parsed["approver"] & parsed["builder"]:
-        raise ValueError("daemon config approver and builder UIDs must be disjoint")
+    if (parsed["approver"] & parsed["builder"]) or (parsed["oversight"] & (parsed["approver"] | parsed["builder"])):
+        raise ValueError("daemon config role UIDs must be disjoint")
     return parsed
 
 
@@ -98,7 +101,7 @@ def load_config(paths):
     rp=_parse_review_policy(raw.get("review_policy"))
     op=_parse_operations_policy(raw.get("operations_policy"))
     ep=_parse_escalation_policy(raw.get("escalation_policy"))
-    return DaemonConfig(1, roles["approver"], roles["builder"], policy, rp, op, ep)
+    return DaemonConfig(1, roles["approver"], roles["builder"], policy, rp, op, ep, roles["oversight"])
 
 def _parse_escalation_policy(raw):
     if raw is None: return EscalationPolicy("phase7-escalation-v1")
@@ -138,7 +141,7 @@ def _strict_pairs(pairs):
     return result
 
 
-def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_POLICY_VERSION,
+def config_payload(*, approver_uids=(), builder_uids=(), oversight_uids=(), policy_version=DEFAULT_POLICY_VERSION,
                    required_for=tuple(level.value for level in RiskLevel), approval_ttl_seconds=300,
                    review_policy=None, operations_policy=None, escalation_policy=None):
     payload = {
@@ -147,6 +150,7 @@ def config_payload(*, approver_uids=(), builder_uids=(), policy_version=DEFAULT_
         "roles": {
             "approver": list(approver_uids),
             "builder": list(builder_uids),
+            "oversight": list(oversight_uids),
         },
         "approval_policy": {
             "version": policy_version,
