@@ -1,9 +1,11 @@
 # Integrated development baseline — Engineering Gate
 
-Status: **consolidated development baseline; internal-alpha acceptance pending;
-not production-approved**. Branch: `integrated-baseline`. Proposed release
+Status: **validated consolidated development baseline; final v1.0.0 release
+gates P0–P6 remain pending**. Branch: `integration/v5`. Proposed release
 identifier: **`v1.0.0-rc.4`** (consistent with the existing `v1.0.0-rc.1`
 through `v1.0.0-rc.3` sequence; no tag is created or moved by this baseline).
+Master merge is prepared in `MASTER_MERGE_READINESS.md` and awaits explicit
+authorization; release gates are tracked in `FINAL_RELEASE_CHECKLIST.md`.
 
 ## Merge history
 

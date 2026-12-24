@@ -1,0 +1,33 @@
+# Engineering Gate v1.0.0 final release checklist
+
+Baseline branch: `integration/v5`  
+Validated code commit: `9b4e23204eb3b9d1d2df1fe07bc9a3e9c1b642e3`  
+Release candidate identifier: `v1.0.0-rc.4` (proposal; no release tag yet)
+
+| Phase | Item | Status | Dependency / evidence |
+| --- | --- | --- | --- |
+| P0 | Master comparison and legacy audit | DONE | `MASTER_MERGE_READINESS.md` |
+| P0 | Prepare integration-to-master PR | DONE | GitHub PR open; pending explicit authorization |
+| P0 | Merge master + verify + remove integration branch | BLOCKED | Explicit merge authorization required |
+| P0 | Bring W3 onto updated authoritative baseline | PENDING | Master merge |
+| P1 | W3 native verification worker | PROOF EXISTS | `w3-native-verification` `d094c73`; not baseline |
+| P1 | W4 existing-harness integration | NOT STARTED | Requires master baseline + W3 |
+| P1 | W5 native install/service/upgrade/rollback/uninstall | NOT STARTED | W3–W4 |
+| P1 | W6 Windows security conformance/E2E | NOT STARTED | W3–W5 |
+| P2 | Harness-neutral human interaction contract | PROPOSAL ONLY | `docs/proposals/harness-native-intervention.md`; master merge |
+| P2 | Hermes + Claude Code intervention adapters | NOT STARTED | P2 contract + master baseline |
+| P3 | Dashboard D5 packaging | NOT STARTED | Master baseline + D4 |
+| P4 | Linux + Windows installation experience | PARTIAL | Linux guide exists; Windows/unified flow pending |
+| P5 | Real-world product acceptance benchmark | NOT STARTED | P1–P4 + providers |
+| P6 | Final release gate, manifest, packages, notes | NOT STARTED | P0–P5 |
+| P6 | Release tag v1.0.0 | BLOCKED | Explicit tagging authorization + P6 pass |
+
+## Standing boundaries
+
+- No master merge without explicit authorization.
+- No release tag creation/modification without explicit authorization.
+- No production deployment without explicit authorization.
+- No modification of active agent installations or forced migration.
+- Existing release tags remain immutable.
+- Do not claim Windows W3–W6, D5, or harness-native interaction complete until
+  their phase gates pass.
