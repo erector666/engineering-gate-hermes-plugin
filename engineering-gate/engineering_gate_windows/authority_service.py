@@ -96,7 +96,15 @@ class Authority:
             self.ledger.finish(v['permit_id'],'CONSUMED_UNCERTAIN',detail='worker outcome uncertain')
             return {'ok':False,'digest':'','permit_id':v['permit_id'],'uncertain':True}
     def serve(self,pipe_name,stop_event=None):
-        while stop_event is None or not stop_event.is_set():
+        def _stopped(event):
+            if event is None: return False
+            if hasattr(event,'is_set'): return event.is_set()
+            try:
+                import win32event
+                return win32event.WaitForSingleObject(event,0)==win32event.WAIT_OBJECT_0
+            except Exception:
+                return False
+        while not _stopped(stop_event):
             allowed=list(dict.fromkeys([self.sid,'S-1-5-18']+self.config.get('approver_sids',[])+self.config.get('builder_sids',[])+self.config.get('oversight_sids',[])))
             h=PipeServer(pipe_name,allowed).accept()
             try:
