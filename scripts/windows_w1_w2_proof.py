@@ -350,6 +350,12 @@ def main():
                                ('authority_sid', authority_sid), ('pipe', pipe)):
                 win32serviceutil.SetServiceCustomOption(service_name, key, str(value))
             win32serviceutil.StartService(service_name)
+            time.sleep(1.0)
+            try:
+                sq = subprocess.run(['sc.exe', 'queryex', service_name], capture_output=True, text=True, timeout=15)
+                report['observations']['scm_start_query'] = {'returncode': sq.returncode, 'output': sq.stdout[-1600:] + sq.stderr[-400:]}
+            except Exception as sq_exc:
+                report['observations']['scm_start_query'] = {'error': repr(sq_exc)[:300]}
         else:
             with authority_log.open('w', encoding='utf-8') as authority_handle:
                 ap_proc = subprocess.Popen([str(runtime / 'python.exe'), '-m', 'engineering_gate_windows.authority_service',

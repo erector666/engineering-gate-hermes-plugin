@@ -26,14 +26,14 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path evidence/windows-w1-w2 | Out-Null
           python scripts/windows_w1_w2_proof.py --authority-mode scm --output evidence/windows-w1-w2/native-proof-github-actions.json
-      - name: Show service diagnostics on failure
-        if: failure()
+      - name: Show service diagnostics
+        if: always()
         shell: pwsh
         run: |
           sc.exe queryex type= service state= all | Select-String -Pattern 'EngineeringGate|WIN32_EXIT_CODE|STATE|PID' -Context 0,2
-          Get-WinEvent -LogName Application -MaxEvents 80 -ErrorAction SilentlyContinue |
-            Where-Object { $_.ProviderName -match 'python|EngineeringGate|Service Control' } |
-            Select-Object -First 20 TimeCreated,ProviderName,Message | Format-List
+          Get-WinEvent -LogName Application -MaxEvents 200 -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'EngineeringGate|python|pythonservice|Service Control Manager' } |
+            Select-Object -First 40 TimeCreated,ProviderName,Message | Format-List
       - name: Upload raw proof and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
