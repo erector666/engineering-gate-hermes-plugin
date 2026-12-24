@@ -71,3 +71,7 @@ No file under `engineering-gate/engineering_gate_core/` was modified for Phase 9
 - Hermes compatibility remains tested at 1.0.3 reference source; legacy 0.21.4 is not claimed.
 - The disposable stack uses a local synthetic OpenAI-compatible reviewer provider for plumbing; real external reviewer model variability remains documented under Phase 8.
 - No dashboard, production deployment, master merge or Phase 10 work.
+
+### Billing reconciliation limitation
+
+This release reconciles daemon-side model-call reservations with signed provider-reported usage and its measured, estimated, or unavailable classifications. Unavailable measurements are conservatively charged at their reservation. Independent reconciliation against an external provider invoice or billing API is not implemented or available in this release.

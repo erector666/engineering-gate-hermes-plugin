@@ -106,12 +106,28 @@ class OperationsStore:
             task,rt,rc,_,reserved_calls=r; calls=(reserved_calls if model_calls is None else model_calls) if request_count is None else request_count
             if type(calls)is not int or calls < 0: raise ValueError('invalid model call count')
             actual_tokens=int(tokens or 0) if token_measurement!='unavailable' else rt; actual_cost=float(cost_usd or 0) if cost_measurement!='unavailable' else rc
+            overrun={'request_id':request_id,'reserved_tokens':rt,'reported_tokens':actual_tokens,'token_measurement':token_measurement,'reserved_cost_usd':rc,'reported_cost_usd':actual_cost,'cost_measurement':cost_measurement}
+            if ((token_measurement!='unavailable' and actual_tokens>rt) or (cost_measurement!='unavailable' and actual_cost>rc)):
+                self.record_telemetry(task,'billing_overrun',overrun)
             self.db.execute('UPDATE tasks SET model_calls=model_calls+?,tokens=tokens+?,cost=cost+? WHERE task_id=?',(calls,actual_tokens,actual_cost,task))
             self.db.execute("UPDATE reservations SET status='reconciled' WHERE request_id=?",(request_id,))
             self.db.execute('INSERT INTO usage(task_id,provider_id,model_id,request_id,tokens,cost,token_measurement,cost_measurement,created) VALUES(?,?,?,?,?,?,?,?,?)',(task,provider_id,model_id,request_id,tokens,cost_usd,token_measurement,cost_measurement,self._now()))
             self.record_telemetry(task,'usage_reconciled',{'request_id':request_id,'model_calls':calls,'token_measurement':token_measurement,'cost_measurement':cost_measurement,'tokens':actual_tokens,'cost_usd':actual_cost})
             self.db.execute('COMMIT')
         except Exception: self.db.execute('ROLLBACK'); raise
+    def billing_reconciliation(self,task_id):
+        """Summarize daemon reservations against reconciled provider usage reports."""
+        reserved=self.db.execute('SELECT COUNT(*),COALESCE(SUM(reserved_calls),0),COALESCE(SUM(reserved_tokens),0),COALESCE(SUM(reserved_cost),0) FROM reservations WHERE task_id=?',(task_id,)).fetchone()
+        usage=self.db.execute('''SELECT COUNT(*),
+            COALESCE(SUM(CASE WHEN u.token_measurement='unavailable' THEN r.reserved_tokens ELSE u.tokens END),0),
+            COALESCE(SUM(CASE WHEN u.cost_measurement='unavailable' THEN r.reserved_cost ELSE u.cost END),0)
+            FROM usage u JOIN reservations r ON r.request_id=u.request_id WHERE u.task_id=?''',(task_id,)).fetchone()
+        reconciled_reservations=self.db.execute('''SELECT COUNT(*),COALESCE(SUM(r.reserved_calls),0),COALESCE(SUM(r.reserved_tokens),0),COALESCE(SUM(r.reserved_cost),0)
+            FROM reservations r JOIN usage u ON u.request_id=r.request_id WHERE r.task_id=?''',(task_id,)).fetchone()
+        token_counts={m:self.db.execute('SELECT COUNT(*) FROM usage WHERE task_id=? AND token_measurement=?',(task_id,m)).fetchone()[0] for m in ('measured','estimated','unavailable')}
+        cost_counts={m:self.db.execute('SELECT COUNT(*) FROM usage WHERE task_id=? AND cost_measurement=?',(task_id,m)).fetchone()[0] for m in ('measured','estimated','unavailable')}
+        overrun=self.db.execute("SELECT COUNT(*) FROM telemetry WHERE task_id=? AND event='billing_overrun'",(task_id,)).fetchone()[0]
+        return {'reservation':{'count':reserved[0],'calls':reserved[1],'tokens':reserved[2],'cost_usd':reserved[3]},'reconciled_reservation':{'count':reconciled_reservations[0],'calls':reconciled_reservations[1],'tokens':reconciled_reservations[2],'cost_usd':reconciled_reservations[3]},'reconciled_usage':{'count':usage[0],'tokens':usage[1],'cost_usd':usage[2],'token_measurement_counts':token_counts,'cost_measurement_counts':cost_counts},'deltas':{'tokens':usage[1]-reconciled_reservations[2],'cost_usd':usage[2]-reconciled_reservations[3]},'overrun_event_count':overrun}
     def record_correction(self,task_id,fingerprint,kind='correction'):
         old=self.db.execute('SELECT fingerprint FROM attempts WHERE task_id=? ORDER BY id DESC LIMIT 1',(task_id,)).fetchone(); identical=bool(old and old[0]==fingerprint)
         s=self.state(task_id); no=s['no_progress']+1 if identical else 0

@@ -873,7 +873,7 @@ class Daemon:
                 self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),risk,self.config.operations_policy.budget_for(risk))
                 self.operations.check_or_deny(str(task.task_id),operation,(int(payload.get('plan_revision',task.revision)),str(payload.get('plan_digest',task.plan_digest))))
                 self.operations.record_telemetry(str(task.task_id),operation,{'actor_uid':peer.uid})
-        if operation == 'operations.status': return self.operations.state(payload['task_id']) | {'telemetry':self.operations.telemetry(payload['task_id'])}
+        if operation == 'operations.status': return self.operations.state(payload['task_id']) | {'telemetry':self.operations.telemetry(payload['task_id']),'billing_reconciliation':self.operations.billing_reconciliation(payload['task_id'])}
         if operation == 'operations.cancel':
             task=self.store.load(payload['task_id']);
             if int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest']: raise PermissionError('cancellation binding is stale')
