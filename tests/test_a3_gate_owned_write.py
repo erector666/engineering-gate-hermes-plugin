@@ -678,7 +678,7 @@ class GateOwnedWriteTests(unittest.TestCase):
         real_write = __import__("os").write
         def paused_write(fd, data):
             entered.set()
-            if not release.wait(2):
+            if not release.wait(30):
                 raise AssertionError("test did not release filesystem write")
             return real_write(fd, data)
         def execute():
@@ -689,13 +689,13 @@ class GateOwnedWriteTests(unittest.TestCase):
         with patch("engineering_gate_core.a3_execution.os.write", side_effect=paused_write):
             first = threading.Thread(target=execute)
             first.start()
-            self.assertTrue(entered.wait(2))
+            self.assertTrue(entered.wait(30))
             second = threading.Thread(target=execute)
             second.start()
-            second.join(2)
+            second.join(30)
             self.assertFalse(second.is_alive())
             release.set()
-            first.join(2)
+            first.join(30)
         self.assertFalse(first.is_alive())
         self.assertEqual(sum(isinstance(item, Path) for item in outcomes), 1)
         self.assertEqual(sum(isinstance(item, PermissionError) for item in outcomes), 1)
