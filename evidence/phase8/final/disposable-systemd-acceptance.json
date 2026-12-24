@@ -1,0 +1,107 @@
+{
+  "measured": true,
+  "root": "/run/eg-phase8-disposable-y0lm4npt",
+  "source_sha": "a5ca550e4396937acc3ff452c00547eabc5c6d48",
+  "status": "PASS",
+  "steps": {
+    "install": {
+      "release": "/run/eg-phase8-disposable-y0lm4npt/prefix/releases/1.0.0",
+      "unit": "egphase8-edcb300f-daemon.service",
+      "units": {
+        "egphase8-edcb300f-daemon.service": true,
+        "egphase8-edcb300f-reviewer.service": true,
+        "egphase8-edcb300f-verifier.service": true,
+        "egphase8-edcb300f-worker.service": true
+      }
+    },
+    "migration": {
+      "backup": "/run/eg-phase8-disposable-y0lm4npt/data/backups/state-20261224T000403Z.sqlite3",
+      "dry_run": false,
+      "imported": 1,
+      "invalidated_approvals_leases": 1,
+      "legacy_source_backup": "/run/eg-phase8-disposable-y0lm4npt/data/backups/legacy-state.sqlite3.pre-hermes-migration",
+      "legacy_tasks": 1,
+      "nonterminal_imported": 1,
+      "terminal_imported": 0
+    },
+    "preserved_after_rollback": {
+      "config": true,
+      "key": true,
+      "state": true
+    },
+    "preserved_during_upgrade": {
+      "config": true,
+      "key": true,
+      "state": true
+    },
+    "restart_after_migration": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+        "protocol_version": 1,
+        "release_version": "1.0.0",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "phase8-disposable-health",
+      "version": 1
+    },
+    "rollback_startup_health_v1": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+        "protocol_version": 1,
+        "release_version": "1.0.0",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "phase8-disposable-health",
+      "version": 1
+    },
+    "startup_health_v1": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+        "protocol_version": 1,
+        "release_version": "1.0.0",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "phase8-disposable-health",
+      "version": 1
+    },
+    "uninstall": {
+      "current_removed": true,
+      "data_dir_preserved": true,
+      "result": {
+        "protected_data_preserved": true,
+        "removed_releases": [
+          "1.0.0",
+          "1.0.1"
+        ]
+      },
+      "unit_files_removed": true
+    },
+    "unit_verify_v1": {
+      "returncode": 0,
+      "stderr": "/lib/systemd/system/snapd.service:23: Unknown key name 'RestartMode' in section 'Service', ignoring.\nConfiguration file /etc/systemd/system/dave-performance.service is marked executable. Please remove executable permission bits. Proceeding anyway.\n/etc/systemd/system/dave-agent-exec.service:12: Invalid syntax, ignoring: DAVE_AGENT_WINDOWS_SCRIPT=D:\\dave-monitor\\agent-exec\\agent_exec.py\n"
+    },
+    "upgrade_startup_health_v2": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+        "protocol_version": 1,
+        "release_version": "1.0.1",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "phase8-disposable-health",
+      "version": 1
+    }
+  },
+  "unit_prefix": "egphase8-edcb300f"
+}

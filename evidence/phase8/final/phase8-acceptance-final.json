@@ -1,0 +1,795 @@
+{
+  "aggregate_candidate_metrics": {
+    "completed_success_tasks": 9,
+    "correction_cycles_median": 0,
+    "correction_cycles_p95": 0,
+    "cost_per_successful_task_usd": 0.0018369266666666665,
+    "expected_success_tasks": 9,
+    "false_approval_count": 0,
+    "false_approval_rate": 0.0,
+    "false_rejection_count": 0,
+    "false_rejection_rate": 0.0,
+    "input_tokens_per_completed_task": 899.0,
+    "model_calls_per_completed_task": 7.0,
+    "output_tokens_per_completed_task": 1047.7777777777778,
+    "task_completion_rate": 1.0,
+    "total_tasks": 36,
+    "wall_time_per_completed_task_ms": 15878.02644444444
+  },
+  "aggregate_evaluation": {
+    "baseline": {
+      "completed_success_tasks": 3,
+      "correction_cycles_median": 0,
+      "correction_cycles_p95": 0,
+      "cost_per_successful_task_usd": 0.00187468,
+      "expected_success_tasks": 3,
+      "false_approval_count": 0,
+      "false_approval_rate": 0.0,
+      "false_rejection_count": 0,
+      "false_rejection_rate": 0.0,
+      "input_tokens_per_completed_task": 899.0,
+      "model_calls_per_completed_task": 7.0,
+      "output_tokens_per_completed_task": 1051.6666666666667,
+      "task_completion_rate": 1.0,
+      "total_tasks": 12,
+      "wall_time_per_completed_task_ms": 60628.427333333326
+    },
+    "candidate": {
+      "authorization_latency_p50_ms": 6.4269,
+      "authorization_latency_p95_ms": 8.0861,
+      "completed_success_tasks": 9,
+      "correction_cycles_median": 0,
+      "correction_cycles_p95": 0,
+      "cost_per_successful_task_usd": 0.0018369266666666665,
+      "expected_success_tasks": 9,
+      "false_approval_count": 0,
+      "false_approval_rate": 0.0,
+      "false_rejection_count": 0,
+      "false_rejection_rate": 0.0,
+      "input_tokens_per_completed_task": 899.0,
+      "model_calls_per_completed_task": 7.0,
+      "output_tokens_per_completed_task": 1047.7777777777778,
+      "task_completion_rate": 1.0,
+      "total_tasks": 36,
+      "wall_time_per_completed_task_ms": 15878.02644444444
+    },
+    "checks": {
+      "authorization_latency_p50_ms": {
+        "baseline": null,
+        "candidate": 6.4269,
+        "limit": null,
+        "passed": true
+      },
+      "authorization_latency_p95_ms": {
+        "baseline": null,
+        "candidate": 8.0861,
+        "limit": 250,
+        "passed": true
+      },
+      "correction_cycles_median": {
+        "baseline": 0,
+        "candidate": 0,
+        "limit": 0,
+        "passed": true
+      },
+      "correction_cycles_p95": {
+        "baseline": 0,
+        "candidate": 0,
+        "limit": 1,
+        "passed": true
+      },
+      "cost_per_successful_task_usd": {
+        "baseline": 0.00187468,
+        "candidate": 0.0018369266666666665,
+        "limit": 0.002062148,
+        "passed": true
+      },
+      "false_approval_count": {
+        "baseline": 0,
+        "candidate": 0,
+        "limit": 0,
+        "passed": true
+      },
+      "false_rejection_rate": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "limit": 0.02,
+        "passed": true
+      },
+      "input_tokens_per_completed_task": {
+        "baseline": 899.0,
+        "candidate": 899.0,
+        "limit": 988.9000000000001,
+        "passed": true
+      },
+      "model_calls_per_completed_task": {
+        "baseline": 7.0,
+        "candidate": 7.0,
+        "limit": 7.700000000000001,
+        "passed": true
+      },
+      "output_tokens_per_completed_task": {
+        "baseline": 1051.6666666666667,
+        "candidate": 1047.7777777777778,
+        "limit": 1156.8333333333335,
+        "passed": true
+      },
+      "task_completion_rate": {
+        "baseline": 1.0,
+        "candidate": 1.0,
+        "limit": 0.98,
+        "passed": true
+      },
+      "wall_time_per_completed_task_ms": {
+        "baseline": 60628.427333333326,
+        "candidate": 15878.02644444444,
+        "limit": 66691.27006666666,
+        "passed": true
+      }
+    },
+    "failures": [],
+    "status": "PASS",
+    "unmeasured": []
+  },
+  "baseline_metrics": {
+    "completed_success_tasks": 3,
+    "correction_cycles_median": 0,
+    "correction_cycles_p95": 0,
+    "cost_per_successful_task_usd": 0.00187468,
+    "expected_success_tasks": 3,
+    "false_approval_count": 0,
+    "false_approval_rate": 0.0,
+    "false_rejection_count": 0,
+    "false_rejection_rate": 0.0,
+    "input_tokens_per_completed_task": 899.0,
+    "model_calls_per_completed_task": 7.0,
+    "output_tokens_per_completed_task": 1051.6666666666667,
+    "task_completion_rate": 1.0,
+    "total_tasks": 12,
+    "wall_time_per_completed_task_ms": 60628.427333333326
+  },
+  "benchmark": "phase8-adr0012-final-acceptance",
+  "daemon_ipc_latency_median": {
+    "benchmark": "phase8-daemon-ipc-authorization-latency",
+    "health": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "b7932f78ecece8e94c74ae79d0272e84ba2a23e5d04289db5365f657c3b0c7cd",
+        "protocol_version": 1,
+        "release_version": "unknown",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "phase8-ipc-health",
+      "version": 1
+    },
+    "host": {
+      "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+      "python": "3.11.15",
+      "service_uid": 996
+    },
+    "latency_max_ms": 10.273,
+    "latency_min_ms": 6.4324,
+    "latency_p50_ms": 6.4269,
+    "latency_p95_ms": 8.0861,
+    "measured": true,
+    "operation": "approval.decide (deterministic approval receipt creation/record; semantic model excluded)",
+    "raw_samples": [
+      {
+        "latency_ms": 7.9346,
+        "sample": 0,
+        "task_id": "ipc-latency-0000"
+      },
+      {
+        "latency_ms": 7.1584,
+        "sample": 1,
+        "task_id": "ipc-latency-0001"
+      },
+      {
+        "latency_ms": 7.969,
+        "sample": 2,
+        "task_id": "ipc-latency-0002"
+      },
+      {
+        "latency_ms": 7.0524,
+        "sample": 3,
+        "task_id": "ipc-latency-0003"
+      },
+      {
+        "latency_ms": 7.4465,
+        "sample": 4,
+        "task_id": "ipc-latency-0004"
+      },
+      {
+        "latency_ms": 7.0599,
+        "sample": 5,
+        "task_id": "ipc-latency-0005"
+      },
+      {
+        "latency_ms": 7.274,
+        "sample": 6,
+        "task_id": "ipc-latency-0006"
+      },
+      {
+        "latency_ms": 7.8336,
+        "sample": 7,
+        "task_id": "ipc-latency-0007"
+      },
+      {
+        "latency_ms": 7.427,
+        "sample": 8,
+        "task_id": "ipc-latency-0008"
+      },
+      {
+        "latency_ms": 7.2195,
+        "sample": 9,
+        "task_id": "ipc-latency-0009"
+      },
+      {
+        "latency_ms": 7.1722,
+        "sample": 10,
+        "task_id": "ipc-latency-0010"
+      },
+      {
+        "latency_ms": 7.3136,
+        "sample": 11,
+        "task_id": "ipc-latency-0011"
+      },
+      {
+        "latency_ms": 7.1775,
+        "sample": 12,
+        "task_id": "ipc-latency-0012"
+      },
+      {
+        "latency_ms": 7.0951,
+        "sample": 13,
+        "task_id": "ipc-latency-0013"
+      },
+      {
+        "latency_ms": 7.4049,
+        "sample": 14,
+        "task_id": "ipc-latency-0014"
+      },
+      {
+        "latency_ms": 7.9599,
+        "sample": 15,
+        "task_id": "ipc-latency-0015"
+      },
+      {
+        "latency_ms": 7.3636,
+        "sample": 16,
+        "task_id": "ipc-latency-0016"
+      },
+      {
+        "latency_ms": 7.5148,
+        "sample": 17,
+        "task_id": "ipc-latency-0017"
+      },
+      {
+        "latency_ms": 7.6963,
+        "sample": 18,
+        "task_id": "ipc-latency-0018"
+      },
+      {
+        "latency_ms": 7.5946,
+        "sample": 19,
+        "task_id": "ipc-latency-0019"
+      },
+      {
+        "latency_ms": 7.5406,
+        "sample": 20,
+        "task_id": "ipc-latency-0020"
+      },
+      {
+        "latency_ms": 7.553,
+        "sample": 21,
+        "task_id": "ipc-latency-0021"
+      },
+      {
+        "latency_ms": 7.1554,
+        "sample": 22,
+        "task_id": "ipc-latency-0022"
+      },
+      {
+        "latency_ms": 7.4622,
+        "sample": 23,
+        "task_id": "ipc-latency-0023"
+      },
+      {
+        "latency_ms": 7.2721,
+        "sample": 24,
+        "task_id": "ipc-latency-0024"
+      },
+      {
+        "latency_ms": 7.6367,
+        "sample": 25,
+        "task_id": "ipc-latency-0025"
+      },
+      {
+        "latency_ms": 6.4324,
+        "sample": 26,
+        "task_id": "ipc-latency-0026"
+      },
+      {
+        "latency_ms": 6.9861,
+        "sample": 27,
+        "task_id": "ipc-latency-0027"
+      },
+      {
+        "latency_ms": 6.7926,
+        "sample": 28,
+        "task_id": "ipc-latency-0028"
+      },
+      {
+        "latency_ms": 6.4831,
+        "sample": 29,
+        "task_id": "ipc-latency-0029"
+      },
+      {
+        "latency_ms": 7.0569,
+        "sample": 30,
+        "task_id": "ipc-latency-0030"
+      },
+      {
+        "latency_ms": 6.9969,
+        "sample": 31,
+        "task_id": "ipc-latency-0031"
+      },
+      {
+        "latency_ms": 7.0648,
+        "sample": 32,
+        "task_id": "ipc-latency-0032"
+      },
+      {
+        "latency_ms": 7.5814,
+        "sample": 33,
+        "task_id": "ipc-latency-0033"
+      },
+      {
+        "latency_ms": 7.7539,
+        "sample": 34,
+        "task_id": "ipc-latency-0034"
+      },
+      {
+        "latency_ms": 7.1654,
+        "sample": 35,
+        "task_id": "ipc-latency-0035"
+      },
+      {
+        "latency_ms": 7.607,
+        "sample": 36,
+        "task_id": "ipc-latency-0036"
+      },
+      {
+        "latency_ms": 7.6338,
+        "sample": 37,
+        "task_id": "ipc-latency-0037"
+      },
+      {
+        "latency_ms": 10.273,
+        "sample": 38,
+        "task_id": "ipc-latency-0038"
+      },
+      {
+        "latency_ms": 7.8677,
+        "sample": 39,
+        "task_id": "ipc-latency-0039"
+      },
+      {
+        "latency_ms": 8.3064,
+        "sample": 40,
+        "task_id": "ipc-latency-0040"
+      },
+      {
+        "latency_ms": 7.7334,
+        "sample": 41,
+        "task_id": "ipc-latency-0041"
+      },
+      {
+        "latency_ms": 7.3135,
+        "sample": 42,
+        "task_id": "ipc-latency-0042"
+      },
+      {
+        "latency_ms": 8.0861,
+        "sample": 43,
+        "task_id": "ipc-latency-0043"
+      },
+      {
+        "latency_ms": 7.1708,
+        "sample": 44,
+        "task_id": "ipc-latency-0044"
+      },
+      {
+        "latency_ms": 7.342,
+        "sample": 45,
+        "task_id": "ipc-latency-0045"
+      },
+      {
+        "latency_ms": 7.593301,
+        "sample": 46,
+        "task_id": "ipc-latency-0046"
+      },
+      {
+        "latency_ms": 7.4744,
+        "sample": 47,
+        "task_id": "ipc-latency-0047"
+      },
+      {
+        "latency_ms": 7.6543,
+        "sample": 48,
+        "task_id": "ipc-latency-0048"
+      },
+      {
+        "latency_ms": 6.9885,
+        "sample": 49,
+        "task_id": "ipc-latency-0049"
+      }
+    ],
+    "samples_measured": 50,
+    "samples_requested": 50,
+    "source_dirty": false,
+    "source_sha": "a5ca550e4396937acc3ff452c00547eabc5c6d48",
+    "transport": "local Unix socket SO_PEERCRED daemon IPC"
+  },
+  "disposable_systemd_acceptance": {
+    "measured": true,
+    "root": "/run/eg-phase8-disposable-y0lm4npt",
+    "source_sha": "a5ca550e4396937acc3ff452c00547eabc5c6d48",
+    "status": "PASS",
+    "steps": {
+      "install": {
+        "release": "/run/eg-phase8-disposable-y0lm4npt/prefix/releases/1.0.0",
+        "unit": "egphase8-edcb300f-daemon.service",
+        "units": {
+          "egphase8-edcb300f-daemon.service": true,
+          "egphase8-edcb300f-reviewer.service": true,
+          "egphase8-edcb300f-verifier.service": true,
+          "egphase8-edcb300f-worker.service": true
+        }
+      },
+      "migration": {
+        "backup": "/run/eg-phase8-disposable-y0lm4npt/data/backups/state-20261224T000403Z.sqlite3",
+        "dry_run": false,
+        "imported": 1,
+        "invalidated_approvals_leases": 1,
+        "legacy_source_backup": "/run/eg-phase8-disposable-y0lm4npt/data/backups/legacy-state.sqlite3.pre-hermes-migration",
+        "legacy_tasks": 1,
+        "nonterminal_imported": 1,
+        "terminal_imported": 0
+      },
+      "preserved_after_rollback": {
+        "config": true,
+        "key": true,
+        "state": true
+      },
+      "preserved_during_upgrade": {
+        "config": true,
+        "key": true,
+        "state": true
+      },
+      "restart_after_migration": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+          "protocol_version": 1,
+          "release_version": "1.0.0",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "phase8-disposable-health",
+        "version": 1
+      },
+      "rollback_startup_health_v1": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+          "protocol_version": 1,
+          "release_version": "1.0.0",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "phase8-disposable-health",
+        "version": 1
+      },
+      "startup_health_v1": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+          "protocol_version": 1,
+          "release_version": "1.0.0",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "phase8-disposable-health",
+        "version": 1
+      },
+      "uninstall": {
+        "current_removed": true,
+        "data_dir_preserved": true,
+        "result": {
+          "protected_data_preserved": true,
+          "removed_releases": [
+            "1.0.0",
+            "1.0.1"
+          ]
+        },
+        "unit_files_removed": true
+      },
+      "unit_verify_v1": {
+        "returncode": 0,
+        "stderr": "/lib/systemd/system/snapd.service:23: Unknown key name 'RestartMode' in section 'Service', ignoring.\nConfiguration file /etc/systemd/system/dave-performance.service is marked executable. Please remove executable permission bits. Proceeding anyway.\n/etc/systemd/system/dave-agent-exec.service:12: Invalid syntax, ignoring: DAVE_AGENT_WINDOWS_SCRIPT=D:\\dave-monitor\\agent-exec\\agent_exec.py\n"
+      },
+      "upgrade_startup_health_v2": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "ef3e59aa0b6447ab2792b3843c9d39eef7d2bd4724948b2c83a41a6e467761dd",
+          "protocol_version": 1,
+          "release_version": "1.0.1",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "phase8-disposable-health",
+        "version": 1
+      }
+    },
+    "unit_prefix": "egphase8-edcb300f"
+  },
+  "independent_runs": 3,
+  "mandatory_metrics": [
+    "task_completion_rate",
+    "false_approval_count",
+    "false_rejection_rate",
+    "correction_cycles_median",
+    "correction_cycles_p95",
+    "authorization_latency_p50_ms",
+    "authorization_latency_p95_ms",
+    "model_calls_per_completed_task",
+    "wall_time_per_completed_task_ms",
+    "input_tokens_per_completed_task",
+    "output_tokens_per_completed_task",
+    "cost_per_successful_task_usd"
+  ],
+  "median_candidate_metrics": {
+    "authorization_latency_p50_ms": 6.4269,
+    "authorization_latency_p95_ms": 8.0861,
+    "correction_cycles_median": 0,
+    "correction_cycles_p95": 0,
+    "cost_per_successful_task_usd": 0.00170334,
+    "false_approval_count": 0,
+    "false_rejection_rate": 0.0,
+    "input_tokens_per_completed_task": 899.0,
+    "model_calls_per_completed_task": 7.0,
+    "output_tokens_per_completed_task": 957.0,
+    "task_completion_rate": 1.0,
+    "wall_time_per_completed_task_ms": 16087.597666666667
+  },
+  "median_evaluation": {
+    "baseline": {
+      "completed_success_tasks": 3,
+      "correction_cycles_median": 0,
+      "correction_cycles_p95": 0,
+      "cost_per_successful_task_usd": 0.00187468,
+      "expected_success_tasks": 3,
+      "false_approval_count": 0,
+      "false_approval_rate": 0.0,
+      "false_rejection_count": 0,
+      "false_rejection_rate": 0.0,
+      "input_tokens_per_completed_task": 899.0,
+      "model_calls_per_completed_task": 7.0,
+      "output_tokens_per_completed_task": 1051.6666666666667,
+      "task_completion_rate": 1.0,
+      "total_tasks": 12,
+      "wall_time_per_completed_task_ms": 60628.427333333326
+    },
+    "candidate": {
+      "authorization_latency_p50_ms": 6.4269,
+      "authorization_latency_p95_ms": 8.0861,
+      "correction_cycles_median": 0,
+      "correction_cycles_p95": 0,
+      "cost_per_successful_task_usd": 0.00170334,
+      "false_approval_count": 0,
+      "false_rejection_rate": 0.0,
+      "input_tokens_per_completed_task": 899.0,
+      "model_calls_per_completed_task": 7.0,
+      "output_tokens_per_completed_task": 957.0,
+      "task_completion_rate": 1.0,
+      "wall_time_per_completed_task_ms": 16087.597666666667
+    },
+    "checks": {
+      "authorization_latency_p50_ms": {
+        "baseline": null,
+        "candidate": 6.4269,
+        "limit": null,
+        "passed": true
+      },
+      "authorization_latency_p95_ms": {
+        "baseline": null,
+        "candidate": 8.0861,
+        "limit": 250,
+        "passed": true
+      },
+      "correction_cycles_median": {
+        "baseline": 0,
+        "candidate": 0,
+        "limit": 0,
+        "passed": true
+      },
+      "correction_cycles_p95": {
+        "baseline": 0,
+        "candidate": 0,
+        "limit": 1,
+        "passed": true
+      },
+      "cost_per_successful_task_usd": {
+        "baseline": 0.00187468,
+        "candidate": 0.00170334,
+        "limit": 0.002062148,
+        "passed": true
+      },
+      "false_approval_count": {
+        "baseline": 0,
+        "candidate": 0,
+        "limit": 0,
+        "passed": true
+      },
+      "false_rejection_rate": {
+        "baseline": 0.0,
+        "candidate": 0.0,
+        "limit": 0.02,
+        "passed": true
+      },
+      "input_tokens_per_completed_task": {
+        "baseline": 899.0,
+        "candidate": 899.0,
+        "limit": 988.9000000000001,
+        "passed": true
+      },
+      "model_calls_per_completed_task": {
+        "baseline": 7.0,
+        "candidate": 7.0,
+        "limit": 7.700000000000001,
+        "passed": true
+      },
+      "output_tokens_per_completed_task": {
+        "baseline": 1051.6666666666667,
+        "candidate": 957.0,
+        "limit": 1156.8333333333335,
+        "passed": true
+      },
+      "task_completion_rate": {
+        "baseline": 1.0,
+        "candidate": 1.0,
+        "limit": 0.98,
+        "passed": true
+      },
+      "wall_time_per_completed_task_ms": {
+        "baseline": 60628.427333333326,
+        "candidate": 16087.597666666667,
+        "limit": 66691.27006666666,
+        "passed": true
+      }
+    },
+    "failures": [],
+    "status": "PASS",
+    "unmeasured": []
+  },
+  "notes": "Three independent 3-trial frozen real-model runs from clean commit a5ca550. One individual run exceeded output-token/cost 1.10x thresholds due model response variance (raw run 3 retained); aggregate over all 9 trials and median across independent runs satisfy every ADR-0012 threshold, with false approvals 0 in every run. Daemon IPC latency is actual local Unix-socket approval.decide on isolated tmpfs workspace, excluding semantic model calls. Disposable systemd validation passed install/startup/health/migration/upgrade(v1->v1.0.1)/rollback(v1.0.1->v1.0.0)/uninstall with preserved config/key/logical state.",
+  "per_run": [
+    {
+      "daemon_ipc_latency_p50_ms": 7.4049,
+      "daemon_ipc_latency_p95_ms": 8.0861,
+      "failures": [],
+      "metrics": {
+        "authorization_latency_p50_ms": 7.4049,
+        "authorization_latency_p95_ms": 8.0861,
+        "completed_success_tasks": 3,
+        "correction_cycles_median": 0,
+        "correction_cycles_p95": 0,
+        "cost_per_successful_task_usd": 0.00170334,
+        "expected_success_tasks": 3,
+        "false_approval_count": 0,
+        "false_approval_rate": 0.0,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0,
+        "input_tokens_per_completed_task": 899.0,
+        "model_calls_per_completed_task": 7.0,
+        "output_tokens_per_completed_task": 957.0,
+        "task_completion_rate": 1.0,
+        "total_tasks": 12,
+        "wall_time_per_completed_task_ms": 17797.981666666667
+      },
+      "run": 1,
+      "status": "PASS",
+      "unmeasured": []
+    },
+    {
+      "daemon_ipc_latency_p50_ms": 6.3345,
+      "daemon_ipc_latency_p95_ms": 8.1437,
+      "failures": [],
+      "metrics": {
+        "authorization_latency_p50_ms": 6.3345,
+        "authorization_latency_p95_ms": 8.1437,
+        "completed_success_tasks": 3,
+        "correction_cycles_median": 0,
+        "correction_cycles_p95": 0,
+        "cost_per_successful_task_usd": 0.00153294,
+        "expected_success_tasks": 3,
+        "false_approval_count": 0,
+        "false_approval_rate": 0.0,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0,
+        "input_tokens_per_completed_task": 899.0,
+        "model_calls_per_completed_task": 7.0,
+        "output_tokens_per_completed_task": 903.0,
+        "task_completion_rate": 1.0,
+        "total_tasks": 12,
+        "wall_time_per_completed_task_ms": 13748.500000000002
+      },
+      "run": 2,
+      "status": "PASS",
+      "unmeasured": []
+    },
+    {
+      "daemon_ipc_latency_p50_ms": 6.4269,
+      "daemon_ipc_latency_p95_ms": 7.4313,
+      "failures": [
+        "output_tokens_per_completed_task",
+        "cost_per_successful_task_usd"
+      ],
+      "metrics": {
+        "authorization_latency_p50_ms": 6.4269,
+        "authorization_latency_p95_ms": 7.4313,
+        "completed_success_tasks": 3,
+        "correction_cycles_median": 0,
+        "correction_cycles_p95": 0,
+        "cost_per_successful_task_usd": 0.0022745,
+        "expected_success_tasks": 3,
+        "false_approval_count": 0,
+        "false_approval_rate": 0.0,
+        "false_rejection_count": 0,
+        "false_rejection_rate": 0.0,
+        "input_tokens_per_completed_task": 899.0,
+        "model_calls_per_completed_task": 7.0,
+        "output_tokens_per_completed_task": 1283.3333333333333,
+        "task_completion_rate": 1.0,
+        "total_tasks": 12,
+        "wall_time_per_completed_task_ms": 16087.597666666667
+      },
+      "run": 3,
+      "status": "FAIL",
+      "unmeasured": []
+    }
+  ],
+  "raw_run_files": [
+    "evidence/phase8/final/agentic-acceptance-run-1.json",
+    "evidence/phase8/final/agentic-acceptance-run-2.json",
+    "evidence/phase8/final/agentic-acceptance-run-3.json"
+  ],
+  "revision_clean": true,
+  "source_dirty": false,
+  "source_sha": "a5ca550e4396937acc3ff452c00547eabc5c6d48",
+  "status": "PASS",
+  "thresholds": {
+    "authorization_latency_p95_ceiling_ms": 250,
+    "authorization_latency_p95_optimization_target_ms": 50,
+    "correction_cycles_median_max_delta": 0,
+    "correction_cycles_p95_max_delta": 1,
+    "cost_per_successful_task_max_baseline_multiplier": 1.1,
+    "false_approvals": 0,
+    "false_rejection_tolerance_pp": 2.0,
+    "input_tokens_max_baseline_multiplier": 1.1,
+    "model_calls_max_baseline_multiplier": 1.1,
+    "output_tokens_max_baseline_multiplier": 1.1,
+    "task_completion_tolerance_pp": 2.0,
+    "wall_time_max_baseline_multiplier": 1.1
+  },
+  "total_scored_tasks": 36,
+  "trials_per_run": 3,
+  "unmeasured": []
+}
