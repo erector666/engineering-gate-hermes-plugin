@@ -333,7 +333,8 @@ def main():
         config_path = state / 'authority-config.json'
         pipe = 'EG.W1W2.' + uuid.uuid4().hex; worker_pipe = 'EG.W1W2.Worker.' + uuid.uuid4().hex
         cfg = {'approver_sids': [approver_sid], 'builder_sids': [report['assigned_sids']['builder']],
-               'worker_sids': [report['assigned_sids']['worker']], 'oversight_sids': [],
+               'worker_sids': [report['assigned_sids']['worker']], 'worker_user_sids': [approver_sid],
+               'oversight_sids': [],
                'workspace': str(workspace), 'worker_pipe': worker_pipe}
         config_path.write_text(json.dumps(cfg), encoding='utf-8')
 
@@ -566,7 +567,7 @@ def main():
         import threading
         from engineering_gate_windows.windows_ipc import PipeServer
         probe_pipe = 'EG.W1W2.WorkerProbe.' + uuid.uuid4().hex
-        probe_server = PipeServer(probe_pipe, [authority_sid, report['assigned_sids']['worker'], SYSTEM], timeout_ms=5000)
+        probe_server = PipeServer(probe_pipe, [authority_sid, approver_sid, report['assigned_sids']['worker'], SYSTEM], timeout_ms=5000)
         probe_started = threading.Event()
         def _probe_accept():
             probe_started.set()
