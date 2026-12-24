@@ -32,6 +32,24 @@ protected state stores, filesystem syncs and socket setup exceeded the 20-second
 health check under contention and completed at ~25 seconds. With no concurrent
 load, three consecutive stack runs complete and pass well inside the old window.
 
+## Failure-domain assessment
+
+| Candidate origin | Result | Evidence |
+| --- | --- | --- |
+| Resource contention | **Confirmed contributor** | Same stack becomes healthy at 24.96 s with 8 CPU spin workers + 3 fsync writers; idle stack passes repeatedly inside the old window |
+| Initialization sequencing | Confirmed behavior | First-run daemon unit is active while protected state/key stores and socket are still initializing; no application traceback |
+| Database locking | Not observed | No SQLite busy/lock failure in daemon or stack logs; daemon responds as soon as initialization completes |
+| Readiness signaling | Harness-side issue | Old fixed 20 s health/socket check declared failure while daemon was alive and still starting; socket appeared later |
+| IPC availability | Consequence, not separate defect | `daemon socket is unavailable` means the socket had not been created yet; no listener error after startup |
+| Service startup behavior | Not a systemd failure | Unit started and stayed active; journal showed no crash; wait was simply too short under contention |
+| Test-environment assumptions | Confirmed contributor | Concurrent build/proof workloads on shared host; clean idle runs did not reproduce |
+
+The evidence points to first-run initialization/resource contention exceeding a
+fixed harness readiness assumption, not a hung or crashed daemon and not a
+database-lock bug. Readiness remains **bounded** (60 seconds) and preserves
+process/socket/journal diagnostics; waits are not unbounded and security checks
+are unchanged.
+
 ## Mitigation
 
 - Increased the bounded startup readiness window from 20s to 60s in:
