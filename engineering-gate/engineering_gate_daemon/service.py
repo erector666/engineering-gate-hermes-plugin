@@ -472,10 +472,14 @@ class Daemon:
         if self.config.review_policy.semantic_review_required(ReviewMilestone.PLAN_REVIEW,risk):
             reviewed=self.review_store.has_binding(str(task.task_id),int(task.revision),str(task.plan_digest),'plan_review',key_lookup=self.store.get_reviewer_key,policy_version=self.config.review_policy.policy_version,now=_utcnow(),return_snapshot=True)
             if type(reviewed) is not str or len(reviewed)!=64: raise PermissionError('current plan lacks accepted semantic review snapshot evidence')
-            from engineering_gate_verification.snapshot import material_workspace_digest
-            try: current=material_workspace_digest(task.plan.workspace_root)
-            except Exception as exc: raise PermissionError('stale plan review: workspace cannot be verified') from exc
-            if current!=reviewed: raise PermissionError('stale plan review: workspace material changed after review')
+            # Workspace freshness protects the interval before the first write.
+            # Once this task is implementing, the planned writes legitimately
+            # change that workspace while the same review binding remains valid.
+            if task.state is not TaskState.IMPLEMENTING:
+                from engineering_gate_verification.snapshot import material_workspace_digest
+                try: current=material_workspace_digest(task.plan.workspace_root)
+                except Exception as exc: raise PermissionError('stale plan review: workspace cannot be verified') from exc
+                if current!=reviewed: raise PermissionError('stale plan review: workspace material changed after review')
 
     def _milestone_review(self, operation, payload):
         from engineering_gate_core.governance_policy import ReviewMilestone
@@ -651,7 +655,7 @@ class Daemon:
     def _require_execution_binding(self, payload):
         task = self.store.load(payload["task_id"])
         request = task.approval_request
-        if (task.state is not TaskState.APPROVED or task.approval is None or not task.approval.approved
+        if (task.state not in (TaskState.APPROVED, TaskState.IMPLEMENTING) or task.approval is None or not task.approval.approved
                 or task.approval_consumption is None or task.plan is None or request is None
                 or int(task.revision) != payload["plan_revision"] or str(task.plan_digest) != payload["plan_digest"]
                 or request.request_id != payload["approval_request_id"] or task.approval.request_id != request.request_id
@@ -684,6 +688,19 @@ class Daemon:
 
     def _execution_apply_locked(self, payload):
         task, binding = self._require_execution_binding(payload)
+        if payload["operation_kind"] != "write": raise PermissionError("only local WRITE is supported")
+        planned_ops=tuple(task.plan.operations)
+        if any(op.kind is not OperationKind.WRITE for op in planned_ops):
+            raise PermissionError("plan contains an unsupported operation kind")
+        planned_targets=tuple(op.target for op in planned_ops)
+        if not planned_targets or len(planned_targets)!=len(set(planned_targets)):
+            raise PermissionError("plan contains duplicate or ambiguous WRITE targets")
+        from pathlib import PureWindowsPath
+        for planned_target in planned_targets:
+            if (type(planned_target) is not str or "\\" in planned_target or "\x00" in planned_target
+                    or planned_target.startswith("/") or PureWindowsPath(planned_target).drive
+                    or any(x in ("", ".", "..") for x in planned_target.split("/"))):
+                raise PermissionError("plan contains a non-canonical WRITE target")
         # Legacy approved plans without structured commands remain executable for
         # Phase 4 compatibility; they cannot enter daemon verification lifecycle.
         frozen_ready=bool(task.plan.verification_commands and task.plan.acceptance_criteria)
@@ -695,16 +712,14 @@ class Daemon:
                     test_path=Path(task.plan.workspace_root)/name
                     if not test_path.is_file() or digest_file(test_path)!=expected:
                         raise PermissionError("acceptance test changed since freeze")
-        if payload["operation_kind"] != "write": raise PermissionError("only local WRITE is supported")
-        if payload["target"] not in {op.target for op in task.plan.operations if op.kind is OperationKind.WRITE}:
+        if payload["target"] not in set(planned_targets):
             raise PermissionError("target is not present in current plan")
-        from pathlib import PureWindowsPath
         target=payload["target"]
         if "\\" in target or "\x00" in target or target.startswith("/") or PureWindowsPath(target).drive or any(x in ("", ".", "..") for x in target.split("/")):
             raise PermissionError("target is not canonical relative path")
         digest=canonical_operation_digest("write",target,payload["content"])
         now=_utcnow(); expires=now.replace(microsecond=0)+__import__("datetime").timedelta(seconds=30)
-        budget=len({(op.kind.value,op.target) for op in task.plan.operations if op.kind is OperationKind.WRITE})
+        budget=len(planned_targets)
         operation=json.dumps({"kind":"write","target":target},sort_keys=True,separators=(",",":"))
         try: permit_id=self.permits.reserve(task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),workspace=task.plan.workspace_identity.canonical_path,operation=operation,digest=digest,budget=budget,expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"),now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
         except PermitLedgerError as exc: raise PermissionError(str(exc)) from exc
@@ -769,37 +784,38 @@ class Daemon:
             from engineering_gate_core.models import ExecutionPermit, MutationScope, NormalizedOperation
             from engineering_gate_core.models import OperationKind as CoreOperationKind
             from engineering_gate_core.workflow import Event
-            if frozen_ready:
-                from engineering_gate_verification.snapshot import create_snapshot
-                from engineering_gate_verification.frozen import digest_file
+            all_writes_done=self.permits.consumed_count(task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),workspace=task.plan.workspace_identity.canonical_path)==budget
+            if frozen_ready and all_writes_done:
                 frozen, old_snapshot, _ = self.verification.get(str(task.task_id), int(task.revision), str(task.plan_digest))
-                if old_snapshot is not None: raise PermissionError("verification snapshot already exists")
-                for test in frozen["required_tests"]:
-                    for name, expected in test["test_file_digests"]:
-                        test_path = Path(task.plan.workspace_root) / name
-                        if not test_path.is_file() or digest_file(test_path) != expected:
-                            raise PermissionError("acceptance test changed since freeze")
-                from .paths import validate_no_symlink_path
-                validate_no_symlink_path(self.paths.snapshots, allow_missing=False)
-                verifier_group=__import__('grp').getgrnam('engineering-gate').gr_gid
-                validate_owned_dir(self.paths.snapshots,uid=os.geteuid(),gid=verifier_group,mode=0o750,label='snapshot directory')
-                snapshot=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
-                try:
-                    verifier=__import__('pwd').getpwnam('engineering-gate-verifier')
-                    for item in [Path(snapshot['path']),*Path(snapshot['path']).rglob('*')]:
-                        os.chown(item,-1,verifier.pw_gid,follow_symlinks=False)
-                        os.chmod(item,0o550 if item.is_dir() else (0o550 if item.stat().st_mode&0o111 else 0o440))
-                    os.chown(self.paths.snapshots,os.geteuid(),verifier.pw_gid); os.chmod(self.paths.snapshots,0o750)
-                except KeyError: pass
-                from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
-                tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
-                from engineering_gate_verification.snapshot import verify_snapshot
-                tree=verify_snapshot(snapshot)
-                body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
-                manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in body['bundle_files']],'bundle_digest':body['bundle_digest']}))
-                self.verification.bind_snapshot(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot,manifest.payload() | {'digest':manifest.digest})
-                op=next((planned for planned in task.plan.operations if planned.kind is CoreOperationKind.WRITE and planned.target==target),NormalizedOperation(CoreOperationKind.WRITE,target))
-                self.store.transition(task.task_id,Event.IMPLEMENTATION_STARTED,ExecutionPermit(task.task_id,task.revision,task.plan_digest,MutationScope((op,))))
+                if old_snapshot is None:
+                    from engineering_gate_verification.snapshot import create_snapshot, verify_snapshot
+                    from engineering_gate_verification.frozen import digest_file
+                    for test in frozen["required_tests"]:
+                        for name, expected in test["test_file_digests"]:
+                            test_path = Path(task.plan.workspace_root) / name
+                            if not test_path.is_file() or digest_file(test_path) != expected:
+                                raise PermissionError("acceptance test changed since freeze")
+                    from .paths import validate_no_symlink_path
+                    validate_no_symlink_path(self.paths.snapshots, allow_missing=False)
+                    verifier_group=__import__('grp').getgrnam('engineering-gate').gr_gid
+                    validate_owned_dir(self.paths.snapshots,uid=os.geteuid(),gid=verifier_group,mode=0o750,label='snapshot directory')
+                    snapshot=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
+                    try:
+                        verifier=__import__('pwd').getpwnam('engineering-gate-verifier')
+                        for item in [Path(snapshot['path']),*Path(snapshot['path']).rglob('*')]:
+                            os.chown(item,-1,verifier.pw_gid,follow_symlinks=False)
+                            os.chmod(item,0o550 if item.is_dir() else (0o550 if item.stat().st_mode&0o111 else 0o440))
+                        os.chown(self.paths.snapshots,os.geteuid(),verifier.pw_gid); os.chmod(self.paths.snapshots,0o750)
+                    except KeyError: pass
+                    from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+                    tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
+                    tree=verify_snapshot(snapshot)
+                    body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
+                    manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in body['bundle_files']],'bundle_digest':body['bundle_digest']}))
+                    self.verification.bind_snapshot(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot,manifest.payload() | {'digest':manifest.digest})
+            if task.state is TaskState.APPROVED:
+                scope=tuple(NormalizedOperation(CoreOperationKind.WRITE,op.target,op.rationale) for op in planned_ops)
+                self.store.transition(task.task_id,Event.IMPLEMENTATION_STARTED,ExecutionPermit(task.task_id,task.revision,task.plan_digest,MutationScope(scope)))
             return {"permit_id":permit_id,"artifact_digest":result["digest"]}
         except PermissionError as exc:
             uncertain="uncertain" in str(exc).lower() or "malformed" in str(exc).lower()

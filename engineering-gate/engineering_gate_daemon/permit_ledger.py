@@ -78,3 +78,11 @@ class PermitLedger:
         with self._db() as db:
             row=db.execute("SELECT status FROM permits WHERE permit_id=?",(permit_id,)).fetchone()
         return None if row is None else row[0]
+
+    def consumed_count(self, *, task_id, plan_revision, plan_digest, workspace):
+        """Count successful one-shot writes for one exact plan/workspace binding."""
+        with self._db() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM permits WHERE task_id=? AND plan_revision=? AND plan_digest=? AND workspace=? AND status='CONSUMED'",
+                (task_id, plan_revision, plan_digest, workspace),
+            ).fetchone()[0]
