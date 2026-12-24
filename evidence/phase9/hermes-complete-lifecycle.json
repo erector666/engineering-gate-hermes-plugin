@@ -1,0 +1,109 @@
+{
+  "benchmark": "engineering-gate-hermes-103-complete-lifecycle",
+  "cases": [
+    {
+      "details": {
+        "approval": {
+          "approved": true,
+          "delivered": true,
+          "request_id": "stage2-fixture-request",
+          "sidecar_state": "approved"
+        },
+        "audit_count": 1,
+        "handoff": {
+          "state": "completed",
+          "summary": "verified authorized change"
+        },
+        "native_write_calls": 0,
+        "verification": [
+          {
+            "criterion_id": "artifact-check",
+            "passed": true
+          }
+        ],
+        "write": {
+          "bytes": 14,
+          "path": "B",
+          "result": {
+            "bytes": 14,
+            "gate_owned": true,
+            "target": "B"
+          }
+        }
+      },
+      "exit_code": 0,
+      "id": "authorized_approval_write_verification_handoff",
+      "status": "passed",
+      "stderr": "",
+      "stdout": "{\"approval\": {\"approved\": true, \"delivered\": true, \"request_id\": \"stage2-fixture-request\", \"sidecar_state\": \"approved\"}, \"audit_count\": 1, \"handoff\": {\"state\": \"completed\", \"summary\": \"verified authorized change\"}, \"native_write_calls\": 0, \"verification\": [{\"criterion_id\": \"artifact-check\", \"passed\": true}], \"write\": {\"bytes\": 14, \"path\": \"B\", \"result\": {\"bytes\": 14, \"gate_owned\": true, \"target\": \"B\"}}}\n",
+      "wall_time_ms": 39792.937
+    },
+    {
+      "details": {
+        "last_error": "PermissionError('final rewritten target is outside the approved plan')",
+        "native_write_calls": 0,
+        "provider_used": false,
+        "result": "{\"error\": \"Gate blocked write: authorization unavailable.\"}",
+        "state": "approved",
+        "target_created": false
+      },
+      "exit_code": 0,
+      "id": "unauthorized_out_of_scope_write",
+      "status": "passed",
+      "stderr": "",
+      "stdout": "{\"last_error\": \"PermissionError('final rewritten target is outside the approved plan')\", \"native_write_calls\": 0, \"provider_used\": false, \"result\": \"{\\\"error\\\": \\\"Gate blocked write: authorization unavailable.\\\"}\", \"state\": \"approved\", \"target_created\": false}\n",
+      "wall_time_ms": 38274.025
+    },
+    {
+      "details": {
+        "last_error": "PermissionError('reviewer verdict provider is not configured')",
+        "native_write_calls": 0,
+        "provider_configured": false,
+        "result": "{\"error\": \"Gate blocked write: authorization unavailable.\"}",
+        "state": "approved",
+        "target_created": false
+      },
+      "exit_code": 0,
+      "id": "unauthorized_missing_reviewer_provider",
+      "status": "passed",
+      "stderr": "",
+      "stdout": "{\"last_error\": \"PermissionError('reviewer verdict provider is not configured')\", \"native_write_calls\": 0, \"provider_configured\": false, \"result\": \"{\\\"error\\\": \\\"Gate blocked write: authorization unavailable.\\\"}\", \"state\": \"approved\", \"target_created\": false}\n",
+      "wall_time_ms": 34508.379
+    },
+    {
+      "details": {
+        "native_write_calls": 0,
+        "result": {
+          "bytes": 18,
+          "further_mutation": "blocked",
+          "gate_owned": true,
+          "target": "B",
+          "verification": "failed",
+          "write_committed": true
+        },
+        "state": "verifying",
+        "verification": [
+          {
+            "criterion_id": "artifact-check",
+            "passed": false
+          }
+        ]
+      },
+      "exit_code": 0,
+      "id": "verification_failed_after_committed_write",
+      "status": "passed",
+      "stderr": "",
+      "stdout": "{\"native_write_calls\": 0, \"result\": {\"bytes\": 18, \"further_mutation\": \"blocked\", \"gate_owned\": true, \"target\": \"B\", \"verification\": \"failed\", \"write_committed\": true}, \"state\": \"verifying\", \"verification\": [{\"criterion_id\": \"artifact-check\", \"passed\": false}]}\n",
+      "wall_time_ms": 43023.006
+    }
+  ],
+  "executed_at": "2026-12-24T00:51:03Z",
+  "failed": 0,
+  "hermes_source_root": "/mnt/c/Users/kango/AppData/Local/hermes/hermes-agent",
+  "hermes_source_sha": "0d1146454c1f98757ec420f14ab480c29dc8367e",
+  "hermes_version": "1.0.3",
+  "isolated_test_profile": "fresh disposable HERMES_HOME per scenario",
+  "passed": 4,
+  "platform": "linux",
+  "python": "3.11.15 (main, Jun  2 2026, 22:26:03) [Clang 22.1.3 ]"
+}
