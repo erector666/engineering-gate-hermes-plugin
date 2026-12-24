@@ -131,6 +131,11 @@ try:
             pass
     class AuthorityService(win32serviceutil.ServiceFramework):
         _svc_name_='EngineeringGateAuthority'; _svc_display_name_='Engineering Gate Windows Authority'
+        def __init__(self,args):
+            # pywin32 passes the installed service name as args[0]; use it so
+            # dynamically named proof services read their own custom options.
+            self._svc_name_=args[0]
+            super().__init__(args)
         def SvcDoRun(self):
             import traceback
             state=None
