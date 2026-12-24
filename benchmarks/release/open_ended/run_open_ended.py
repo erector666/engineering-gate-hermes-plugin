@@ -81,7 +81,7 @@ def run_task(task, base):
     service, nobody = pwd.getpwnam("engineering-gate"), pwd.getpwnam("nobody")
     worker = provision_worker_identity(); verifier = provision_verifier_identity()
     del worker, verifier
-    tempbase = "/dev/shm" if Path("/dev/shm").is_dir() else None
+    tempbase = "/opt" if Path("/opt").is_dir() else None
     root = Path(tempfile.mkdtemp(prefix="eg-open-", dir=tempbase)); os.chmod(root, 0o755)
     visible, workspace = root / "visible", root / "workspace"
     shutil.copytree(base / task["visible_fixture"], visible)
