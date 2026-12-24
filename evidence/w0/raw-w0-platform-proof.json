@@ -1,0 +1,322 @@
+{
+  "acl_observations": [
+    {
+      "builder_read": {
+        "length": 25,
+        "ok": true,
+        "sha256": "2a474e741e4ae4b688a7be9a11850ef2bf9cb500c36e1af1f95f4fc026a52003"
+      },
+      "builder_write": {
+        "error_type": "UnauthorizedAccessException",
+        "ok": false,
+        "win32_error": null
+      },
+      "protected_sha256_after": "2a474e741e4ae4b688a7be9a11850ef2bf9cb500c36e1af1f95f4fc026a52003",
+      "protected_sha256_before": "2a474e741e4ae4b688a7be9a11850ef2bf9cb500c36e1af1f95f4fc026a52003",
+      "verifier_read": {
+        "length": 25,
+        "ok": true,
+        "sha256": "2a474e741e4ae4b688a7be9a11850ef2bf9cb500c36e1af1f95f4fc026a52003"
+      },
+      "verifier_write": {
+        "error_type": "UnauthorizedAccessException",
+        "ok": false,
+        "win32_error": null
+      },
+      "worker_content": "worker-updated",
+      "worker_write": {
+        "error_type": null,
+        "ok": true,
+        "win32_error": null
+      }
+    },
+    {
+      "authority": [
+        {
+          "read": {
+            "error_type": "UnauthorizedAccessException",
+            "ok": false,
+            "win32_error": null
+          },
+          "role": "builder",
+          "write": {
+            "error_type": "UnauthorizedAccessException",
+            "ok": false,
+            "win32_error": null
+          }
+        },
+        {
+          "read": {
+            "error_type": "UnauthorizedAccessException",
+            "ok": false,
+            "win32_error": null
+          },
+          "role": "worker",
+          "write": {
+            "error_type": "UnauthorizedAccessException",
+            "ok": false,
+            "win32_error": null
+          }
+        },
+        {
+          "read": {
+            "error_type": "UnauthorizedAccessException",
+            "ok": false,
+            "win32_error": null
+          },
+          "role": "verifier",
+          "write": {
+            "error_type": "UnauthorizedAccessException",
+            "ok": false,
+            "win32_error": null
+          }
+        }
+      ],
+      "current_user_read": {
+        "length": 28,
+        "ok": true,
+        "sha256": "2b36f9bb16914899994c287ad989ef634249d3a5bcd8827dd5c550c415d9e16f"
+      }
+    }
+  ],
+  "capabilities": {
+    "adapter_bypass_denied": {
+      "detail": "Builder direct filesystem write denied and protected digest unchanged.",
+      "evidence": [
+        "builder direct overwrite ok=False",
+        "protected digest before=2a474e741e4ae4b688a7be9a11850ef2bf9cb500c36e1af1f95f4fc026a52003",
+        "protected digest after=2a474e741e4ae4b688a7be9a11850ef2bf9cb500c36e1af1f95f4fc026a52003"
+      ],
+      "status": "verified"
+    },
+    "administrator_inheritance_blocked": {
+      "detail": "Non-elevated-parent AppContainer proof; not elevated service-token proof.",
+      "evidence": [
+        "parent token membership Administrators=True token_elevation=0 elevation_type=3",
+        "builder token is_admin=False",
+        "builder admin-only write ok=False"
+      ],
+      "status": "verified"
+    },
+    "approver_impersonation_denied": {
+      "detail": "Forged approver claims are denied; authority user claim is accepted.",
+      "evidence": [
+        "builder approver claim rejected from impersonated AppContainer SID",
+        "authority SID S-1-5-21-1872118468-1452402375-2751211115-1001 valid approver claim accepted"
+      ],
+      "status": "verified"
+    },
+    "authenticated_ipc": {
+      "detail": "Named pipe validates impersonated kernel token; DACL denies intruder open.",
+      "evidence": [
+        "builder kernel AppContainer SID=S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180; response={'ok': False, 'reason': 'role_claim_mismatch'}",
+        "authority kernel SID=S-1-5-21-1872118468-1452402375-2751211115-1001; response={'ok': True, 'reason': 'accepted'}",
+        "intruder pipe open ok=False error=UnauthorizedAccessException",
+        "pipe uses PIPE_REJECT_REMOTE_CLIENTS and protected DACL"
+      ],
+      "status": "verified"
+    },
+    "job_resource_limits": {
+      "detail": "Job active-process limit and kill-on-close queried; child creation denied.",
+      "evidence": [
+        "QueryInformationJobObject active_process_limit=1 flags=0x2008",
+        "worker spawn child ok=False error=Win32Exception"
+      ],
+      "status": "verified"
+    },
+    "os_workspace_acl": {
+      "detail": "Workspace ACL matrix observed through helper processes.",
+      "evidence": [
+        "builder read=True, write=False; worker write=True content='worker-updated'; verifier read=True, write=False",
+        "protected SHA256 unchanged=True"
+      ],
+      "status": "verified"
+    },
+    "separate_security_identities": {
+      "detail": "Four profiles and matching helper token identities.",
+      "evidence": [
+        "builder:assigned=S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180,observed=S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180,is_appcontainer=True",
+        "worker:assigned=S-1-15-2-709260165-1656220589-2535028853-334017453-1183799610-1824552952-6322006,observed=S-1-15-2-709260165-1656220589-2535028853-334017453-1183799610-1824552952-6322006,is_appcontainer=True",
+        "verifier:assigned=S-1-15-2-1893805677-3723232341-1119971005-3626583355-159804512-549523251-63329206,observed=S-1-15-2-1893805677-3723232341-1119971005-3626583355-159804512-549523251-63329206,is_appcontainer=True",
+        "intruder:assigned=S-1-15-2-2948165722-2524330949-829417702-285352669-2279938123-1868029634-737663229,observed=S-1-15-2-2948165722-2524330949-829417702-285352669-2279938123-1868029634-737663229,is_appcontainer=True"
+      ],
+      "status": "verified"
+    },
+    "service_state_acl": {
+      "detail": "Authority state ACL excludes all three AppContainer identities.",
+      "evidence": [
+        "builder: read=False write=False",
+        "worker: read=False write=False",
+        "verifier: read=False write=False",
+        "authority user read=True"
+      ],
+      "status": "verified"
+    }
+  },
+  "cleanup": {
+    "profiles": [
+      {
+        "hresult": 0,
+        "ok": true,
+        "role": "intruder"
+      },
+      {
+        "hresult": 0,
+        "ok": true,
+        "role": "verifier"
+      },
+      {
+        "hresult": 0,
+        "ok": true,
+        "role": "worker"
+      },
+      {
+        "hresult": 0,
+        "ok": true,
+        "role": "builder"
+      }
+    ],
+    "root_removed": true
+  },
+  "dave_after": {
+    "files": {
+      "SOUL.md": "36c1f5a2e92cd1d018311eaf4c8f1e8886672eae78212e033c681d0e3d5d506f",
+      "config.yaml": "d568d5c592ba62fda26536c384b84532652f0c56c2dc7aaa944854a6784b8c05"
+    },
+    "home": "C:\\Users\\kango\\AppData\\Local\\hermes",
+    "skills_tree_sha256": "17fcec60d66afd8f0db78c0bb22928de6ef5d5c6b8ac8df3ee566f5a4ee48382"
+  },
+  "dave_before": {
+    "files": {
+      "SOUL.md": "36c1f5a2e92cd1d018311eaf4c8f1e8886672eae78212e033c681d0e3d5d506f",
+      "config.yaml": "d568d5c592ba62fda26536c384b84532652f0c56c2dc7aaa944854a6784b8c05"
+    },
+    "home": "C:\\Users\\kango\\AppData\\Local\\hermes",
+    "skills_tree_sha256": "17fcec60d66afd8f0db78c0bb22928de6ef5d5c6b8ac8df3ee566f5a4ee48382"
+  },
+  "dave_hashes_unchanged": true,
+  "environment": {
+    "dave_home": "C:\\Users\\kango\\AppData\\Local\\hermes",
+    "domain": "PRIME-GATE",
+    "os": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.3",
+    "user": "kango"
+  },
+  "identity_observations": {
+    "assigned_sids": {
+      "builder": "S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180",
+      "intruder": "S-1-15-2-2948165722-2524330949-829417702-285352669-2279938123-1868029634-737663229",
+      "verifier": "S-1-15-2-1893805677-3723232341-1119971005-3626583355-159804512-549523251-63329206",
+      "worker": "S-1-15-2-709260165-1656220589-2535028853-334017453-1183799610-1824552952-6322006"
+    },
+    "helper_sha256": "f085290edb9b8de5cca574769b84e552545b70f2bd028c79a695c90a0c1fa0fa",
+    "helpers": {
+      "builder": {
+        "administrators_group_present": false,
+        "appcontainer_sid": "S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180",
+        "elevation_type": 3,
+        "is_admin": false,
+        "is_appcontainer": true,
+        "sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "token_elevation": 0
+      },
+      "intruder": {
+        "administrators_group_present": false,
+        "appcontainer_sid": "S-1-15-2-2948165722-2524330949-829417702-285352669-2279938123-1868029634-737663229",
+        "elevation_type": 3,
+        "is_admin": false,
+        "is_appcontainer": true,
+        "sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "token_elevation": 0
+      },
+      "verifier": {
+        "administrators_group_present": false,
+        "appcontainer_sid": "S-1-15-2-1893805677-3723232341-1119971005-3626583355-159804512-549523251-63329206",
+        "elevation_type": 3,
+        "is_admin": false,
+        "is_appcontainer": true,
+        "sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "token_elevation": 0
+      },
+      "worker": {
+        "administrators_group_present": false,
+        "appcontainer_sid": "S-1-15-2-709260165-1656220589-2535028853-334017453-1183799610-1824552952-6322006",
+        "elevation_type": 3,
+        "is_admin": false,
+        "is_appcontainer": true,
+        "sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "token_elevation": 0
+      }
+    },
+    "parent_elevation_type": 3,
+    "parent_is_admin": true,
+    "parent_token_elevation": 0
+  },
+  "ipc_observations": {
+    "clients": [
+      {
+        "client": "builder",
+        "result": {
+          "ok": true,
+          "response": {
+            "ok": false,
+            "reason": "role_claim_mismatch"
+          }
+        }
+      },
+      {
+        "client": "authority",
+        "result": {
+          "ok": true,
+          "response": {
+            "ok": true,
+            "reason": "accepted"
+          }
+        }
+      },
+      {
+        "client": "intruder",
+        "result": {
+          "error_type": "UnauthorizedAccessException",
+          "ok": false,
+          "win32_error": null
+        }
+      }
+    ],
+    "pipe_name": "egw0_836f8ff9bf2344b79b6488a6e2426272",
+    "responses": [
+      {
+        "ok": false,
+        "reason": "role_claim_mismatch"
+      },
+      {
+        "ok": true,
+        "reason": "accepted"
+      }
+    ],
+    "sddl": "D:P(A;;GA;;;S-1-5-21-1872118468-1452402375-2751211115-1001)(A;;GA;;;S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180)(A;;GA;;;S-1-15-2-709260165-1656220589-2535028853-334017453-1183799610-1824552952-6322006)(A;;GA;;;S-1-15-2-1893805677-3723232341-1119971005-3626583355-159804512-549523251-63329206)",
+    "server_peers": [
+      {
+        "appcontainer_sid": "S-1-15-2-229966201-110229381-2284580593-3508597143-1826034893-1676590372-1138094180",
+        "is_appcontainer": true,
+        "sid": "S-1-5-21-1872118468-1452402375-2751211115-1001"
+      },
+      {
+        "appcontainer_sid": null,
+        "is_appcontainer": false,
+        "sid": "S-1-5-21-1872118468-1452402375-2751211115-1001"
+      }
+    ]
+  },
+  "job_observations": {
+    "active_process_limit": 1,
+    "limit_flags": 8200,
+    "query_ok": true,
+    "spawn": {
+      "error_type": "Win32Exception",
+      "ok": false
+    }
+  },
+  "overall_status": "verified",
+  "schema": "engineering-gate.w0-platform-proof.v1"
+}
