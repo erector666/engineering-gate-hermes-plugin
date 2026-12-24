@@ -14,8 +14,8 @@ Release candidate identifier: `v1.0.0-rc.4` (proposal; no release tag yet)
 | P1 | W4 existing-harness integration | NOT STARTED | Requires W3 baseline |
 | P1 | W5 native install/service/upgrade/rollback/uninstall | NOT STARTED | W3–W4 |
 | P1 | W6 Windows security conformance/E2E | NOT STARTED | W3–W5 |
-| P2 | Harness-neutral human interaction contract | PROPOSAL ONLY | `docs/proposals/harness-native-intervention.md`; master merge |
-| P2 | Hermes + Claude Code intervention adapters | NOT STARTED | P2 contract + master baseline |
+| P2 | Harness-neutral human interaction contract | PARTIAL | `p2-human-interaction` @ `2c8a915`: canonical request/decision/broker foundation; adapter wiring pending |
+| P2 | Hermes + Claude Code intervention adapters | PARTIAL | Hermes native approval flow exists; Claude Code fallback; new contract adapters not wired yet |
 | P3 | Dashboard D5 packaging | PARTIAL | `p3-dashboard-packaging` @ `ffcb20d`: operator registry provisioning, hardened optional indexer/server units, read-only health; installer integration pending |
 | P4 | Linux + Windows installation experience | PARTIAL | Linux guide exists; Windows/unified flow pending |
 | P5 | Real-world product acceptance benchmark | NOT STARTED | P1–P4 + providers |
