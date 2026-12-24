@@ -94,8 +94,7 @@ def _run_one(test, manifest, snapshot, outdir, limits, job_doc):
         stdin_path.write_bytes(b'')
         with open(stdin_path, 'rb') as stdin_f, open(stdout_path, 'wb') as stdout_f, open(stderr_path, 'wb') as stderr_f:
             proc = subprocess.Popen(list(test['argv']), cwd=str(snapshot), env=env,
-                                    stdin=stdin_f, stdout=stdout_f, stderr=stderr_f,
-                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                                    stdin=stdin_f, stdout=stdout_f, stderr=stderr_f)
             try:
                 assign(job, proc._handle)
             except Exception:
