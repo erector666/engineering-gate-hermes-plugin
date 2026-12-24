@@ -1,9 +1,11 @@
-# Controlled internal alpha installation — Engineering Gate RC.3
+# Controlled internal alpha installation — Engineering Gate integrated baseline
 
 Status: **controlled internal alpha only; not production-approved**. This guide
-installs the frozen `v1.0.0-rc.3` candidate (`2e322d9...`) on a dedicated Linux
-host/VM for local operator testing. Dashboard D2/D3 and native Windows W1/W2 are
-separate review branches and are not included here.
+installs the consolidated `integrated-baseline` branch (proposed release
+identifier `v1.0.0-rc.4`) on a dedicated Linux host/VM for local operator
+testing. It includes the Linux packaging/verifier stack, dashboard D0-D4 and
+native Windows W0-W2 proof code. Windows W3-W6 remain separate future work and
+are not a Windows product-support claim.
 
 ## 1. Preconditions and safety boundary
 
@@ -31,9 +33,9 @@ separate review branches and are not included here.
 git clone <private-repo-url> engineering-gate-alpha
 cd engineering-gate-alpha
 git fetch --tags
-git checkout v1.0.0-rc.3
+git checkout integrated-baseline
 git rev-parse HEAD
-# expected candidate commit: 2e322d9...
+# use the exact integrated commit recorded in evidence/integrated-baseline/
 ```
 
 Prerequisites on the dedicated host: Linux with systemd, `/usr/bin/python3`,
@@ -55,7 +57,8 @@ PYTHONPATH=engineering-gate:packaging python3 scripts/phase9_disposable_stack_ac
 This creates a disposable prefix/data/workspace, real systemd daemon/worker/
 verifier/reviewer units with unique names, runs semantic plan/result review and
 a full lifecycle to `COMPLETED`, and cleans up. It must be `status: PASS` with
-source SHA `2e322d9...`. It never touches production data or Hermes units.
+source SHA matching the exact integrated commit. It never touches production
+data or Hermes units.
 
 ## 4. Persistent controlled-alpha install
 
@@ -183,12 +186,17 @@ deployment or `master` merge is authorized by this guide.
 
 ## 6. Known limits and reporting
 
-- This alpha includes the RC.3 reviewer timing fix and frozen validation
-  evidence; it does not include the dashboard D2/D3 or native Windows W1/W2
-  branches.
+- This baseline includes the RC.3 reviewer timing fix, bounded startup
+  reliability work, the read-only dashboard D0-D4, and native Windows W0-W2
+  development proof. Windows W3-W6 are not included; do not claim complete
+  Windows product support.
+- The dashboard is optional and read-only. It runs as separate local processes
+  (`engineering_gate_oversight_service.indexer` and `.server`) with an
+  oversight-role socket credential; stopping it does not interrupt governed
+  work. See `docs/development/dashboard-d2-oversight-service.md`.
 - External builder inference is not observable/metered by the daemon; external
   provider invoice reconciliation is not implemented; same-UID agents are not
   separated; unsupported remote operations remain default-deny.
-- Report bugs with exact tag/commit, host OS/kernel, unit names, timestamped
+- Report bugs with exact commit, host OS/kernel, unit names, timestamped
   journal snippets, health/diagnose JSON (redacted), and whether the 60-second
   bounded startup window elapsed. Never include credentials or private keys.
