@@ -6,6 +6,15 @@
 
 The fixture ACLs use SID strings obtained from the current process token and the newly created AppContainer profiles. Helper output is written only to a per-role scratch directory. File reads disclose only byte length and SHA-256. The named pipe uses a protected DACL and `PIPE_REJECT_REMOTE_CLIENTS`; its server bases authorization on the impersonated kernel token. The job proof applies active-process limit 1 and kill-on-close, assigns the suspended worker before resuming it, and checks that child creation fails.
 
+## Integration discovery (read-only, existing Windows environment)
+
+Discovery used native Windows queries from the existing host; no agent process, service, memory store or configuration was modified:
+
+- Host: Microsoft Windows 11 Pro, version `10.0.26200`, build `26200`, 64-bit; Python `3.14.3` at `C:\Python314\python.exe`; `pywin32 311`, `psutil 7.2.2`, `cryptography 46.0.7`.
+- Current user: `PRIME-GATE\kango`, SID `S-1-5-21-1872118468-1452402375-2751211115-1001`, medium integrity; `BUILTIN\Administrators` is present but deny-only and the session is **non-elevated** (no enabled admin privileges).
+- Existing Hermes environment: `C:\Users\kango\AppData\Local\hermes` (source/install tree under `hermes-agent`, executables under `bin`). Scheduled task `Hermes_Gateway` is Ready, runs as `kango`, Interactive/Limited; no Hermes-named Windows service was present. Credential files, memory databases and configuration contents were not opened.
+- The proof records hash-only before/after fingerprints for `config.yaml`, `SOUL.md` and regular files under `skills`; it does not touch `/mnt` paths, WSL processes, Hermes gateway state or memory. No local accounts or SCM services were created. A highest-privilege scheduled-task probe was denied by the current non-elevated token; the proof therefore does not claim elevated-service behavior.
+
 ## Required Windows environment and invocation
 
 Target environment: native Windows 11 Pro x64, Python 3.14.3, .NET Framework 4.x `csc.exe`, `icacls`, and the already available pywin32 package. Run from the checkout in PowerShell:
