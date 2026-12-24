@@ -41,7 +41,7 @@ def test_real_daemon_review_approval_execution_verification_handoff():
  workspace=root/'workspace'; (workspace/'outputs').mkdir(parents=True); (workspace/'tests').mkdir(); (workspace/'outputs/first.txt').write_text('old'); (workspace/'outputs/second.txt').write_text('old')
  (workspace/'tests/__init__.py').write_text('')
  (workspace/'tests/test_acceptance.py').write_text("import unittest\nfrom pathlib import Path\nclass Acceptance(unittest.TestCase):\n def test_output(self): self.assertEqual((Path('outputs/first.txt').read_text(),Path('outputs/second.txt').read_text()),('first content','second content'))\n")
- paths=DaemonPaths(root/'data'); provision(paths,approver_uids=[0],builder_uids=[NOBODY.pw_uid],policy_version='multiwrite',required_for=None)
+ paths=DaemonPaths(root/'data'); provision(paths,approver_uids=[0],builder_uids=[NOBODY.pw_uid,worker.pw_uid],policy_version='multiwrite',required_for=None)
  provision_protected_workspace(workspace,builder_uid=NOBODY.pw_uid)
  reviewer_key=__import__('cryptography.hazmat.primitives.asymmetric.ed25519',fromlist=['Ed25519PrivateKey']).Ed25519PrivateKey.generate()
  from cryptography.hazmat.primitives import serialization
@@ -98,6 +98,11 @@ s.transition(t.task_id,Event.PLAN_RECORDED,p); s.transition(t.task_id,Event.BLAS
   st=state(); assert not st['approval'] and not st['permit'] and st['state']=='awaiting_approval'
   req=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'approval.request',bind,paths,[SERVICE.pw_gid]); assert req['ok'],req
   binding={**bind,'approval_request_id':req['data']['request_id']}
+  # The second configured builder cannot inspect or consume this task's
+  # approval state, while the authenticated owner remains fully operational.
+  hidden=child(env,worker.pw_uid,worker.pw_gid,'task.status',{'task_id':'multiwrite-task'},paths,[SERVICE.pw_gid]); assert not hidden['ok'],hidden
+  stolen=child(env,worker.pw_uid,worker.pw_gid,'approval.consume',{**binding,'receipt_id':'0'*32},paths,[SERVICE.pw_gid]); assert not stolen['ok'],stolen
+  owner_status=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'task.status',{'task_id':'multiwrite-task'},paths,[SERVICE.pw_gid]); assert owner_status['ok'] and owner_status['data']['approval_request_id']==req['data']['request_id'],owner_status
   dec=child(env,0,0,'approval.decide',{**binding,'decision':'approve'},paths); assert dec['ok'],dec
   consumed=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'approval.consume',{**binding,'receipt_id':dec['data']['receipt_id']},paths,[SERVICE.pw_gid]); assert consumed['ok'],consumed
   frozen=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'verification.freeze',bind,paths,[SERVICE.pw_gid]); assert frozen['ok'],frozen

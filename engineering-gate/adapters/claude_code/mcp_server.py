@@ -6,7 +6,7 @@ daemon's existing `execution.apply` IPC operation through adapters.thin. The
 daemon remains the sole authority for approval, permits, writes and verification.
 """
 from __future__ import annotations
-import argparse, json, sys, uuid
+import argparse, json, os, sys, uuid
 from adapters.thin import ThinHarnessAdapter, AdapterDenied
 from engineering_gate_daemon.ipc import request as ipc_request
 
@@ -85,6 +85,11 @@ def main(argv=None):
     p.add_argument("--approval-request-id", required=True)
     p.add_argument("--run-as-uid", type=int)
     a = p.parse_args(argv)
+    if a.run_as_uid is not None:
+        if a.run_as_uid < 0:
+            raise SystemExit("--run-as-uid must be a non-negative integer")
+        if os.geteuid() != a.run_as_uid:
+            raise SystemExit(f"--run-as-uid mismatch: process effective UID is {os.geteuid()}")
     fingerprint = a.fingerprint.lower()
     if not re.fullmatch(r"[0-9a-f]{64}", fingerprint): raise SystemExit("invalid fingerprint")
     serve(socket_path=a.socket, fingerprint=fingerprint, task_id=a.task_id,

@@ -496,6 +496,12 @@ class Daemon:
         if ops_state['escalation_required'] and (not ops_state['escalation_verified'] or not ops_state.get('escalation_target_provider') or not ops_state.get('escalation_target_model')):
             self.operations.suspend(str(task.task_id),'verified escalation target missing'); raise PermissionError('verified escalation target missing')
         risk_for_usage=self._current_risk(task)
+        # The reviewer sees only planned targets and files resolved by the
+        # authoritative frozen acceptance bundle at this plan revision.
+        frozen_files=()
+        if task.plan.verification_commands and task.plan.acceptance_criteria:
+            frozen_files=tuple(str(item[0]) for item in self.verification.freeze(task)['bundle_files'])
+        review_paths=tuple(sorted({str(op.target) for op in task.plan.operations} | set(frozen_files)))
         semantic_expected=self.config.review_policy.semantic_review_required(__import__('engineering_gate_core.governance_policy',fromlist=['ReviewMilestone']).ReviewMilestone.PLAN_REVIEW if operation=='review.plan' else __import__('engineering_gate_core.governance_policy',fromlist=['ReviewMilestone']).ReviewMilestone.RESULT_REVIEW,risk_for_usage)
         budget=ops_state['budget']
         usage_limits={'max_requests':max(0,int(budget['max_model_calls'])-int(ops_state['model_calls'])),'max_tokens':max(0,int(budget['max_tokens'])-int(ops_state['tokens'])),'max_cost_usd':max(0.0,float(budget['max_cost_usd'])-float(ops_state['cost']))}
@@ -537,7 +543,7 @@ class Daemon:
             snap=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
             from engineering_gate_verification.snapshot import verify_snapshot
             tree=verify_snapshot(snap)
-            inspector=SnapshotInspector(snap['path'],expected_digest=tree)
+            inspector=SnapshotInspector(snap['path'],expected_digest=tree,allowed_paths=review_paths)
             try: result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector,usage_limits=usage_limits)
             except Exception:
                 reconcile(); raise
@@ -559,7 +565,7 @@ class Daemon:
             from engineering_gate_verification.snapshot import verify_snapshot
             tree=verify_snapshot(snapshot)
             if tree!=bound.get('snapshot_tree_digest'): raise PermissionError('verification snapshot tree digest is invalid')
-            inspector=SnapshotInspector(snapshot['path'],expected_digest=tree)
+            inspector=SnapshotInspector(snapshot['path'],expected_digest=tree,allowed_paths=review_paths)
             try: result=produce_result_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector,usage_limits=usage_limits)
             except Exception:
                 reconcile(); raise
@@ -849,6 +855,15 @@ class Daemon:
             raise PermissionError("peer UID is not an authorized daemon role")
         if operation not in ROLE_PERMISSIONS.get(role, frozenset()):
             raise PermissionError("role is not permitted to invoke this operation")
+        # Ownership comes from SO_PEERCRED, never from request payload. The
+        # task must exist before an owner can be claimed, so an unknown ID does
+        # not create a durable owner record. Approvers retain their
+        # independent, configured operation permissions.
+        if role == 'builder' and operation not in ('health', 'approval.pending'):
+            task_id=payload.get('task_id')
+            if task_id:
+                task=self.store.load(task_id)
+                self.operations.claim_builder_owner(str(task.task_id),peer.uid)
         if operation not in ("health", "approval.pending", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation"):
             task_id=payload.get('task_id')
             if task_id:

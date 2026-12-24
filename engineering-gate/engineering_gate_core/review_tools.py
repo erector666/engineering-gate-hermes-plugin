@@ -5,11 +5,13 @@ import difflib, hashlib, os, stat
 class SnapshotAccessError(PermissionError): pass
 
 class SnapshotInspector:
-    def __init__(self, snapshot_root, *, baseline_root=None, allowed_paths=None, max_file_bytes=1_048_576, audit_callback=None, expected_digest=None):
+    def __init__(self, snapshot_root, *, baseline_root=None, allowed_paths=None, max_file_bytes=1_048_576, audit_callback=None, expected_digest=None, deny_sensitive_paths=True):
         root=Path(snapshot_root)
         if not root.is_absolute() or root.is_symlink() or not root.is_dir(): raise ValueError("snapshot root must be an absolute directory")
         self.root=root.resolve(strict=True); self.baseline=Path(baseline_root).resolve(strict=True) if baseline_root is not None else None
         self.allowed=tuple(allowed_paths) if allowed_paths is not None else None
+        if type(deny_sensitive_paths) is not bool: raise ValueError("invalid sensitive-path policy")
+        self.deny_sensitive_paths=deny_sensitive_paths
         self.max_file_bytes=max_file_bytes; self.callback=audit_callback; self.audit_log=[]
         if type(max_file_bytes) is not int or max_file_bytes<1: raise ValueError("invalid cap")
         if expected_digest is not None:
@@ -26,7 +28,8 @@ class SnapshotInspector:
         if path==".": parts=[]
         if any(x in ("",".","..") for x in parts): raise SnapshotAccessError("invalid path component")
         rel="/".join(parts)
-        if self.allowed is not None and rel and not any(rel==p or rel.startswith(p.rstrip("/")+"/") or p.startswith(rel.rstrip("/")+"/") for p in self.allowed): raise SnapshotAccessError("outside allowed paths")
+        if self.deny_sensitive_paths and self._sensitive(rel): raise SnapshotAccessError("sensitive path denied")
+        if self.allowed is not None and not (any(rel==p or (rel=="" and bool(p)) or p.startswith(rel+"/") for p in self.allowed)): raise SnapshotAccessError("outside allowed paths")
         cur=self.root
         for part in parts:
             cur=cur/part
@@ -35,6 +38,14 @@ class SnapshotInspector:
         st=cur.lstat()
         if not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)): raise SnapshotAccessError("special file denied")
         return cur,rel
+    @staticmethod
+    def _sensitive(rel):
+        for part in rel.split("/") if rel else ():
+            lower=part.lower()
+            if lower in {"secrets","credentials",".ssh",".aws",".gnupg",".netrc"}: return True
+            if lower==".env" or lower.startswith(".env."): return True
+            if lower.endswith((".pem",".key")) or lower in {"id_rsa","id_ed25519","id_ecdsa"}: return True
+        return False
     def _call(self,op,path,fn):
         try:
             result=fn(); data=result if type(result) is bytes else repr(result).encode("utf-8"); self._record(op,path,True,"ok",hashlib.sha256(data).hexdigest()); return result
@@ -78,7 +89,14 @@ class SnapshotInspector:
     def diff(self,path="."):
         def go():
             if self.baseline is None: raise SnapshotAccessError("baseline unavailable")
-            p,rel=self._path(path); roots=[(p,rel)] if p.is_file() else [(x,x.relative_to(self.root).as_posix()) for x in sorted(p.rglob("*")) if x.is_file()]
+            p,rel=self._path(path); roots=[(p,rel)] if p.is_file() else []
+            if p.is_dir():
+                for x in sorted(p.rglob("*")):
+                    if not x.is_file(): continue
+                    r=x.relative_to(self.root).as_posix()
+                    try: self._path(r)
+                    except SnapshotAccessError: continue
+                    roots.append((x,r))
             out=[]
             for f,r in roots:
                 b=self.baseline/r
