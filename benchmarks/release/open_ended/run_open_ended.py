@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+PYTHON = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
 sys.path.insert(0, str(ROOT / "engineering-gate"))
 CONFIG = Path(__file__).with_name("tasks.json")
 ENV_FILE = Path("/root/.hermes/.env")
@@ -65,7 +66,7 @@ def _drop(uid, gid, groups=()):
 
 def _ipc(env, uid, gid, operation, payload, socket, groups=()):
     code = "import json,sys; from engineering_gate_daemon.ipc import request; print(json.dumps(request(sys.argv[1],operation=sys.argv[2],payload=json.loads(sys.argv[3]),request_id='oe-'+sys.argv[2])))"
-    p = subprocess.run([sys.executable, "-c", code, str(socket), operation, json.dumps(payload)], env=env,
+    p = subprocess.run([PYTHON, "-c", code, str(socket), operation, json.dumps(payload)], env=env,
                        preexec_fn=_drop(uid, gid, groups), capture_output=True, text=True, timeout=25)
     if p.returncode: raise RuntimeError(p.stderr[-1500:])
     return json.loads(p.stdout)
@@ -97,7 +98,7 @@ def run_task(task, base):
             ("execution worker", ["-m", "engineering_gate_worker.execution_worker", "--socket", str(paths.worker_socket), "--public-key", str(paths.worker_socket_dir / "daemon-authorization.pub"), "--workspace", str(workspace), "--daemon-uid", str(service.pw_uid)], pwd.getpwnam("engineering-gate-worker")),
             ("verification worker", ["-m", "engineering_gate_verification.cli", "--socket", str(paths.verifier_socket), "--supervisor-uid", str(service.pw_uid)], pwd.getpwnam("engineering-gate-verifier")),
             ("daemon", ["-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir), "--socket-dir", str(paths.socket_dir)], service)):
-            proc=subprocess.Popen([sys.executable,*args],env=env,preexec_fn=_drop(identity.pw_uid,identity.pw_gid),stdout=subprocess.PIPE,stderr=subprocess.PIPE); procs.append(proc)
+            proc=subprocess.Popen([PYTHON,*args],env=env,preexec_fn=_drop(identity.pw_uid,identity.pw_gid),stdout=subprocess.PIPE,stderr=subprocess.PIPE); procs.append(proc)
             marker = paths.worker_socket if name == "execution worker" else paths.verifier_socket if name == "verification worker" else paths.runtime_json
             for _ in range(800):
                 if marker.exists() or proc.poll() is not None: break
@@ -115,7 +116,7 @@ s.transition(tid,Event.ANALYSIS_RECORDED,Evidence("task-analysis","behavior desc
 plan=Plan(prompt,tuple(NormalizedOperation(OperationKind.WRITE,p,"open-ended implementation target") for p in writes),(AcceptanceCriterion("behavior","described behavior","daemon hidden unittest suite passes"),),("verify hidden behavior",),workspace_root=workspace,workspace_identity=capture_workspace_identity(workspace),verification_commands=(VerificationCommand(tuple(verification),("behavior",),60,32768),))
 s.transition(tid,Event.PLAN_RECORDED,plan); s.transition(tid,Event.BLAST_RADIUS_RECORDED,Evidence("blast-radius","two source files")); t=s.load(tid)
 print(json.dumps({"task_id":tid,"plan_revision":int(t.revision),"plan_digest":str(t.plan_digest)}))'''
-        seeded=subprocess.run([sys.executable,"-c",seed,str(paths.state),str(workspace),tid,task["prompt"],json.dumps(task["writes"]),json.dumps(task["verification"])],env=env,preexec_fn=_drop(service.pw_uid,service.pw_gid,[service.pw_gid]),capture_output=True,text=True,timeout=30)
+        seeded=subprocess.run([PYTHON,"-c",seed,str(paths.state),str(workspace),tid,task["prompt"],json.dumps(task["writes"]),json.dumps(task["verification"])],env=env,preexec_fn=_drop(service.pw_uid,service.pw_gid,[service.pw_gid]),capture_output=True,text=True,timeout=30)
         if seeded.returncode: raise RuntimeError("plan seed failed: "+seeded.stderr[-1500:])
         bind=json.loads(seeded.stdout)
         reviewed=_ipc(env,nobody.pw_uid,nobody.pw_gid,"review.plan",bind,paths.socket,[service.pw_gid])
@@ -124,7 +125,7 @@ print(json.dumps({"task_id":tid,"plan_revision":int(t.revision),"plan_digest":st
         decision=_ipc(env,0,0,"approval.decide",{**binding,"decision":"approve"},paths.socket)
         _ipc(env,nobody.pw_uid,nobody.pw_gid,"approval.consume",{**binding,"receipt_id":decision["data"]["receipt_id"]},paths.socket,[service.pw_gid])
         health=request(paths.socket,operation="health",payload={},request_id="oe-health"); fingerprint=health["data"]["daemon_key_fingerprint"]
-        mcp={"mcpServers":{"engineering_gate":{"command":sys.executable,"args":["-m","adapters.claude_code.mcp_server","--socket",str(paths.socket),"--fingerprint",fingerprint,"--task-id",tid,"--plan-revision",str(binding["plan_revision"]),"--plan-digest",binding["plan_digest"],"--approval-request-id",binding["approval_request_id"],"--run-as-uid",str(nobody.pw_uid)],"env":{"PYTHONPATH":str(repo/"engineering-gate")}}}}
+        mcp={"mcpServers":{"engineering_gate":{"command":PYTHON,"args":["-m","adapters.claude_code.mcp_server","--socket",str(paths.socket),"--fingerprint",fingerprint,"--task-id",tid,"--plan-revision",str(binding["plan_revision"]),"--plan-digest",binding["plan_digest"],"--approval-request-id",binding["approval_request_id"],"--run-as-uid",str(nobody.pw_uid)],"env":{"PYTHONPATH":str(repo/"engineering-gate")}}}}
         home=root/"home"; home.mkdir(mode=0o700); os.chown(home,nobody.pw_uid,nobody.pw_gid)
         settings=root/"settings.json"; settings.write_text(json.dumps({"hooks":{"PreToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"/usr/bin/python3 -m adapters.claude_code.hooks","timeout":10}]}]}}))
         mcpp=root/"mcp.json"; mcpp.write_text(json.dumps(mcp)); key=_key()
