@@ -19,7 +19,9 @@ def fetch_view(socket_path, view, *, task_id=None, limit=MAX_LIMIT, offset=0):
 
 def _unwrap(response):
     if not response.get("ok"): raise RuntimeError("authority read failed")
-    return response.get("result", {})
+    if "result" in response:
+        return response.get("result") or {}
+    return response.get("data") or {}
 
 
 def collect_view(fetch, view):

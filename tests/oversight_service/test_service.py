@@ -5,7 +5,7 @@ import time
 from engineering_gate_oversight.contract import CONTRACT_VERSION
 from engineering_gate_oversight_service import VIEWS
 from engineering_gate_oversight_service.api import DashboardAPI
-from engineering_gate_oversight_service.indexer import collect_view, index_once
+from engineering_gate_oversight_service.indexer import _unwrap, collect_view, index_once
 from engineering_gate_oversight_service.operators import load_registry
 
 
@@ -37,6 +37,11 @@ def test_collect_view_paginates_and_checksums():
     result = collect_view(fetch, "lifecycle")
     assert calls == [0, 100]
     assert result["item_count"] == 101 and len(result["digest"]) == 64
+
+
+def test_indexer_accepts_real_daemon_data_envelope():
+    assert _unwrap({"ok": True, "data": {"view": "lifecycle"}}) == {"view": "lifecycle"}
+    assert _unwrap({"ok": True, "result": {"view": "lifecycle"}}) == {"view": "lifecycle"}
 
 
 def test_all_views_and_authority_failure_preserve_unavailable_state(tmp_path):

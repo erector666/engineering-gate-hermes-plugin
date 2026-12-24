@@ -1,0 +1,77 @@
+{
+  "root": "/tmp/eg-dashboard-real-ul8reouv",
+  "task_id": "dashboard-real-task",
+  "state": {
+    "state": "verifying",
+    "revision": 1
+  },
+  "read_model": {
+    "as_of": "2026-12-24T19:55:33Z",
+    "availability": "available",
+    "digest": "df8a796d7fc82d5dc32841015abdbb1ed7e3012491cc04a370a1ff3991a10949",
+    "error": null,
+    "indexed_at": 1798142133.5316145,
+    "item_count": 1,
+    "items": [
+      {
+        "handoff": null,
+        "history": [
+          "intake",
+          "inspect",
+          "analyze",
+          "plan",
+          "blast_radius",
+          "plan_review",
+          "awaiting_approval",
+          "awaiting_approval",
+          "approved",
+          "implementing",
+          "verifying"
+        ],
+        "objective": "Real governed dashboard session",
+        "plan_digest": "18255cddac4e37743fa9c88479d99287afb2148841e67a591f44a85af3785422",
+        "requester_subject": "dashboard-agent",
+        "revision": 1,
+        "state": "verifying",
+        "task_id": "dashboard-real-task"
+      }
+    ],
+    "last_good_as_of": "2026-12-24T19:55:33Z",
+    "source_consistency": "stores are read independently; not a globally atomic snapshot",
+    "source_contract_version": "oversight-read-contract-v1"
+  },
+  "token": "real-dashboard-token",
+  "state_dir": "/tmp/eg-dashboard-real-ul8reouv/dashboard-state",
+  "authority_socket": "/tmp/eg-dashboard-real-ul8reouv/engineering-gate-run/gate.sock",
+  "verified": {
+    "accepted": true,
+    "manifest_digest": "0fc85395bfc40bf4e6ab92f968ef00fdfbe7144ca644bbfc2234320ddd6f1e08",
+    "reason": "accepted",
+    "snapshot_id": "snapshot-0ad36b5bb4dc48649315b02f56acffc7"
+  },
+  "oversight_check": {
+    "code": "ok",
+    "data": {
+      "as_of": "2026-12-24T19:55:25Z",
+      "availability": {
+        "reason": null,
+        "status": "available"
+      },
+      "contract_version": "oversight-read-contract-v1",
+      "items": [],
+      "page": {
+        "has_more": false,
+        "limit": 50,
+        "offset": 0,
+        "returned": 0,
+        "total": 0
+      },
+      "source_consistency": "stores are read independently; not a globally atomic snapshot",
+      "view": "lifecycle"
+    },
+    "error": null,
+    "ok": true,
+    "request_id": "dash-oversight-check",
+    "version": 1
+  }
+}
