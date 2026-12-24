@@ -49,12 +49,14 @@ class DaemonStack:
                                       "--data-dir", str(self.paths.data_dir), "--socket-dir", str(self.paths.socket_dir)],
                                      env=self.env, preexec_fn=drop(SERVICE.pw_uid, SERVICE.pw_gid),
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        for _ in range(800):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
             if self.paths.runtime_json.exists() or self.proc.poll() is not None:
                 break
             time.sleep(0.025)
         if self.proc.poll() is not None or not self.paths.socket.exists():
-            raise RuntimeError("daemon failed to start: " + self.proc.stderr.read().decode(errors="replace")[-2000:])
+            diag = (self.proc.stderr.read().decode(errors="replace")[-2000:] if self.proc.poll() is not None else "daemon did not initialize within bounded 60s readiness window")
+            raise RuntimeError("daemon failed to start: " + diag)
         health = request(self.paths.socket, operation="health", payload={}, request_id="p9-health")
         self.fingerprint = health["data"]["daemon_key_fingerprint"]
 
