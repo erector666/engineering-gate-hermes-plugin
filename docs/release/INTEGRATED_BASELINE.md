@@ -44,11 +44,11 @@ under `evidence/w0/` and `evidence/windows-w1-w2/`; dashboard D4 evidence is
 under `evidence/dashboard-d4/` and the real governed session under
 `evidence/dashboard-real-session/`.
 
-## Recorded validation (tested code commit `d75b403`)
+## Recorded validation (final tested code commit `9b4e232`)
 
-- Full supported regression: **552 passed, 88 subtests passed** in 1343.62s.
+- Full supported regression: **552 passed, 88 subtests passed** in 1309.44s.
 - Windows W0 native proof: verified all 8 capabilities; cleanup verified.
-- Windows W1/W2 elevated SCM proof on `d75b403`: `verified_scm_service`; all
+- Windows W1/W2 elevated SCM proof on `9b4e232`: `verified_scm_service`; all
   capabilities verified; cleanup complete.
 - Linux packaged stack: **PASS** (semantic plan/result review, worker write,
   accepted verification, handoff completed, hardened verifier unit).

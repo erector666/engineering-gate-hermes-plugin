@@ -1,17 +1,19 @@
 # Integrated baseline validation evidence
 
-Tested code commit: `d75b403346859742cf9e34e20eba5659300094c6`
+Tested final code commit: `9b4e23204eb3b9d1d2df1fe07bc9a3e9c1b642e3`
+
+Previous validated code commit: `d75b403346859742cf9e34e20eba5659300094c6`
 (`integrated-baseline`).
 
 ## Results
 
-- Full supported regression: **552 passed, 88 subtests passed** in 1343.62s.
+- Full supported regression on final code commit: **552 passed, 88 subtests passed** in 1309.44s.
   Raw: `full-regression.log`.
 - Windows W0 native platform proof: **verified**, all 8 capabilities verified,
   cleanup `root_removed: true`; raw `w0-native-proof.json`.
-- Windows W1/W2 elevated SCM proof on `d75b403`: **`verified_scm_service`**,
+- Windows W1/W2 elevated SCM proof on `9b4e232`: **`verified_scm_service`**,
   all capabilities verified, service/root/profile cleanup complete; raw
-  `windows-w1-w2-scm-proof.json` and GitHub run `51672897824`.
+  `windows-w1-w2-scm-proof.json` and GitHub run `51682685821`.
 - Linux packaged stack: **PASS**, source SHA `d75b403`, full semantic
   plan/result review, worker write, accepted verification, handoff completed,
   verifier `ProtectSystem=strict` and `NoNewPrivileges=yes`; raw
@@ -40,7 +42,8 @@ Tested code commit: `d75b403346859742cf9e34e20eba5659300094c6`
   `551 passed, 1 failed` — `test_concurrent_execution_reserves_permit_once`
   used 2s thread-event waits that expired under host contention. Fixed with
   bounded 30s scheduling waits; isolated pass recorded in `a3-isolated.log`.
-- Final attempt: **552 passed, 88 subtests passed**.
+- Attempt 5 on the evidence/demo commit observed a flaky reviewer-socket timing failure and was stopped before summary; `test_review_socket_transport.py` waits were bounded to 30s and isolated tests passed.
+- Final attempt on `9b4e232`: **552 passed, 88 subtests passed**.
 
 ## Boundaries
 

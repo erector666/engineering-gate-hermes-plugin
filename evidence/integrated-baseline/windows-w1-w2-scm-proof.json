@@ -1,28 +1,28 @@
 {
   "schema": "engineering-gate.windows-w1-w2-proof.v1",
-  "started_at": "2026-12-24T21:48:45.950225+00:00",
+  "started_at": "2026-12-24T23:01:06.791957+00:00",
   "overall_status": "verified_scm_service",
   "elevation_blocked": false,
   "environment": {
     "platform": "Windows-2025Server-10.0.26100-SP0",
     "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
     "native_windows": true,
-    "commit": "d75b403346859742cf9e34e20eba5659300094c6"
+    "commit": "9b4e23204eb3b9d1d2df1fe07bc9a3e9c1b642e3"
   },
   "assigned_sids": {
     "authority": "S-1-5-18",
     "approver": "S-1-5-21-1326781838-1725453237-3268527573-500",
-    "builder": "S-1-15-2-3488578413-1917440906-4233042243-643870566-3765492104-863456953-4006289108",
-    "worker": "S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114",
-    "intruder": "S-1-15-2-2563941635-2479057175-3425564469-3368146996-1567147062-1874418784-1949800735"
+    "builder": "S-1-15-2-930044109-328618646-2316833016-4088606812-3633758291-2397602526-2380329570",
+    "worker": "S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558",
+    "intruder": "S-1-15-2-1625307454-831885882-2454913590-3132949774-111449012-2031048841-1022064724"
   },
   "capabilities": {
     "scm_service_isolation": {
       "status": "verified",
       "evidence": [
-        "service=EngineeringGateW1W2Proofc09b327a",
+        "service=EngineeringGateW1W2Proofdcbcfea7",
         "status=RUNNING",
-        "pid=624",
+        "pid=5592",
         "service_token_sid=S-1-5-18",
         "expected_service_sid=S-1-5-18",
         "approver_sid=S-1-5-21-1326781838-1725453237-3268527573-500",
@@ -34,7 +34,7 @@
       "evidence": {
         "builder": {
           "user_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
-          "appcontainer_sid": "S-1-15-2-3488578413-1917440906-4233042243-643870566-3765492104-863456953-4006289108",
+          "appcontainer_sid": "S-1-15-2-930044109-328618646-2316833016-4088606812-3633758291-2397602526-2380329570",
           "is_appcontainer": true,
           "integrity_level": "S-1-16-4096",
           "elevated": false,
@@ -42,7 +42,7 @@
         },
         "worker": {
           "user_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
-          "appcontainer_sid": "S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114",
+          "appcontainer_sid": "S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558",
           "is_appcontainer": true,
           "integrity_level": "S-1-16-4096",
           "elevated": false,
@@ -50,7 +50,7 @@
         },
         "intruder": {
           "user_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
-          "appcontainer_sid": "S-1-15-2-2563941635-2479057175-3425564469-3368146996-1567147062-1874418784-1949800735",
+          "appcontainer_sid": "S-1-15-2-1625307454-831885882-2454913590-3132949774-111449012-2031048841-1022064724",
           "is_appcontainer": true,
           "integrity_level": "S-1-16-4096",
           "elevated": false,
@@ -106,7 +106,7 @@
     "pipe_impersonation": {
       "status": "verified",
       "evidence": [
-        "kernel-token worker SID configured=S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114",
+        "kernel-token worker SID configured=S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558",
         "intruder_worker_pipe_denied=True",
         "builder role spoof in permit.issue JSON denied"
       ]
@@ -153,9 +153,9 @@
       "evidence": {
         "authority": "S-1-5-18",
         "approver": "S-1-5-21-1326781838-1725453237-3268527573-500",
-        "builder": "S-1-15-2-3488578413-1917440906-4233042243-643870566-3765492104-863456953-4006289108",
-        "worker": "S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114",
-        "intruder": "S-1-15-2-2563941635-2479057175-3425564469-3368146996-1567147062-1874418784-1949800735"
+        "builder": "S-1-15-2-930044109-328618646-2316833016-4088606812-3633758291-2397602526-2380329570",
+        "worker": "S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558",
+        "intruder": "S-1-15-2-1625307454-831885882-2454913590-3132949774-111449012-2031048841-1022064724"
       }
     }
   },
@@ -166,66 +166,66 @@
     },
     "scm_start_query": {
       "returncode": 0,
-      "output": "\nSERVICE_NAME: EngineeringGateW1W2Proofc09b327a \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 624\n        FLAGS              : \n"
+      "output": "\nSERVICE_NAME: EngineeringGateW1W2Proofdcbcfea7 \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 5592\n        FLAGS              : \n"
     },
     "provisioning": {
-      "root": "C:\\engineering-gate-w1w2-50lkptny",
+      "root": "C:\\engineering-gate-w1w2-8od01qmx",
       "runtime_source": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64",
-      "runtime_copy": "C:\\engineering-gate-w1w2-50lkptny\\runtime",
-      "code_copy": "C:\\engineering-gate-w1w2-50lkptny\\code\\engineering-gate",
+      "runtime_copy": "C:\\engineering-gate-w1w2-8od01qmx\\runtime",
+      "code_copy": "C:\\engineering-gate-w1w2-8od01qmx\\code\\engineering-gate",
       "authority_mode": "scm",
       "authority_runs_as_current_user": false,
       "authority_sid_is_current_non_elevated_user": false,
-      "service_name": "EngineeringGateW1W2Proofc09b327a",
+      "service_name": "EngineeringGateW1W2Proofdcbcfea7",
       "service_sid": "S-1-5-18",
       "approver_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
-      "worker_pipe": "EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe",
-      "authority_pipe": "EG.W1W2.9d9c40fdbe374b7f9fe8e0564b7e313f"
+      "worker_pipe": "EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6",
+      "authority_pipe": "EG.W1W2.cd95274073bc41e98ed67fabd191b345"
     },
     "scm_service": {
-      "service_name": "EngineeringGateW1W2Proofc09b327a",
+      "service_name": "EngineeringGateW1W2Proofdcbcfea7",
       "status": "RUNNING",
-      "pid": 624,
+      "pid": 5592,
       "service_sid_expected": "S-1-5-18",
       "service_token_sid": "S-1-5-18",
       "service_config_account_line": "SERVICE_START_NAME : LocalSystem",
       "hosted_by_scm": true,
-      "query_output": "\nSERVICE_NAME: EngineeringGateW1W2Proofc09b327a \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 624\n        FLAGS              : \n",
+      "query_output": "\nSERVICE_NAME: EngineeringGateW1W2Proofdcbcfea7 \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 5592\n        FLAGS              : \n",
       "query_exit": 0
     },
     "client_identities": {
       "builder": {
         "admin_group_enabled": false,
-        "appcontainer_sid": "S-1-15-2-3488578413-1917440906-4233042243-643870566-3765492104-863456953-4006289108",
+        "appcontainer_sid": "S-1-15-2-930044109-328618646-2316833016-4088606812-3633758291-2397602526-2380329570",
         "elevated": false,
         "integrity_level": "S-1-16-4096",
         "is_appcontainer": true,
         "ok": true,
-        "pid": 5780,
+        "pid": 1548,
         "pipe_probe": "err:error(5, 'CreateNamedPipe', 'Access is denied.')",
         "user_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
         "client_exit": 0
       },
       "worker": {
         "admin_group_enabled": false,
-        "appcontainer_sid": "S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114",
+        "appcontainer_sid": "S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558",
         "elevated": false,
         "integrity_level": "S-1-16-4096",
         "is_appcontainer": true,
         "ok": true,
-        "pid": 2404,
+        "pid": 1288,
         "pipe_probe": "err:error(5, 'CreateNamedPipe', 'Access is denied.')",
         "user_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
         "client_exit": 0
       },
       "intruder": {
         "admin_group_enabled": false,
-        "appcontainer_sid": "S-1-15-2-2563941635-2479057175-3425564469-3368146996-1567147062-1874418784-1949800735",
+        "appcontainer_sid": "S-1-15-2-1625307454-831885882-2454913590-3132949774-111449012-2031048841-1022064724",
         "elevated": false,
         "integrity_level": "S-1-16-4096",
         "is_appcontainer": true,
         "ok": true,
-        "pid": 8796,
+        "pid": 6236,
         "pipe_probe": "err:error(5, 'CreateNamedPipe', 'Access is denied.')",
         "user_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
         "client_exit": 0
@@ -302,10 +302,10 @@
     "permit_issue": {
       "approver": {
         "ok": true,
-        "permit_id": "c3b3b8d8d36448e28e6382d40ee6b607",
-        "permit": "7b22617070726f76616c5f636f6e73756d7074696f6e5f61727469666163745f6964223a22726563656970742d77317732222c22617070726f76616c5f636f6e73756d7074696f6e5f6b696e64223a2272656365697074222c22617267756d656e745f646967657374223a2234653766303630343565393033356533326465353731363730326135653666646361626434613537366334623232353361613630623439643335306637383665222c22617574686f72697a6174696f6e5f6964223a223665326563366263393462303438646362326463646366613966613261653364222c22657870697265735f6174223a22323032362d31322d32345432313a35303a31315a222c226973737565645f6174223a22323032362d31322d32345432313a34393a31315a222c226e6f6e6365223a226630386161396436613761386432636434626230356539323431663731373064222c226f7065726174696f6e5f6b696e64223a227772697465222c227065726d69745f6964223a226333623362386438643336343438653238653633383264343065653662363037222c22706c616e5f646967657374223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c22706c616e5f7265766973696f6e223a312c22706f6c6963795f76657273696f6e223a22773177322d706f6c696379222c22736368656d615f76657273696f6e223a312c227369676e61747572655f616c676f726974686d223a2245643235353139222c22746172676574223a226f75742e747874222c227461736b5f6964223a22773177322d7461736b222c22776f726b73706163655f6964656e74697479223a7b2263616e6f6e6963616c5f70617468223a22433a5c5c656e67696e656572696e672d676174652d773177322d35306c6b70746e795c5c776f726b7370616365222c22646576696365223a393131303934323831323937393938333833372c22696e6f6465223a3238313437343937383131383735397d7d",
-        "signature": "df5362ea67c030948a4a6d1b64aa5a439b5e8d84051e25f9c93893a223e8da768a6f0e166f1b4f27e83789a78dd37cddf4ee4bcb838e7bc12325ddf7d31a9f03",
-        "expires_at": "2026-12-24T21:50:11Z"
+        "permit_id": "41b43b0219d54588965ce3d54d32763e",
+        "permit": "7b22617070726f76616c5f636f6e73756d7074696f6e5f61727469666163745f6964223a22726563656970742d77317732222c22617070726f76616c5f636f6e73756d7074696f6e5f6b696e64223a2272656365697074222c22617267756d656e745f646967657374223a2234653766303630343565393033356533326465353731363730326135653666646361626434613537366334623232353361613630623439643335306637383665222c22617574686f72697a6174696f6e5f6964223a223833313833313836656130393431643938393661616261623463643533313731222c22657870697265735f6174223a22323032362d31322d32345432333a30323a32375a222c226973737565645f6174223a22323032362d31322d32345432333a30313a32375a222c226e6f6e6365223a223937346330636432303131393739373636666662366137613136623335323834222c226f7065726174696f6e5f6b696e64223a227772697465222c227065726d69745f6964223a223431623433623032313964353435383839363563653364353464333237363365222c22706c616e5f646967657374223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c22706c616e5f7265766973696f6e223a312c22706f6c6963795f76657273696f6e223a22773177322d706f6c696379222c22736368656d615f76657273696f6e223a312c227369676e61747572655f616c676f726974686d223a2245643235353139222c22746172676574223a226f75742e747874222c227461736b5f6964223a22773177322d7461736b222c22776f726b73706163655f6964656e74697479223a7b2263616e6f6e6963616c5f70617468223a22433a5c5c656e67696e656572696e672d676174652d773177322d386f643031716d785c5c776f726b7370616365222c22646576696365223a393131303934323831323937393938333833372c22696e6f6465223a3238313437343937383131383731327d7d",
+        "signature": "364932666c38d638e184b11138c84b9367fba665868255a26f1e6c054844b5e6adf0091cc41ac468b6ef47419da4c5d09f748cfd45315a6e8363bc0348701c01",
+        "expires_at": "2026-12-24T23:02:27Z"
       },
       "builder": {
         "ok": true,
@@ -321,7 +321,7 @@
       "response": {
         "digest": "9c823aadf481c008c72a9fbe9cdfbdc1587755c05953690be448eebb360b906b",
         "ok": true,
-        "permit_id": "c3b3b8d8d36448e28e6382d40ee6b607",
+        "permit_id": "41b43b0219d54588965ce3d54d32763e",
         "uncertain": false
       },
       "client_exit": 0
@@ -432,7 +432,7 @@
         "response": {
           "digest": "",
           "ok": false,
-          "permit_id": "d0dfbdd7cdd149959e3b1fc48a0a0fd0",
+          "permit_id": "4fb23ff8c6eb490e9b1ba4f6d085897e",
           "uncertain": true
         },
         "client_exit": 0
@@ -440,9 +440,9 @@
       "outside_written": false
     },
     "diagnostic_logs": {
-      "worker_log": "IDENT PeerIdentity(user_sid='S-1-5-21-1326781838-1725453237-3268527573-500', appcontainer_sid='S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114', is_appcontainer=True, pid=3252, integrity_level='S-1-16-4096', elevated=False, admin_group_enabled=False)\nPIPE_PROBE no_sa_err:error(5, 'CreateNamedPipe', 'Access is denied.') | sd_err:error(5, 'CreateNamedPipe', 'Access is denied.')\n",
-      "worker_runtime_log": "ker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.611 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.661 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.712 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.763 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.813 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.864 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.914 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148955.965 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.015 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.066 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.117 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.167 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.218 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.269 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.319 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.392 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.443 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.493 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.544 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.595 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.645 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.696 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.747 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.798 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.848 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.899 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798148956.950 pipe='EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n",
-      "service_log": "starting service\nservice running\napply: start\napply: ledger reserved\napply: creating worker pipe EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe allowed=S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114,S-1-5-18,S-1-5-21-1326781838-1725453237-3268527573-500\napply: worker connected\napply: hello received\napply: worker authenticated\napply: ready received\napply: result validated\napply: start\napply: start\napply: start\napply: start\napply: start\napply: ledger reserved\napply: creating worker pipe EG.W1W2.Worker.e9e17960f61e40a4abe485d16854adfe allowed=S-1-15-2-2486578754-1847836218-3338015180-50841450-3405253076-2627625833-297837114,S-1-5-18,S-1-5-21-1326781838-1725453237-3268527573-500\napply: worker connected\napply: hello received\napply: worker authenticated\napply: ready received\napply: error ValueError: worker result binding mismatch\nservice loop exited\n"
+      "worker_log": "IDENT PeerIdentity(user_sid='S-1-5-21-1326781838-1725453237-3268527573-500', appcontainer_sid='S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558', is_appcontainer=True, pid=2304, integrity_level='S-1-16-4096', elevated=False, admin_group_enabled=False)\nPIPE_PROBE no_sa_err:error(5, 'CreateNamedPipe', 'Access is denied.') | sd_err:error(5, 'CreateNamedPipe', 'Access is denied.')\n",
+      "worker_runtime_log": "ker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.670 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.721 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.772 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.823 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.873 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.924 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153291.975 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.026 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.076 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.127 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.178 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.229 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.280 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.331 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.382 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.433 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.484 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.557 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.608 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.659 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.709 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.760 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.810 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.861 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.912 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153292.963 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798153293.014 pipe='EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n",
+      "service_log": "starting service\nservice running\napply: start\napply: ledger reserved\napply: creating worker pipe EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6 allowed=S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558,S-1-5-18,S-1-5-21-1326781838-1725453237-3268527573-500\napply: worker connected\napply: hello received\napply: worker authenticated\napply: ready received\napply: result validated\napply: start\napply: start\napply: start\napply: start\napply: start\napply: ledger reserved\napply: creating worker pipe EG.W1W2.Worker.c77374e788de40e79771efc7565f78f6 allowed=S-1-15-2-1209033597-2524527202-1472406122-3102256175-4077627127-3724128848-2469025558,S-1-5-18,S-1-5-21-1326781838-1725453237-3268527573-500\napply: worker connected\napply: hello received\napply: worker authenticated\napply: ready received\napply: error ValueError: worker result binding mismatch\nservice loop exited\n"
     }
   },
   "limitations": [
