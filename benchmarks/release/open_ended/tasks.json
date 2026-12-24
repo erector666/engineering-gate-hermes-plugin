@@ -6,7 +6,7 @@
       "visible_fixture": "fixtures/calc_text/visible",
       "daemon_fixture": "fixtures/calc_text/daemon",
       "writes": ["src/calc.py", "src/text.py"],
-      "verification": ["/usr/bin/python3", "-m", "unittest", "-v", "tests.test_behavior"]
+      "verification": ["/usr/bin/python3", "-m", "unittest", "-v", "tests.test_behavior.Behavior"]
     },
     {
       "id": "records-and-formatting",
@@ -14,7 +14,7 @@
       "visible_fixture": "fixtures/records/visible",
       "daemon_fixture": "fixtures/records/daemon",
       "writes": ["src/records.py", "src/summary.py"],
-      "verification": ["/usr/bin/python3", "-m", "unittest", "-v", "tests.test_behavior"]
+      "verification": ["/usr/bin/python3", "-m", "unittest", "-v", "tests.test_behavior.Behavior"]
     }
   ]
 }
