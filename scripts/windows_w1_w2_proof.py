@@ -630,9 +630,19 @@ def main():
                     raise EOFError('pipe closed before response frame')
                 data += chunk
         def send_raw(frame=None, header=None):
+            import time as _time
             pipe_full = '\\\\.\\pipe\\' + pipe
-            win32pipe.WaitNamedPipe(pipe_full, 5000)
-            h = win32file.CreateFile(pipe_full, win32con.GENERIC_READ | win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING, 0, None)
+            deadline = _time.monotonic() + 5.0
+            while True:
+                try:
+                    win32pipe.WaitNamedPipe(pipe_full, 1000)
+                    h = win32file.CreateFile(pipe_full, win32con.GENERIC_READ | win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING, 0, None)
+                    break
+                except Exception as exc:
+                    if _time.monotonic() >= deadline:
+                        return {'transport': 'connection_failure', 'explicit_protocol_rejection': False,
+                                'error_type': type(exc).__name__, 'error': repr(exc)[:200]}
+                    _time.sleep(0.05)
             try:
                 win32file.WriteFile(h, header if header is not None else struct.pack('>I', len(frame)) + frame)
                 try:
