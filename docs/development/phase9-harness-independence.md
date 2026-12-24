@@ -65,6 +65,7 @@ No file under `engineering-gate/engineering_gate_core/` was modified for Phase 9
 
 ## Unsupported operations / limits
 
+- **Inference budget boundary:** daemon budgets and enforcement cover daemon-observed reviewer inference (including the reviewer provider's outbound request/tool loop) and mutation/operation budgets. External builder harness inference is not observable by the daemon and is not claimed terminated or metered by the current adapters. Any future enforcement for builder inference requires provider or harness telemetry.
 - Claude Code adapter supports only exact `write_file` through `mcp__engineering_gate__gate_write_file`; shell, native Write/Edit, network, remote/MCP mutations and arbitrary commands remain blocked.
 - Claude Code adapter does not implement model escalation or inference cancellation in-band (declared unsupported); daemon policy governs/suspends.
 - Hermes compatibility remains tested at 1.0.3 reference source; legacy 0.21.4 is not claimed.
