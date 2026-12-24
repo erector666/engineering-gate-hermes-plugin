@@ -13,6 +13,15 @@ PYTHONPATH=engineering-gate:packaging pytest -q tests/oversight tests/test_phase
 
 Raw output: `pytest-oversight-phase3.log`.
 
+Full supported regression on the clean branch commit (`8a60f97`):
+
+```text
+PYTHONPATH=engineering-gate:packaging pytest -q tests
+499 passed, 88 subtests passed in 1343.38s (0:22:23)
+```
+
+Raw output: `pytest-supported-full.txt`.
+
 Focused oversight tests alone: `PYTHONPATH=engineering-gate:packaging pytest -q tests/oversight` — 10 passed. They cover all eight views (`lifecycle`, `approvals`, `reviewer_decisions`, `execution_evidence`, `verification_results`, `budgets`, `blocked_operations`, `audit_search`), allowed fields/redaction, missing/malformed-store unavailable behavior, read-only DB bytes unchanged, blocked-vs-audit inclusion, role/permission validation, payload bounds, and oversight dispatch returning before governance write paths.
 
 ## Security / boundary evidence
