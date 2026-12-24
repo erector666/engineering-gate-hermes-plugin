@@ -24,6 +24,7 @@ portable.
 - `listen()` / `connect()`
 
 `PosixAuthorityPlatform` wraps the existing proven Linux primitives without
-changing their behavior. The next slice will implement the Windows backend over
-the existing W1-W3 AppContainer/ACL/named-pipe infrastructure and then point the
-shared governance authority at the selected backend.
+changing their behavior. `WindowsAuthorityPlatform` reuses the W1-W3 named-pipe
+primitive, checks native reparse points and private owner/DACL allow lists, and
+uses Windows file locking. Its private-file/pipe/lock smoke test passes on
+native Windows 11 with Python 3.14.

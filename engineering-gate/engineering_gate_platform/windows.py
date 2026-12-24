@@ -1,0 +1,187 @@
+"""Native Windows implementation of authority platform primitives.
+
+Reuses the existing W1-W3 AppContainer/ACL/named-pipe primitives.  It contains
+no governance state machine or policy logic.
+"""
+from __future__ import annotations
+import hashlib, os, stat
+from pathlib import Path
+from .authority import PlatformIdentity
+
+SYSTEM_SID = "S-1-5-18"
+
+
+def _win():
+    if os.name != "nt":
+        raise OSError("WindowsAuthorityPlatform requires native Windows")
+    import win32api, win32con, win32security, win32file, win32pipe
+    return win32api, win32con, win32security, win32file, win32pipe
+
+
+def _is_reparse(path):
+    p = Path(path)
+    try:
+        st = p.lstat()
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+
+class _WindowsPipeConnection:
+    def __init__(self, handle):
+        self.handle = handle
+
+    def sendall(self, data):
+        _, con, _, file, _ = _win()
+        return file.WriteFile(self.handle, bytes(data))
+
+    def recv(self, n):
+        _, con, _, file, _ = _win()
+        try:
+            _, data = file.ReadFile(self.handle, n)
+            return data
+        except Exception:
+            return b""
+
+    def close(self):
+        try: self.handle.Close()
+        except Exception: pass
+
+
+class _WindowsPipeListener:
+    def __init__(self, server):
+        import queue, threading
+        self.server = server
+        self._queue = queue.Queue()
+        self._thread = threading.Thread(target=self._accept_once, daemon=True)
+        self._thread.start()
+
+    def _accept_once(self):
+        try:
+            self._queue.put(self.server.accept())
+        except Exception as exc:
+            self._queue.put(exc)
+
+    def accept(self):
+        item = self._queue.get()
+        if isinstance(item, Exception):
+            raise item
+        return _WindowsPipeConnection(item), None
+
+    def close(self):
+        pass
+
+
+class WindowsAuthorityPlatform:
+    name = "windows"
+
+    def current_identity(self):
+        from engineering_gate_windows.windows_ipc import current_identity
+        peer = current_identity()
+        sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
+        return PlatformIdentity(uid=0, gid=0, sid=sid, name=None)
+
+    def _owner_and_aces(self, path):
+        _, _, sec, _, _ = _win()
+        sd = sec.GetFileSecurity(str(path), sec.OWNER_SECURITY_INFORMATION | sec.DACL_SECURITY_INFORMATION)
+        owner = sec.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+        dacl = sd.GetSecurityDescriptorDacl()
+        aces = []
+        if dacl is not None:
+            for i in range(dacl.GetAceCount()):
+                ace = dacl.GetAce(i)
+                if ace is None:
+                    continue
+                (ace_type, flags), mask, sid = ace
+                aces.append((ace_type, mask, sec.ConvertSidToStringSid(sid), flags))
+        return owner, aces
+
+    def validate_private_dir(self, path, *, identity, mode):
+        p = Path(path)
+        if _is_reparse(p) or not p.is_dir():
+            raise PermissionError(f"unsafe directory: {p}")
+        owner, aces = self._owner_and_aces(p)
+        if owner != identity.sid:
+            raise PermissionError(f"wrong owner: {p}")
+        allowed = {identity.sid, SYSTEM_SID}
+        if any(ace_type == 0 and sid not in allowed for ace_type, _, sid, _ in aces):
+            raise PermissionError(f"broad allow ACE on private directory: {p}")
+        if any(ace_type == 0 and mask & 0x00000004 for ace_type, mask, sid, _ in aces if sid not in allowed):
+            raise PermissionError(f"unsafe directory permissions: {p}")
+
+    def validate_private_file(self, path, *, identity, mode):
+        p = Path(path)
+        if _is_reparse(p) or not p.is_file():
+            raise PermissionError(f"unsafe file: {p}")
+        owner, aces = self._owner_and_aces(p)
+        if owner != identity.sid:
+            raise PermissionError(f"wrong owner: {p}")
+        allowed = {identity.sid, SYSTEM_SID}
+        for ace_type, mask, sid, _ in aces:
+            if ace_type == 0 and sid not in allowed and (mask & 0x00000006):
+                raise PermissionError(f"broad allow ACE on private file: {p}")
+
+    def _set_private_acl(self, path, identity):
+        import subprocess
+        # icacls applies a protected explicit DACL on both files and directories.
+        result = subprocess.run(
+            ["icacls", str(path), "/inheritance:r", "/grant:r",
+             f"*{identity.sid}:F", "*S-1-5-18:F"],
+            capture_output=True, text=True)
+        if result.returncode != 0:
+            raise PermissionError("failed to set private ACL: " + (result.stderr or result.stdout)[-300:])
+
+    def create_private_file(self, path, data, *, identity, mode):
+        p = Path(path)
+        with open(p, "xb") as f:
+            f.write(data)
+        self._set_private_acl(p, identity)
+
+    def replace_private_file(self, path, data, *, identity, mode):
+        p = Path(path); tmp = p.with_name("." + p.name + ".new")
+        with open(tmp, "xb") as f:
+            f.write(data)
+        self._set_private_acl(tmp, identity)
+        os.replace(tmp, p)
+
+    def acquire_lock(self, path, *, identity):
+        import msvcrt
+        p = Path(path)
+        fd = os.open(p, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            os.write(fd, b"0") if os.path.getsize(p) == 0 else None
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return fd
+        except Exception:
+            os.close(fd); raise
+
+    def release_lock(self, handle):
+        import msvcrt
+        try:
+            os.lseek(handle, 0, os.SEEK_SET)
+            msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
+        finally:
+            os.close(handle)
+
+    def listen(self, endpoint, *, allowed_identities):
+        from engineering_gate_windows.windows_ipc import PipeServer
+        sids = [identity.sid for identity in allowed_identities]
+        if not sids:
+            raise ValueError("explicit allowed identities required")
+        return _WindowsPipeListener(PipeServer(str(endpoint), sids))
+
+    def connect(self, endpoint, *, timeout=5.0):
+        import time
+        from engineering_gate_windows.windows_ipc import PipeClient
+        deadline = time.monotonic() + timeout
+        last = None
+        while True:
+            try:
+                handle = PipeClient(str(endpoint), timeout_ms=max(100, int(timeout * 1000))).connect()
+                return _WindowsPipeConnection(handle)
+            except Exception as exc:
+                last = exc
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.02)
