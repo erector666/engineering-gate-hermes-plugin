@@ -48,15 +48,21 @@ def _unit(user,module,release,data_dir,*,name,unit_prefix="engineering-gate",soc
     if name.endswith("daemon"): command=f"/usr/bin/python3 -m {module} run --data-dir {data_dir}"
     elif name.endswith("worker"): command=f"/usr/bin/python3 -m {module} --socket ${{EG_WORKER_SOCKET}} --public-key ${{EG_DAEMON_PUBLIC_KEY}} --workspace ${{EG_WORKSPACE}} --daemon-uid ${{EG_DAEMON_UID}}"
     elif name.endswith("verifier"): command=f"/usr/bin/python3 -m {module} --socket ${{EG_VERIFIER_SOCKET}} --supervisor-uid ${{EG_SUPERVISOR_UID}}"
-    else: command=f"/usr/bin/python3 -m {module} --socket ${{EG_REVIEWER_SOCKET}} --ledger ${{EG_REVIEWER_LEDGER}} --private-key ${{EG_REVIEWER_PRIVATE_KEY}} --api-key-file ${{EG_REVIEWER_API_KEY_FILE}} --key-id ${{EG_REVIEWER_KEY_ID}} --client-uid ${{EG_REVIEWER_CLIENT_UID}} --socket-gid ${{EG_GATE_GID}}"
+    else: command=f"/usr/bin/python3 -m {module} --socket ${{EG_REVIEWER_SOCKET}} --daemon-uid ${{EG_DAEMON_UID}} --socket-gid ${{EG_GATE_GID}} --identity ${{EG_REVIEWER_IDENTITY_FILE}} --private-key-file ${{EG_REVIEWER_PRIVATE_KEY_FILE}} --backend-config ${{EG_REVIEWER_BACKEND_CONFIG}}"
     extras={"daemon":"/var/lib/engineering-gate-run","worker":"/var/lib/engineering-gate-worker-run","verifier":"/var/lib/engineering-gate-verifier-run","reviewer":"/var/lib/engineering-gate-reviewer-run"}; kind=name.removeprefix(unit_prefix+"-")
+    parent=Path(data_dir).parent
+    if kind == "daemon":
+        extra_paths=f"{socket_dir or (parent/'engineering-gate-run')} {parent/'engineering-gate-worker-run'} {parent/'engineering-gate-verifier-run'} {parent/'engineering-gate-snapshots'}"
+    elif kind == "worker": extra_paths=str(parent/'engineering-gate-worker-run')
+    elif kind == "verifier": extra_paths=f"{parent/'engineering-gate-verifier-run'} {parent/'engineering-gate-snapshots'}"
+    else: extra_paths=str(parent/'engineering-gate-reviewer-run')
     template=(ROOT/"packaging/templates/systemd.service.in").read_text()
-    vals={"component":module,"user":user,"data_dir":data_dir,"extra_write_paths":socket_dir or extras[kind],"release":release,"release_version":Path(release).name,"environment_file":"" if kind=="daemon" else f"EnvironmentFile=/etc/{unit_prefix}/{kind}.env\n","command":command,"unit_prefix":unit_prefix}
+    vals={"component":module,"user":user,"data_dir":data_dir,"extra_write_paths":extra_paths,"release":release,"release_version":Path(release).name,"environment_file":"" if kind=="daemon" else f"EnvironmentFile=/etc/{unit_prefix}/{kind}.env\n","command":command,"unit_prefix":unit_prefix}
     for k,v in vals.items(): template=template.replace("{{"+k+"}}",str(v))
     if "{{" in template: raise ValueError("unresolved unit template")
     return template
 def _units(release,data_dir,unit_prefix="engineering-gate",socket_dir=None):
-    specs={"daemon":("engineering-gate","engineering_gate_daemon.cli"),"worker":("engineering-gate-worker","engineering_gate_worker.execution_worker"),"verifier":("engineering-gate-verifier","engineering_gate_verification.cli"),"reviewer":("engineering-gate-reviewer","reviewer_service.service")}
+    specs={"daemon":("engineering-gate","engineering_gate_daemon.cli"),"worker":("engineering-gate-worker","engineering_gate_worker.execution_worker"),"verifier":("engineering-gate-verifier","engineering_gate_verification.cli"),"reviewer":("engineering-gate-reviewer","reviewer_service.milestone_service")}
     result={}
     for kind,(user,module) in specs.items():
         name=f"{unit_prefix}-{kind}"; content=_unit(user,module,release,data_dir,name=name,unit_prefix=unit_prefix,socket_dir=socket_dir)

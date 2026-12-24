@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 REQUIRED = {"daemon", "gate-cli", "execution-worker", "verification-worker",
-            "verification-supervisor", "reviewer-provider", "hermes-adapter"}
+            "verification-supervisor", "reviewer-provider", "hermes-adapter", "claude-code-adapter"}
 PROTOCOL = "1"
 
 def _version(value):
@@ -41,6 +41,8 @@ def load_manifests(directory):
             if type(item["capabilities"].get("inference_cancellation")) is not str: raise ValueError("invalid inference cancellation declaration")
             if name == "hermes-adapter" and surfaces != ["write_file"]: raise ValueError("Hermes adapter mutation claim is unsupported")
             if name == "hermes-adapter" and not item["capabilities"]["human_approval_channels"]: raise ValueError("Hermes adapter approval support is missing")
+            if name == "claude-code-adapter" and surfaces != ["write_file"]: raise ValueError("Claude Code adapter mutation claim is unsupported")
+            if name == "claude-code-adapter" and item["capabilities"]["model_escalation"] != "unsupported": raise ValueError("Claude Code adapter escalation claim is unsupported")
             found[name] = item
         except Exception as e:
             raise ValueError(f"invalid component manifest {path.name}: {e}") from e

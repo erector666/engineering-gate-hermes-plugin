@@ -31,7 +31,7 @@ class HTTPModelBackend(ModelBackend):
 
 class ChatCompletionsBackend(ModelBackend):
     """OpenAI compatible Chat Completions backend with read-only snapshot tools."""
-    def __init__(self, *, base_url, model, provider_id, api_key_file, timeout=60, require_tools=True, opener=None):
+    def __init__(self, *, base_url, model, provider_id, api_key_file, timeout=60, require_tools=True, opener=None, input_cost_per_million=None, output_cost_per_million=None):
         import math
         from pathlib import Path
         if any(type(x) is not str or not x for x in (base_url,model,provider_id,api_key_file)) or type(timeout) not in (int,float) or not math.isfinite(timeout) or not 1<=timeout<=600:
@@ -41,7 +41,10 @@ class ChatCompletionsBackend(ModelBackend):
         else: self.url=self.base_url+'/v1/chat/completions'
         self.model,self.provider_id,self.api_key_file,self.timeout=model,provider_id,Path(api_key_file),float(timeout)
         if type(require_tools) is not bool: raise ValueError("require_tools must be boolean")
-        self.require_tools=require_tools; self.opener=opener; self.tool_calls=[]; self.usage=None
+        for v in (input_cost_per_million, output_cost_per_million):
+            if v is not None and (type(v) not in (int,float) or not math.isfinite(v) or v < 0): raise ValueError('invalid pricing configuration')
+        self.input_cost_per_million=input_cost_per_million; self.output_cost_per_million=output_cost_per_million
+        self.require_tools=require_tools; self.opener=opener; self.tool_calls=[]; self.usage=None; self.estimated_cost_usd=None
     def _key(self):
         import os,stat
         p=self.api_key_file; s=p.lstat()
@@ -54,7 +57,7 @@ class ChatCompletionsBackend(ModelBackend):
         import json, time
         from urllib.request import Request,urlopen
         if inspector is None: raise ValueError("snapshot inspector required")
-        deadline=time.monotonic()+self.timeout; self.tool_calls=[]; self.usage=None; self.request_count=0; totals={}; measured=True
+        deadline=time.monotonic()+self.timeout; self.tool_calls=[]; self.usage=None; self.estimated_cost_usd=None; self.request_count=0; totals={}; measured=True
         tools=[{"type":"function","function":{"name":n,"description":d,"parameters":{"type":"object","properties":props,"required":required,"additionalProperties":False}}} for n,d,props,required in [
             ("list","List snapshot entries",{"path":{"type":"string"}},["path"]),
             ("read","Read snapshot file bytes",{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},["path"]),
@@ -83,11 +86,17 @@ class ChatCompletionsBackend(ModelBackend):
                 value=usage.get('total_tokens')
                 if type(value) is int and value >= 0: totals['total_tokens']=totals.get('total_tokens',0)+value
                 else: measured=False
+                value=usage.get('prompt_tokens')
+                if type(value) is int and value >= 0: totals['input_tokens']=totals.get('input_tokens',0)+value
+                value=usage.get('completion_tokens')
+                if type(value) is int and value >= 0: totals['output_tokens']=totals.get('output_tokens',0)+value
                 value=usage.get('cost_usd')
                 if type(value) in (int,float): totals['cost_usd']=totals.get('cost_usd',0)+value
             else: measured=False
             self.usage={'total_tokens':totals['total_tokens']} if measured else {}
             if 'cost_usd' in totals: self.usage['cost_usd']=totals['cost_usd']
+            if self.input_cost_per_million is not None and self.output_cost_per_million is not None and 'input_tokens' in totals and 'output_tokens' in totals:
+                self.estimated_cost_usd=(totals['input_tokens']*float(self.input_cost_per_million)+totals['output_tokens']*float(self.output_cost_per_million))/1_000_000
             return data['choices'][0],usage
         calls=0; rounds=0
         while rounds<8 and calls<32:
@@ -246,7 +255,7 @@ def main(argv=None):
         if not stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode) or s.st_uid!=os.geteuid() or stat.S_IMODE(s.st_mode)!=0o600: raise PermissionError('service files must be current-user-owned regular mode 0600')
         return q
     ident_data=json.loads(secure_file(a.identity).read_text()); cfg=json.loads(secure_file(a.backend_config).read_text())
-    if set(ident_data)!={'key_id','reviewer_id','reviewer_provider'} or set(cfg)!={'base_url','model','api_key_file','provider_id','timeout','require_tools'}: raise ValueError('invalid service configuration schema')
+    if set(ident_data)!={'key_id','reviewer_id','reviewer_provider'} or not {'base_url','model','api_key_file','provider_id','timeout','require_tools'} <= set(cfg) or set(cfg)-{'base_url','model','api_key_file','provider_id','timeout','require_tools','input_cost_per_million','output_cost_per_million'}: raise ValueError('invalid service configuration schema')
     if type(cfg['require_tools']) is not bool: raise ValueError('invalid require_tools configuration')
     key_path=secure_file(a.private_key_file); key=Ed25519PrivateKey.from_private_bytes(key_path.read_bytes())
     backend=ChatCompletionsBackend(**cfg)

@@ -20,7 +20,7 @@
   "dependencies": [
     "cryptography>=41"
   ],
-  "entrypoint": "reviewer_service.service:main",
+  "entrypoint": "reviewer_service.milestone_service:main",
   "protocol_versions": [
     "1"
   ],
