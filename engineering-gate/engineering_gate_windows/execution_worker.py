@@ -73,7 +73,7 @@ class Worker:
             if errors<=10:
                 try:
                     with (self.ledger.path.parent/'worker-runtime.log').open('a',encoding='utf-8') as f:
-                        f.write(f'{time.time():.3f} {type(exc).__name__}: {str(exc)[:300]}\n')
+                        f.write(f'{time.time():.3f} pipe={pipe!r} {type(exc).__name__}: {str(exc)[:300]}\n')
                 except Exception:
                     pass
         while (stop_event is None or not stop_event.is_set()) and (max_connections is None or handled<max_connections):

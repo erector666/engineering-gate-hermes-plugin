@@ -74,7 +74,7 @@ class Authority:
         except Exception as e: return {'ok':False,'error':str(e)[:160]}
         try:
             allowed=[self.sid,'S-1-5-18']+list(self.config.get('worker_sids',[]))
-            log('apply: creating worker pipe ' + self.config['worker_pipe'])
+            log('apply: creating worker pipe ' + self.config['worker_pipe'] + ' allowed=' + ','.join(sorted(set(allowed))))
             srv=PipeServer(self.config['worker_pipe'],allowed,timeout_ms=5000); h=srv.accept()
             log('apply: worker connected')
             try:
