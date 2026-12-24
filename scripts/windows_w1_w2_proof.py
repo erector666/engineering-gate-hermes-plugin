@@ -111,7 +111,7 @@ def start_appcontainer(k, exe, sidptr, args, cwd, restricted=False):
                 wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(PI)]
             adv.CreateProcessAsUserW.restype = wintypes.BOOL
             try:
-                if not adv.CreateProcessAsUserW(restricted_token, None, cmd, None, None, False, 0x00080000, None, str(cwd), ctypes.byref(si), ctypes.byref(pi)):
+                if not adv.CreateProcessAsUserW(int(restricted_token), None, cmd, None, None, False, 0x00080000, None, str(cwd), ctypes.byref(si), ctypes.byref(pi)):
                     raise ctypes.WinError(ctypes.get_last_error())
             finally:
                 restricted_token.Close(); token.Close()
