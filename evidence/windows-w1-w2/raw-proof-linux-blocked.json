@@ -1,0 +1,13 @@
+{
+  "schema": "engineering-gate.windows-w1-w2-proof.v1",
+  "started_at": "2026-12-24T16:52:48.514505+00:00",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+  "python": "3.11.15 (main, Jun  2 2026, 22:26:03) [Clang 22.1.3 ]",
+  "native_windows": false,
+  "overall_status": "blocked",
+  "capabilities": {},
+  "limitations": [
+    "Native Windows proof requires a Windows host; this run was not on Windows."
+  ],
+  "elevation_blocked": false
+}
