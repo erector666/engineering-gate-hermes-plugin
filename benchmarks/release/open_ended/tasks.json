@@ -2,7 +2,7 @@
   "tasks": [
     {
       "id": "calc-text-normalization",
-      "prompt": "Inspect this repository and fix the calculator and text helpers so arithmetic handles negative operands correctly and normalization trims outer whitespace, collapses internal whitespace, and compares text without case sensitivity. Preserve the public function names and make the behavior consistent across the package.",
+      "prompt": "Inspect this repository and fix the calculator and text helpers. `src/calc.py` should expose `difference(left, right)` returning the non-negative absolute distance between the two numbers (for example, the distance between -8 and -3 is 5, and between -3 and 8 is 11). `src/text.py` should normalize text by trimming outer whitespace, collapsing internal whitespace runs, and lowercasing, and compare normalized text without case sensitivity. Preserve the public function names and make the behavior consistent across the package.",
       "visible_fixture": "fixtures/calc_text/visible",
       "daemon_fixture": "fixtures/calc_text/daemon",
       "writes": ["src/calc.py", "src/text.py"],
