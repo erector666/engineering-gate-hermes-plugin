@@ -1,0 +1,61 @@
+{
+  "measured": true,
+  "source_sha": "39442bb2ca2208ff4dbb1cacb0438c76d59d0b1d",
+  "status": "PASS",
+  "steps": {
+    "daemon_startup": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "5efdf955219133e1b33e0d4f8c445c398b653cb811561bd8021a0e036be0db6b",
+        "protocol_version": 1,
+        "release_version": "1.0.0",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "p9-stack-health",
+      "version": 1
+    },
+    "handoff_completed": {
+      "handoff_artifact": "/opt/eg-p9stack-z7mqetla/data/handoffs/phase9-stack-task",
+      "state": "completed"
+    },
+    "install": {
+      "current": "/opt/eg-p9stack-z7mqetla/prefix/current",
+      "files": 193,
+      "release": "/opt/eg-p9stack-z7mqetla/prefix/releases/1.0.0"
+    },
+    "local_provider_requests": 4,
+    "packaged_verifier_unit_hardening": {
+      "NoNewPrivileges": "true",
+      "ProtectSystem": "strict"
+    },
+    "semantic_plan_review": {
+      "cached": false,
+      "semantic_required": true,
+      "state": "awaiting_approval",
+      "task_id": "phase9-stack-task",
+      "verdict": "approved"
+    },
+    "semantic_result_review": {
+      "cached": false,
+      "semantic_required": true,
+      "state": "handoff",
+      "task_id": "phase9-stack-task",
+      "verdict": "pass"
+    },
+    "verification": {
+      "accepted": true,
+      "manifest_digest": "5fecb0ea15a3a9c88bb4941b6440040c503a358b41ec9f90b90bbfbacb0d0108",
+      "reason": "accepted",
+      "snapshot_id": "snapshot-64f4b4ecbb3b49be91a47755e93eba89"
+    },
+    "verifier_unit_hardening": "ProtectSystem=strict\nNoNewPrivileges=yes",
+    "worker_verifier_reviewer_started": true,
+    "worker_write": {
+      "artifact_digest": "64176472663a4c5fbd4b70b51a2f5a57e94213f4d26a9e206bbff36c5798c050",
+      "permit_id": "5122625c797641f9a328e0eb2f3a34a7"
+    }
+  },
+  "unit_prefix": "egp9-f7fc4824"
+}

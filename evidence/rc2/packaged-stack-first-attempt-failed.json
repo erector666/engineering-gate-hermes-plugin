@@ -1,0 +1,5 @@
+{
+  "error": "RuntimeError('semantic plan review failed: {\"code\": \"daemon_error\", \"data\": null, \"error\": \"reviewer evidence failed validation\", \"ok\": false, \"request_id\": \"p9-stack-child\", \"version\": 1}')",
+  "measured": false,
+  "status": "FAIL"
+}

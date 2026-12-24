@@ -68,11 +68,11 @@ remote-connector enablement was performed.
 
 This document does not substitute for:
 1. a complete regression + adversarial conformance run on the final clean
-   candidate revision — the full `tests` run completed with 541 passed and 76
-   legacy `hermes_v0214` failures due to the unavailable reference interpreter
-   path; release is not green until that environment condition is resolved or
-   explicitly accepted;
-2. an executed open-ended benchmark result — the two-task pilot ran PASS, but
-   it remains a small pilot;
+   candidate revision — rc.2 supported regression passed (489 passed, 88
+   subtests) and packaged stack hardening passed; independent review remains
+   pending;
+2. an executed open-ended benchmark result — the two-task pilot ran PASS on the
+   rc.1 baseline, but it remains a small pilot and rc.2 does not claim a new
+   statistical benchmark;
 3. independent review and explicit release acceptance;
 4. any required production rollout, credential, or connector approval.
