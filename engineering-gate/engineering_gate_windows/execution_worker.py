@@ -8,8 +8,10 @@ from .ipc_protocol import (VERSION, verify as protocol_verify, challenge_payload
                            digest_content, exact)
 
 def _canonical_root(path):
-    p=Path(path).resolve(strict=True)
+    p=Path(os.path.abspath(str(path)))
     if not p.is_dir() or not PureWindowsPath(str(p)).is_absolute(): raise ValueError('workspace must be canonical absolute Windows path')
+    s=p.lstat()
+    if stat.S_ISLNK(s.st_mode) or getattr(s,'st_file_attributes',0)&0x400: raise ValueError('reparse workspace rejected')
     return p
 
 def _safe_path(root,target):

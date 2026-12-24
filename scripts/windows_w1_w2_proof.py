@@ -103,7 +103,7 @@ def start_appcontainer(k, exe, sidptr, args, cwd, restricted=False):
                 win32security.TOKEN_DUPLICATE | win32security.TOKEN_ASSIGN_PRIMARY | win32security.TOKEN_QUERY)
             admin_sid = win32security.CreateWellKnownSid(win32security.WinBuiltinAdministratorsSid)
             restricted_token = win32security.CreateRestrictedToken(
-                token, win32security.DISABLE_MAX_PRIVILEGE,
+                token, win32security.DISABLE_MAX_PRIVILEGE | 0x4,
                 [(admin_sid, win32security.SE_GROUP_USE_FOR_DENY_ONLY)], [], [])
             adv = ctypes.WinDLL('advapi32', use_last_error=True)
             adv.CreateProcessAsUserW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPWSTR,
