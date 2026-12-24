@@ -1,0 +1,77 @@
+"""Linux/POSIX implementation of the authority platform interface.
+
+This is an adapter over the existing proven daemon primitives; governance
+semantics are not duplicated here.
+"""
+from __future__ import annotations
+import fcntl, os, stat
+from pathlib import Path
+from .authority import PlatformIdentity, PlatformUnavailable
+
+
+class PosixAuthorityPlatform:
+    name = "posix"
+
+    def current_identity(self):
+        return PlatformIdentity(os.geteuid(), os.getegid(), name=None)
+
+    def validate_private_dir(self, path, *, identity, mode):
+        p = Path(path); s = p.lstat()
+        if stat.S_ISLNK(s.st_mode) or not stat.S_ISDIR(s.st_mode):
+            raise PermissionError(f"unsafe directory: {p}")
+        if (s.st_uid, s.st_gid) != (identity.uid, identity.gid):
+            raise PermissionError(f"wrong owner: {p}")
+        if stat.S_IMODE(s.st_mode) != mode:
+            raise PermissionError(f"unsafe directory mode: {p}")
+
+    def validate_private_file(self, path, *, identity, mode):
+        p = Path(path); s = p.lstat()
+        if stat.S_ISLNK(s.st_mode) or not stat.S_ISREG(s.st_mode):
+            raise PermissionError(f"unsafe file: {p}")
+        if (s.st_uid, s.st_gid) != (identity.uid, identity.gid):
+            raise PermissionError(f"wrong owner: {p}")
+        if stat.S_IMODE(s.st_mode) != mode:
+            raise PermissionError(f"unsafe file mode: {p}")
+
+    def create_private_file(self, path, data, *, identity, mode):
+        p = Path(path)
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
+        try:
+            os.write(fd, data); os.fchown(fd, identity.uid, identity.gid); os.fchmod(fd, mode)
+        finally:
+            os.close(fd)
+
+    def replace_private_file(self, path, data, *, identity, mode):
+        p = Path(path); tmp = p.with_name("." + p.name + ".new")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
+        try:
+            os.write(fd, data); os.fchown(fd, identity.uid, identity.gid); os.fchmod(fd, mode)
+        finally:
+            os.close(fd)
+        os.replace(tmp, p)
+
+    def acquire_lock(self, path, *, identity):
+        p = Path(path)
+        fd = os.open(p, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            os.fchown(fd, identity.uid, identity.gid); os.fchmod(fd, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except Exception:
+            os.close(fd); raise
+
+    def release_lock(self, handle):
+        try: fcntl.flock(handle, fcntl.LOCK_UN)
+        finally: os.close(handle)
+
+    def listen(self, endpoint, *, allowed_identities):
+        # Existing daemon Unix-socket server remains the Linux transport.
+        import socket
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.bind(str(endpoint)); s.listen(16); os.chmod(endpoint, 0o660)
+        return s
+
+    def connect(self, endpoint, *, timeout=5.0):
+        import socket
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(timeout)
+        s.connect(str(endpoint)); return s
