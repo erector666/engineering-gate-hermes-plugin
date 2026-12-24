@@ -27,7 +27,7 @@ def sid_string_from_well_known(kind):
 def build_sddl(allowed_sids):
     if type(allowed_sids) not in (tuple,list,set) or not allowed_sids: raise ValueError('explicit SID allow list required')
     if any(type(s) is not str or not s.startswith('S-1-') for s in allowed_sids): raise ValueError('SID strings required')
-    return 'D:P' + ''.join(f'(A;;GA;;;{s})' for s in sorted(set(allowed_sids)))
+    return 'D:P' + ''.join(f'(A;;GA;;;{s})' for s in sorted(set(allowed_sids))) + 'S:(ML;;NW;;;LW)'
 
 def _recv_exact(handle, n, timeout):
     _, _, file, pipe, _ = _win(); end=time.monotonic()+timeout; chunks=[]; got=0
