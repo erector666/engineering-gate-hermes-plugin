@@ -80,9 +80,10 @@ class PI(ctypes.Structure):
                 ('dwProcessId', wintypes.DWORD), ('dwThreadId', wintypes.DWORD)]
 
 
-def start_appcontainer(k, exe, sidptr, args, cwd):
+def start_appcontainer(k, exe, sidptr, args, cwd, restricted=False):
     size = ctypes.c_size_t()
-    k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+    if not k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size)):
+        raise ctypes.WinError(ctypes.get_last_error())
     buf = ctypes.create_string_buffer(size.value)
     if not k.InitializeProcThreadAttributeList(buf, 1, 0, ctypes.byref(size)):
         raise ctypes.WinError(ctypes.get_last_error())
@@ -92,6 +93,30 @@ def start_appcontainer(k, exe, sidptr, args, cwd):
     try:
         if not k.UpdateProcThreadAttribute(buf, 0, 0x00020009, ctypes.byref(caps), ctypes.sizeof(caps), None, None):
             raise ctypes.WinError(ctypes.get_last_error())
+        if restricted:
+            # When the proof parent is elevated (e.g. GitHub Windows runner),
+            # derive a least-privilege token with the Administrators group
+            # deny-only before creating the AppContainer child. Otherwise the
+            # child can inherit the parent's elevated/admin token state.
+            import win32security
+            token = win32security.OpenProcessToken(
+                ctypes.windll.kernel32.GetCurrentProcess(),
+                win32security.TOKEN_DUPLICATE | win32security.TOKEN_ASSIGN_PRIMARY | win32security.TOKEN_QUERY)
+            admin_sid = win32security.CreateWellKnownSid(win32security.WinBuiltinAdministratorsSid)
+            restricted_token = win32security.CreateRestrictedToken(
+                token, win32security.DISABLE_MAX_PRIVILEGE,
+                [(admin_sid, win32security.SE_GROUP_USE_FOR_DENY_ONLY)], [], [])
+            adv = ctypes.WinDLL('advapi32', use_last_error=True)
+            adv.CreateProcessAsUserW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.LPWSTR,
+                ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p,
+                wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(PI)]
+            adv.CreateProcessAsUserW.restype = wintypes.BOOL
+            try:
+                if not adv.CreateProcessAsUserW(restricted_token, None, cmd, None, None, False, 0x00080000, None, str(cwd), ctypes.byref(si), ctypes.byref(pi)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            finally:
+                restricted_token.Close(); token.Close()
+            return pi
         if not k.CreateProcessW(None, cmd, None, None, False, 0x00080000, None, str(cwd), ctypes.byref(si), ctypes.byref(pi)):
             raise ctypes.WinError(ctypes.get_last_error())
         return pi
@@ -228,7 +253,7 @@ def main():
     k.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]; k.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
     ole.CoTaskMemFree.argtypes = [ctypes.c_void_p]
 
-    root = Path(tempfile.mkdtemp(prefix='engineering-gate-w1w2-')); profiles = {}; procs = []
+    root = Path(tempfile.mkdtemp(prefix='engineering-gate-w1w2-', dir=('C:/' if a.authority_mode == 'scm' else None))); profiles = {}; procs = []
     service_name = None; pth_path = None; service_pid_value = None; sc = None
     if a.authority_mode == 'scm' and not bool(ctypes.windll.shell32.IsUserAnAdmin()):
         report['elevation_blocked'] = True
@@ -429,7 +454,7 @@ def main():
                        '--workspace', str(workspace), '--public-key', str(share / 'authority.pub'),
                        '--replay-ledger', str(ledger_path), '--allowed-authority-sid', authority_sid,
                        '--worker-sid', report['assigned_sids']['worker']]
-        wp = start_appcontainer(k, runtime / 'python.exe', profiles['worker'][1], worker_args, outdirs['worker']); procs.append(wp)
+        wp = start_appcontainer(k, runtime / 'python.exe', profiles['worker'][1], worker_args, outdirs['worker'], restricted=(a.authority_mode == 'scm')); procs.append(wp)
         # Worker is a client of the authority-created per-request worker pipe.
         time.sleep(1.0)
 
@@ -439,7 +464,7 @@ def main():
                 req_file = outdirs[role] / ('req-' + uuid.uuid4().hex + '.json')
                 req_file.write_text(args[1], encoding='utf-8')
                 args = (args[0], str(req_file))
-            cp = start_appcontainer(k, runtime / 'python.exe', profiles[role][1], [str(code / 'proof_client.py'), mode, str(out), *map(str, args)], outdirs[role])
+            cp = start_appcontainer(k, runtime / 'python.exe', profiles[role][1], [str(code / 'proof_client.py'), mode, str(out), *map(str, args)], outdirs[role], restricted=(a.authority_mode == 'scm'))
             try: code_exit = wait_process(k, cp, 40)
             finally: close_process(k, cp)
             if not out.is_file(): return {'ok': False, 'client_exit': code_exit, 'error_type': 'NoClientOutput'}
