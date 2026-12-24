@@ -613,29 +613,58 @@ def main():
             'status': 'verified' if permit_ok else 'failed',
             'evidence': [f'builder_cannot_issue={builder_issue.get("response", {}).get("ok") is False}', f'intruder_denied={not intruder.get("ok")}', f'replay_denied={not replay["ok"]}', f'wrong_target_denied={not wrong_target["ok"]}', f'tampered_denied={not tampered["ok"]}', f'expired_denied={not expired["ok"]}']}
 
-        # Malformed / duplicate-key frame and oversize header via current-user pipe client.
-        import win32file, win32con
-        def send_raw(frame):
-            h = win32file.CreateFile('\\\\.\\pipe\\' + pipe, win32con.GENERIC_READ | win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING, 0, None)
+        # Malformed / duplicate-key frames and oversize header via current-user pipe client.
+        import win32file, win32con, win32pipe
+        def recv_frame(h):
+            data = b''
+            while True:
+                if len(data) >= 4:
+                    size = struct.unpack('>I', data[:4])[0]
+                    if size > 1024 * 1024:
+                        raise ValueError('server sent oversized frame')
+                    if len(data) >= 4 + size:
+                        payload = data[4:4 + size]
+                        return json.loads(payload.decode('utf-8'))
+                _, chunk = win32file.ReadFile(h, 4096)
+                if not chunk:
+                    raise EOFError('pipe closed before response frame')
+                data += chunk
+        def send_raw(frame=None, header=None):
+            pipe_full = '\\\\.\\pipe\\' + pipe
+            win32pipe.WaitNamedPipe(pipe_full, 5000)
+            h = win32file.CreateFile(pipe_full, win32con.GENERIC_READ | win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING, 0, None)
             try:
-                win32file.WriteFile(h, struct.pack('>I', len(frame)) + frame)
-                # Read a small response; server sends an error frame on malformed input.
-                _, data = win32file.ReadFile(h, 4096)
-                return data.hex(), len(data)
+                win32file.WriteFile(h, header if header is not None else struct.pack('>I', len(frame)) + frame)
+                try:
+                    response = recv_frame(h)
+                    explicit = (type(response) is dict and response.get('ok') is False and response.get('error') == 'request rejected')
+                    return {'transport': 'connected', 'explicit_protocol_rejection': explicit, 'response': response}
+                except Exception as exc:
+                    return {'transport': 'connection_failure', 'explicit_protocol_rejection': False,
+                            'error_type': type(exc).__name__, 'error': repr(exc)[:200]}
             finally:
                 h.Close()
         malformed = {}
-        try: malformed['duplicate_key'] = send_raw(b'{"op":"health","op":"health"}')
-        except Exception as exc: malformed['duplicate_key'] = {'error': repr(exc)}
-        try:
-            h = win32file.CreateFile('\\\\.\\pipe\\' + pipe, win32con.GENERIC_READ | win32con.GENERIC_WRITE, 0, None, win32con.OPEN_EXISTING, 0, None)
+        for name, frame in (
+            ('duplicate_key', b'{"op":"health","op":"health"}'),
+            ('malformed_json', b'{bad'),
+            ('non_object', b'[]'),
+        ):
             try:
-                win32file.WriteFile(h, struct.pack('>I', (1024 * 1024) + 1))
-            finally: h.Close()
-            malformed['oversize_header'] = 'sent'
-        except Exception as exc: malformed['oversize_header'] = {'error': repr(exc)}
+                malformed[name] = send_raw(frame=frame)
+            except Exception as exc:
+                malformed[name] = {'transport': 'connection_failure', 'explicit_protocol_rejection': False,
+                                   'error_type': type(exc).__name__, 'error': repr(exc)[:200]}
+        try:
+            malformed['oversize_header'] = send_raw(header=struct.pack('>I', (1024 * 1024) + 1))
+        except Exception as exc:
+            malformed['oversize_header'] = {'transport': 'connection_failure', 'explicit_protocol_rejection': False,
+                                            'error_type': type(exc).__name__, 'error': repr(exc)[:200]}
         report['observations']['malformed'] = malformed
-        report['capabilities']['malformed_frames'] = {'status': 'verified' if malformed.get('duplicate_key') else 'failed', 'evidence': [str(malformed)]}
+        malformed_ok = all(v.get('explicit_protocol_rejection') is True and v.get('transport') == 'connected' for v in malformed.values())
+        report['capabilities']['malformed_frames'] = {
+            'status': 'verified' if malformed_ok else 'failed',
+            'evidence': [f'{name}:transport={v.get("transport")},explicit={v.get("explicit_protocol_rejection")}' for name, v in malformed.items()]}
 
         # Path/reparse test: create a directory junction to an outside directory, issue permit through it.
         outside = root / 'outside'; outside.mkdir()
