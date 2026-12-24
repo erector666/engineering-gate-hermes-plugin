@@ -1,7 +1,7 @@
 """Daemon-owned frozen acceptance specifications and append-only evidence."""
 import hashlib, json, os, sqlite3
 from pathlib import Path
-from .manifest import RequiredTest
+from .manifest import RequiredTest, validate_required_tests
 
 def canonical(value): return json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False)
 def digest_file(path):
@@ -29,6 +29,7 @@ class FrozenStore:
         for i,c in enumerate(cmds):
             files,bundle_digest,selectors=resolve_bundle(state.plan.workspace_root,c.argv,[o.target for o in state.plan.operations])
             tests.append({'test_id':'test-'+str(i+1),'criterion_ids':list(c.criterion_ids),'argv':list(c.argv),'timeout_seconds':c.timeout_seconds,'output_cap_bytes':c.output_cap_bytes,'test_file_digests':files,'adapter':'python-unittest','required_test_ids':list(selectors)}); bundle.extend(files); covered.update(c.criterion_ids)
+        validate_required_tests(tests)
         if len({x['test_id'] for x in tests})!=len(tests) or covered!=known: raise ValueError('required tests malformed or incomplete')
         bundle=sorted(set(tuple(x) for x in bundle)); payload={'task_id':str(state.task_id),'plan_revision':int(state.revision),'plan_digest':str(state.plan_digest),'acceptance_criteria':[list(x) for x in criteria],'required_tests':tests,'bundle_files':[list(x) for x in bundle],'bundle_digest':hashlib.sha256(canonical([list(x) for x in bundle]).encode()).hexdigest()}
         c=self.connect()

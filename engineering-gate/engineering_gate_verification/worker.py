@@ -3,7 +3,7 @@ import hashlib, json, os, pwd, grp, resource, selectors, socket, stat, struct, s
 from datetime import datetime, timezone
 from pathlib import Path
 from .snapshot import verify_snapshot
-from .manifest import _hash
+from .manifest import _hash, validate_required_tests
 from .adapters import validate as validate_adapter
 
 MAX_FRAME=2_000_000
@@ -95,6 +95,7 @@ def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
     fields={'task_id','plan_revision','plan_digest','snapshot_id','snapshot_tree_digest','acceptance_criteria','required_tests','bundle_files','bundle_digest','digest'}
     if type(m)is not dict or set(m)!=fields: raise ValueError('invalid manifest schema')
     if type(snapshot)is not str or type(job['output_path'])is not str or type(m['required_tests'])is not list: raise ValueError('invalid job values')
+    validate_required_tests(m['required_tests'])
     if _hash({k:v for k,v in m.items() if k!='digest'})!=m.get('digest'): raise ValueError('manifest digest mismatch')
     if _hash(m.get('bundle_files'))!=m.get('bundle_digest'): raise ValueError('acceptance bundle digest mismatch')
     tree={'path':snapshot,'snapshot_id':m['snapshot_id'],'tree_digest':m['snapshot_tree_digest']}
@@ -128,6 +129,7 @@ def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
             def limits():
                 resource.setrlimit(resource.RLIMIT_CPU,(min(t['timeout_seconds'],300),min(t['timeout_seconds'],300)))
                 resource.setrlimit(resource.RLIMIT_AS,(1024**3,1024**3)); resource.setrlimit(resource.RLIMIT_FSIZE,(t['output_cap_bytes'],t['output_cap_bytes']))
+                resource.setrlimit(resource.RLIMIT_CORE,(0,0))
                 resource.setrlimit(resource.RLIMIT_NOFILE,(32,32)); resource.setrlimit(resource.RLIMIT_NPROC,(64,64))
             spec=json.dumps({'root':root,'snapshot':str(Path(snapshot).resolve()),'argv':t['argv']},separators=(',',':'))
             command=[unshare,'-Urnmp','--kill-child=SIGKILL','--',sys.executable,'-m','engineering_gate_verification.sandbox_exec',spec]

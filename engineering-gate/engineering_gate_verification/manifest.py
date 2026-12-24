@@ -4,6 +4,28 @@ import hashlib,json,re
 from pathlib import Path
 from engineering_gate_core.workflow import canonical_plan_digest
 
+MAX_REQUIRED_TESTS=32
+MAX_TOTAL_TIMEOUT_SECONDS=900
+MAX_TOTAL_OUTPUT_CAP_BYTES=64_000_000
+
+def validate_required_tests(tests):
+    tests=tuple(tests)
+    if not tests or len(tests)>MAX_REQUIRED_TESTS: raise ValueError('invalid required test count')
+    ids=[]; timeout=0; output=0
+    for t in tests:
+        if isinstance(t,dict):
+            tid=t.get('test_id'); secs=t.get('timeout_seconds'); cap=t.get('output_cap_bytes')
+        else: tid=getattr(t,'test_id',None); secs=getattr(t,'timeout_seconds',None); cap=getattr(t,'output_cap_bytes',None)
+        if type(tid)is not str or not tid: raise ValueError('empty required test id')
+        ids.append(tid)
+        if type(secs)is not int or secs<1: raise ValueError('invalid timeout')
+        if type(cap)is not int or cap<1: raise ValueError('invalid output cap')
+        timeout+=secs; output+=cap
+    if len(set(ids))!=len(ids): raise ValueError('duplicate required test id')
+    if timeout>MAX_TOTAL_TIMEOUT_SECONDS: raise ValueError('total verification timeout cap exceeded')
+    if output>MAX_TOTAL_OUTPUT_CAP_BYTES: raise ValueError('total verification output cap exceeded')
+    return tests
+
 @dataclass(frozen=True)
 class RequiredTest:
     test_id:str
@@ -31,6 +53,8 @@ class VerificationManifest:
     bundle_files:tuple[tuple[str,str],...]
     bundle_digest:str
     digest:str
+    def __post_init__(self):
+        validate_required_tests(self.required_tests)
     def payload(self):
         return {'task_id':self.task_id,'plan_revision':self.plan_revision,'plan_digest':self.plan_digest,'snapshot_id':self.snapshot_id,'snapshot_tree_digest':self.snapshot_tree_digest,'acceptance_criteria':[list(x) for x in self.acceptance_criteria],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in self.required_tests],'bundle_files':[list(x) for x in self.bundle_files],'bundle_digest':self.bundle_digest}
 
@@ -56,8 +80,7 @@ def build_manifest(state,snapshot,required_tests=None):
         from .adapters import selectors
         from .bundle import resolve_bundle
         required_tests=tuple(RequiredTest('test-'+str(i+1),c.criterion_ids,c.argv,c.timeout_seconds,c.output_cap_bytes,tuple(tuple(x) for x in resolve_bundle(state.plan.workspace_root,c.argv,[o.target for o in state.plan.operations])[0]),'python-unittest',selectors(list(c.argv))) for i,c in enumerate(commands))
-    tests=tuple(required_tests)
-    if not tests or len({t.test_id for t in tests})!=len(tests): raise ValueError('missing or duplicate required test')
+    tests=validate_required_tests(required_tests)
     covered=set()
     for t in tests:
         if not set(t.criterion_ids)<=known: raise ValueError('unknown criterion')
