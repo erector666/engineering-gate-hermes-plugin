@@ -7,11 +7,11 @@ Release candidate identifier: `v1.0.0-rc.4` (proposal; no release tag yet)
 | Phase | Item | Status | Dependency / evidence |
 | --- | --- | --- | --- |
 | P0 | Master comparison and legacy audit | DONE | `MASTER_MERGE_READINESS.md` |
-| P0 | Prepare integration-to-master PR | DONE | GitHub PR open; pending explicit authorization |
-| P0 | Merge master + verify + remove integration branch | BLOCKED | Explicit merge authorization required |
-| P0 | Bring W3 onto updated authoritative baseline | PENDING | Master merge |
-| P1 | W3 native verification worker | PROOF EXISTS | `w3-native-verification` `d094c73`; not baseline |
-| P1 | W4 existing-harness integration | NOT STARTED | Requires master baseline + W3 |
+| P0 | Prepare integration-to-master PR | DONE | PR #2 merged; master `91c4cd7` |
+| P0 | Merge master + verify + remove integration branch | DONE | master synced; `integration/v5` removed local+remote; tags verified |
+| P0 | Bring W3 onto updated authoritative baseline | DONE | `w3-native-verification` merge `bd629a7`; W3 proof `14cf4d5` |
+| P1 | W3 native verification worker | PROOF VERIFIED | W3 proof on master baseline: `verified_w3_verification`; all capabilities verified |
+| P1 | W4 existing-harness integration | NOT STARTED | Requires W3 baseline |
 | P1 | W5 native install/service/upgrade/rollback/uninstall | NOT STARTED | W3–W4 |
 | P1 | W6 Windows security conformance/E2E | NOT STARTED | W3–W5 |
 | P2 | Harness-neutral human interaction contract | PROPOSAL ONLY | `docs/proposals/harness-native-intervention.md`; master merge |

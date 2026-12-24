@@ -1,14 +1,15 @@
 # Master merge readiness — Engineering Gate v1.0.0 baseline
 
-Status: **PR prepared for explicit merge authorization; master not merged**.
+Status: **merged and verified; master is the authoritative development baseline**.
 
 ## Branch comparison
 
 | Ref | SHA | Relationship to integration/v5 |
 | --- | --- | --- |
-| local `master` | `89916e7ea49914c99745fe637f9c45440ef165c7` | Ancestor; 0 commits outside integration/v5; 5 commits behind `origin/master` |
-| `origin/master` | `8c8dedb883c16e172c661bd4162a5256aab405a4` | Ancestor; 0 commits outside integration/v5 |
-| `integration/v5` | `b1bb7b3e45024b6b0cfcfbaa399a0ff64a76ff9d` | Integration baseline; 105 commits ahead of origin/master and 110 ahead of local master |
+| local `master` | `91c4cd772a6ebdf05c46f154463a71f670aa88ee` | Merged PR #2; contains `integration/v5` ancestry |
+| `origin/master` | `91c4cd772a6ebdf05c46f154463a71f670aa88ee` | Synced local match; authoritative baseline |
+| `integration/v5` | removed | Redundant after master merge; preserved in master ancestry/evidence |
+| `w3-native-verification` | `14cf4d5027b9ead7d14b4774432784858269e887` | Master merged at `bd629a7`; W3 proof verified on updated baseline |
 
 ### Unique legacy changes
 
