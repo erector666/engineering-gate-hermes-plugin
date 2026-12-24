@@ -47,9 +47,26 @@ python3 benchmarks/release/open_ended/run_open_ended.py \
   --output evidence/release/open-ended-pilot.json
 ```
 
+### Executed validation results
+
+- Release-validation suite: **27 passed** in 43.90s (`evidence/release/pytest-release-validation.txt`).
+- Full `tests` suite: **541 passed, 76 failed, 88 subtests passed** in
+  1715.98s (`evidence/release/pytest-full.txt`). Every failure is in the legacy
+  `tests/hermes_v0214/` suite and is caused by the unavailable reference
+  interpreter `/home/uss/.hermes/hermes-agent/venv/bin/python`. No test outside
+  that legacy suite failed. This is an environment limitation, not a green
+  full-suite result; no additional Hermes instance was installed on Nik's order.
+- Open-ended pilot: **PASS**, 2/2 tasks with hidden verification accepted and
+  COMPLETED, source `501c534704bac78a897c2c48e7b86614ffa02c50`, clean
+  (`evidence/release/open-ended-pilot.json`). Task costs/durations are recorded
+  in the raw JSON; this is a two-task pilot, not a statistical benchmark.
+- Targeted regression suites during remediation passed (for example
+  `tests/release_validation`, `tests/phase6`, `tests/phase7`, `tests/phase9`).
+
 The exact commands actually executed, their results, and any failures or skips
 must be recorded alongside the candidate before release acceptance. Do not
-treat this note as evidence that the commands passed.
+treat this note as evidence that the full suite is green; the legacy failures
+above remain an explicit condition.
 
 ## Acceptance boundary
 
