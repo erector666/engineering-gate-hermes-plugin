@@ -11,7 +11,7 @@ Release candidate identifier: `v1.0.0-rc.4` (proposal; no release tag yet)
 | P0 | Merge master + verify + remove integration branch | DONE | master synced; `integration/v5` removed local+remote; tags verified |
 | P0 | Bring W3 onto updated authoritative baseline | DONE | `w3-native-verification` merge `bd629a7`; W3 proof `14cf4d5` |
 | P1 | W3 native verification worker | PROOF VERIFIED | W3 proof on master baseline: `verified_w3_verification`; all capabilities verified |
-| P1 | W4 existing-harness integration | NOT STARTED | Requires W3 baseline |
+| P1 | W4 existing-harness integration | PARTIAL | Option A authorized; `w4-shared-authority` @ `bdaec62`: platform authority interface + POSIX backend; Windows backend/shared authority integration pending |
 | P1 | W5 native install/service/upgrade/rollback/uninstall | NOT STARTED | W3–W4 |
 | P1 | W6 Windows security conformance/E2E | NOT STARTED | W3–W5 |
 | P2 | Harness-neutral human interaction contract | PARTIAL | `p2-human-interaction` @ `2c8a915`: canonical request/decision/broker foundation; adapter wiring pending |
