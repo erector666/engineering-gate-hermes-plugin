@@ -61,38 +61,51 @@ class Authority:
     def apply(self,p):
         from engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
         from engineering_gate_core.workflow import mutation_argument_digest
+        def log(message):
+            try:
+                with (self.state/'service.log').open('a',encoding='utf-8') as f: f.write(message+'\n')
+            except Exception: pass
         try:
+            log('apply: start')
             validate_apply_payload(p); signed=SignedExecutionPermit(bytes.fromhex(p['permit']),bytes.fromhex(p['signature']))
             v=verify_execution_permit(signed,self.public,expected={'operation_kind':'write','target':p['target'],'workspace_identity':self.workspace,'argument_digest':mutation_argument_digest(p['content'])})
             self.ledger.begin(v['permit_id'])
+            log('apply: ledger reserved')
         except Exception as e: return {'ok':False,'error':str(e)[:160]}
         try:
             allowed=[self.sid,'S-1-5-18']+list(self.config.get('worker_sids',[]))
+            log('apply: creating worker pipe ' + self.config['worker_pipe'])
             srv=PipeServer(self.config['worker_pipe'],allowed,timeout_ms=5000); h=srv.accept()
+            log('apply: worker connected')
             try:
                 hello=recv_json(h,timeout=5)
                 if not exact(hello,{'type','version','client_nonce'}) or hello.get('type')!='worker.hello' or hello.get('version')!=1 or type(hello.get('client_nonce')) is not str or len(hello['client_nonce'])!=64:
                     raise ValueError('invalid worker hello')
+                log('apply: hello received')
                 peer=authenticate_client(h)
                 worker_sid=peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
                 if not peer.is_appcontainer or worker_sid not in self.config.get('worker_sids',[]):
                     raise ValueError('unauthorized worker identity')
+                log('apply: worker authenticated')
                 authority_nonce=secrets.token_hex(32)
                 challenge=challenge_payload(self.config['worker_pipe'],hello['client_nonce'],authority_nonce,self.sid,worker_sid)
                 send_json(h,{'challenge':challenge,'signature':protocol_sign(self.private,challenge)})
                 ready=recv_json(h,timeout=5)
                 if not exact(ready,{'type','version','client_nonce','authority_nonce'}) or ready.get('type')!='worker.ready' or ready.get('version')!=1 or ready.get('client_nonce')!=hello['client_nonce'] or ready.get('authority_nonce')!=authority_nonce:
                     raise ValueError('invalid worker ready')
+                log('apply: ready received')
                 envelope=dispatch_payload(hello['client_nonce'],authority_nonce,p['permit'],p['signature'],p['target'],p['content'])
                 send_json(h,{'envelope':envelope,'dispatch_signature':protocol_sign(self.private,envelope)})
                 reply=recv_json(h,timeout=10)
                 validate_result(reply,hello['client_nonce'],authority_nonce,v['permit_id'],p['content'])
+                log('apply: result validated')
             finally:
                 h.Close()
             status='CONSUMED_UNCERTAIN' if reply.get('uncertain') else 'CONSUMED'
             self.ledger.finish(v['permit_id'],status,detail='worker response')
             return {'ok':bool(reply.get('ok')),'digest':reply.get('digest',''),'permit_id':v['permit_id'],'uncertain':status=='CONSUMED_UNCERTAIN'}
-        except Exception:
+        except Exception as exc:
+            log('apply: error ' + type(exc).__name__ + ': ' + str(exc)[:250])
             self.ledger.finish(v['permit_id'],'CONSUMED_UNCERTAIN',detail='worker outcome uncertain')
             return {'ok':False,'digest':'','permit_id':v['permit_id'],'uncertain':True}
     def serve(self,pipe_name,stop_event=None):
