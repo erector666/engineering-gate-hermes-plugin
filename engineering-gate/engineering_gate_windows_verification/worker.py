@@ -223,7 +223,9 @@ def main(argv=None):
         result = execute_job(job)
         document = {'ok': True, 'result': result}
     except Exception as exc:
-        document = {'ok': False, 'error_type': type(exc).__name__, 'error': str(exc)[:300]}
+        import traceback
+        document = {'ok': False, 'error_type': type(exc).__name__, 'error': str(exc)[:300],
+                    'traceback': traceback.format_exc()[-2000:]}
     output.write_text(json.dumps(document, sort_keys=True), encoding='utf-8')
     return 0 if document.get('ok') else 1
 
