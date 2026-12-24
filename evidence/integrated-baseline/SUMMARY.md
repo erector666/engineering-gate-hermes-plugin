@@ -21,9 +21,11 @@ Tested code commit: `d75b403346859742cf9e34e20eba5659300094c6`
 - Claude Code live lifecycle: **1 passed**; raw `claude-code-live.log`.
 - Dashboard D4 + oversight targeted (on integrated dashboard candidate):
   **29 passed**; raw `evidence/dashboard-d4/pytest-integrated-d4.log`.
-- Real governed daemon/worker/verifier session: task `dashboard-real-task`
-  reached `verifying` with accepted verification evidence; raw
-  `evidence/dashboard-real-session/real-governed-session.json`.
+- Real governed daemon/worker/verifier/reviewer session: task
+  `dashboard-real-task` completed the full lifecycle to `completed` with
+  signed plan/result reviewer decisions, accepted verification evidence and
+  handoff; `dashboard-blocked-task` produced a persisted `EXPIRED_ATTEMPT`
+  blocked operation; raw `evidence/dashboard-real-session/real-governed-session.json`.
 
 ## Failure history preserved
 

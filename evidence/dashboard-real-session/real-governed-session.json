@@ -1,17 +1,21 @@
 {
-  "root": "/tmp/eg-dashboard-real-ul8reouv",
+  "root": "/tmp/eg-dashboard-real-rd23w9oj",
   "task_id": "dashboard-real-task",
   "state": {
-    "state": "verifying",
-    "revision": 1
+    "state": "completed",
+    "revision": 1,
+    "handoff": true,
+    "verification": 1
   },
+  "blocked_task": "dashboard-blocked-task",
+  "expired_attempt_ok": false,
   "read_model": {
-    "as_of": "2026-12-24T19:55:33Z",
+    "as_of": "2026-12-24T22:23:37Z",
     "availability": "available",
-    "digest": "df8a796d7fc82d5dc32841015abdbb1ed7e3012491cc04a370a1ff3991a10949",
+    "digest": "8dbb724435d9f7c35c2786f6202329fde884c3a0f3e0c0f7bfc01d5c4656eefc",
     "error": null,
-    "indexed_at": 1798142133.5316145,
-    "item_count": 1,
+    "indexed_at": 1798151017.6821074,
+    "item_count": 2,
     "items": [
       {
         "handoff": null,
@@ -24,54 +28,133 @@
           "plan_review",
           "awaiting_approval",
           "awaiting_approval",
-          "approved",
-          "implementing",
-          "verifying"
+          "approved"
         ],
-        "objective": "Real governed dashboard session",
-        "plan_digest": "18255cddac4e37743fa9c88479d99287afb2148841e67a591f44a85af3785422",
+        "objective": "Expired approval demonstration",
+        "plan_digest": "3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd",
         "requester_subject": "dashboard-agent",
         "revision": 1,
-        "state": "verifying",
+        "state": "approved",
+        "task_id": "dashboard-blocked-task"
+      },
+      {
+        "handoff": {
+          "evidence_ids": [
+            "plan:3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd",
+            "verification:88ee71afc5ec7ee78d399f87c72f712eaf0e3b9572e583c18c0e6da5412be302",
+            "result-review:3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd"
+          ],
+          "summary": "Completed verified task dashboard-real-task"
+        },
+        "history": [
+          "intake",
+          "inspect",
+          "analyze",
+          "plan",
+          "blast_radius",
+          "plan_review",
+          "awaiting_approval",
+          "awaiting_approval",
+          "approved",
+          "implementing",
+          "verifying",
+          "handoff",
+          "completed"
+        ],
+        "objective": "Real governed dashboard session",
+        "plan_digest": "3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd",
+        "requester_subject": "dashboard-agent",
+        "revision": 1,
+        "state": "completed",
         "task_id": "dashboard-real-task"
       }
     ],
-    "last_good_as_of": "2026-12-24T19:55:33Z",
+    "last_good_as_of": "2026-12-24T22:23:37Z",
     "source_consistency": "stores are read independently; not a globally atomic snapshot",
     "source_contract_version": "oversight-read-contract-v1"
   },
+  "blocked_view": [
+    {
+      "actor_id": "65534",
+      "at": "2026-12-24T22:23:36Z",
+      "coverage": "derived from persisted audits; cannot include denied requests the authority never persisted",
+      "event_id": "7dd621ce9aa0d500afd2f924d2edfdca",
+      "event_type": "EXPIRED_ATTEMPT",
+      "opaque_id": "aea6f6a0ccf8c1ba1fa1589a9640a258",
+      "outcome": "EXPIRED_ATTEMPT",
+      "reason_code": "receipt expired before consumption",
+      "task_id": "dashboard-blocked-task"
+    }
+  ],
   "token": "real-dashboard-token",
-  "state_dir": "/tmp/eg-dashboard-real-ul8reouv/dashboard-state",
-  "authority_socket": "/tmp/eg-dashboard-real-ul8reouv/engineering-gate-run/gate.sock",
+  "state_dir": "/tmp/eg-dashboard-real-rd23w9oj/dashboard-state",
+  "authority_socket": "/tmp/eg-dashboard-real-rd23w9oj/engineering-gate-run/gate.sock",
   "verified": {
     "accepted": true,
-    "manifest_digest": "0fc85395bfc40bf4e6ab92f968ef00fdfbe7144ca644bbfc2234320ddd6f1e08",
+    "manifest_digest": "3e0f36b39c6402b922f476a30e9c72950057e051abd6bc3f6904b86fec40718e",
     "reason": "accepted",
-    "snapshot_id": "snapshot-0ad36b5bb4dc48649315b02f56acffc7"
+    "snapshot_id": "snapshot-681e9af8ca1546b9a0a98467773dc306"
   },
-  "oversight_check": {
-    "code": "ok",
-    "data": {
-      "as_of": "2026-12-24T19:55:25Z",
-      "availability": {
-        "reason": null,
-        "status": "available"
-      },
-      "contract_version": "oversight-read-contract-v1",
-      "items": [],
-      "page": {
-        "has_more": false,
-        "limit": 50,
-        "offset": 0,
-        "returned": 0,
-        "total": 0
-      },
-      "source_consistency": "stores are read independently; not a globally atomic snapshot",
-      "view": "lifecycle"
+  "reviewer_decisions": [
+    {
+      "classification": "verified",
+      "evidence_digest": "0d4e01eed0362ce44d428fdeb6bc7343891a522e60013d5ce5613d1e911bc225",
+      "findings": [],
+      "key_id": "dash-review-key",
+      "milestone": "plan_review",
+      "payload_digest": "22776bde8f215d5e512e24c65bf674fec58ab49f7ce13241e3bdf08c68e564e7",
+      "plan_digest": "3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd",
+      "plan_revision": 1,
+      "policy_version": "phase6-review-v1",
+      "review_id": "1e5e718a34df4f17a934b8e561a8b5cc",
+      "reviewed_at": "2026-12-24T22:23:18Z",
+      "reviewer_id": "dashboard-reviewer",
+      "reviewer_provider": "test-backend",
+      "risk_level": "critical",
+      "signed_evidence_status": "verified",
+      "snapshot_tree_digest": "31edfa0284a6a90d95b634f73ba8fdc662c164180df1192ec14aea4665a6f874",
+      "task_id": "dashboard-blocked-task",
+      "verdict": "approve"
     },
-    "error": null,
-    "ok": true,
-    "request_id": "dash-oversight-check",
-    "version": 1
-  }
+    {
+      "classification": "verified",
+      "evidence_digest": "0d4e01eed0362ce44d428fdeb6bc7343891a522e60013d5ce5613d1e911bc225",
+      "findings": [],
+      "key_id": "dash-review-key",
+      "milestone": "plan_review",
+      "payload_digest": "aae3730aaa548b6b146324eca48343f9298f72d155e3c89bebdd42c2545d5d01",
+      "plan_digest": "3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd",
+      "plan_revision": 1,
+      "policy_version": "phase6-review-v1",
+      "review_id": "d7ae296f02b849768673320d9c55e83b",
+      "reviewed_at": "2026-12-24T22:22:55Z",
+      "reviewer_id": "dashboard-reviewer",
+      "reviewer_provider": "test-backend",
+      "risk_level": "critical",
+      "signed_evidence_status": "verified",
+      "snapshot_tree_digest": "73a0ec407cd04231bc343938d1779a47705eff4ee6abde87f89cd2061c5d5b17",
+      "task_id": "dashboard-real-task",
+      "verdict": "approve"
+    },
+    {
+      "classification": "verified",
+      "evidence_digest": "19f7ec17d8419d089f09864443b064f961e57b1836cf9c5d14aa09cc3833a7f7",
+      "findings": [],
+      "key_id": "dash-review-key",
+      "milestone": "result_review",
+      "payload_digest": "ef5532df8a53965618a090859eeade55e0bf3eb509d23638dc9d77a42fb3ed63",
+      "plan_digest": "3f203765fb2c818a736bd03c9ab2436f8843e1356b0588bf2501f681b5942efd",
+      "plan_revision": 1,
+      "policy_version": "phase6-review-v1",
+      "review_id": "db1291c1b23d49649547fa5b636ade5c",
+      "reviewed_at": "2026-12-24T22:23:07Z",
+      "reviewer_id": "dashboard-reviewer",
+      "reviewer_provider": "test-backend",
+      "risk_level": "critical",
+      "signed_evidence_status": "verified",
+      "snapshot_tree_digest": "31edfa0284a6a90d95b634f73ba8fdc662c164180df1192ec14aea4665a6f874",
+      "task_id": "dashboard-real-task",
+      "verdict": "pass"
+    }
+  ]
 }

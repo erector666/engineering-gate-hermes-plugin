@@ -54,8 +54,10 @@ under `evidence/dashboard-d4/` and the real governed session under
   accepted verification, handoff completed, hardened verifier unit).
 - Packaging install/upgrade/rollback/uninstall + Phase 9 conformance: 7 passed;
   Claude Code live lifecycle: 1 passed.
-- Dashboard D4/oversight targeted: 29 passed; real governed session reached
-  `verifying` with accepted verification evidence.
+- Dashboard D4/oversight targeted: 29 passed; real governed session completed
+  the full lifecycle to `completed` with signed plan/result reviewer decisions,
+  accepted verification evidence, handoff, and a real persisted expired-approval
+  blocked operation; authoritative daemon read model verified.
 - Raw evidence and failure history: `evidence/integrated-baseline/SUMMARY.md`.
 
 ## Known limitations and boundaries
