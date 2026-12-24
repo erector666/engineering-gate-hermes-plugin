@@ -66,7 +66,16 @@ class Worker:
             return {'ok':False,'digest':'','permit_id':value['permit_id'],'uncertain':True}
     def serve(self,pipe,stop_event=None,max_connections=None):
         from .windows_ipc import PipeClient
-        handled=0
+        handled=0; errors=0
+        def log_error(exc):
+            nonlocal errors
+            errors+=1
+            if errors<=10:
+                try:
+                    with (self.ledger.path.parent/'worker-runtime.log').open('a',encoding='utf-8') as f:
+                        f.write(f'{time.time():.3f} {type(exc).__name__}: {str(exc)[:300]}\n')
+                except Exception:
+                    pass
         while (stop_event is None or not stop_event.is_set()) and (max_connections is None or handled<max_connections):
             h=None
             try:
@@ -98,7 +107,8 @@ class Worker:
                         'uncertain':bool(result.get('uncertain'))}
                 send_json(h,result)
                 handled+=1
-            except Exception:
+            except Exception as exc:
+                log_error(exc)
                 time.sleep(0.05)
             finally:
                 if h:

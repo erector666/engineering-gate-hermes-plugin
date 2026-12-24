@@ -732,7 +732,7 @@ def main():
             if ptr: ole.CoTaskMemFree(ptr)
         try:
             diag = {}
-            log_paths = [('worker_log', root / 'worker-state' / 'worker.log'), ('authority_log', root / 'authority.log')]
+            log_paths = [('worker_log', root / 'worker-state' / 'worker.log'), ('authority_log', root / 'authority.log'), ('worker_runtime_log', root / 'worker-state' / 'worker-runtime.log')]
             if a.authority_mode == 'scm':
                 log_paths.append(('service_log', root / 'state' / 'service.log'))
             for key, path in log_paths:
