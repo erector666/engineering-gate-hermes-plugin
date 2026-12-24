@@ -82,8 +82,7 @@ class PI(ctypes.Structure):
 
 def start_appcontainer(k, exe, sidptr, args, cwd, restricted=False):
     size = ctypes.c_size_t()
-    if not k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size)):
-        raise ctypes.WinError(ctypes.get_last_error())
+    k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
     buf = ctypes.create_string_buffer(size.value)
     if not k.InitializeProcThreadAttributeList(buf, 1, 0, ctypes.byref(size)):
         raise ctypes.WinError(ctypes.get_last_error())
@@ -750,7 +749,17 @@ def main():
 
     cleanup_ok = (report['cleanup']['root_removed'] and all(x['ok'] for x in report['cleanup']['profiles'])
                   and report['cleanup'].get('service_removed', True) and report['cleanup'].get('pth_removed', True))
-    if report['capabilities'] and all(v.get('status') == 'verified' for v in report['capabilities'].values()) and cleanup_ok:
+    expected_capabilities = {'privilege_inheritance','crash_uncertain_replay','state_acl_denies_appcontainers',
+        'workspace_builder_read_only','adapter_bypass_denied','authority_worker_pipeline','mutual_ipc_auth',
+        'pipe_impersonation','request_response_substitution','permit_authorization_and_replay','malformed_frames',
+        'path_escape_and_reparse','profiles_and_distinct_sids'}
+    if a.authority_mode == 'scm':
+        expected_capabilities.add('scm_service_isolation')
+    else:
+        expected_capabilities.add('scm_elevation_limitation')
+    capabilities_complete = (set(report['capabilities']) == expected_capabilities and
+        all(v.get('status') == 'verified' for v in report['capabilities'].values()))
+    if not report.get('error') and capabilities_complete and cleanup_ok:
         if a.authority_mode == 'scm':
             report['overall_status'] = 'verified_scm_service'
         else:
