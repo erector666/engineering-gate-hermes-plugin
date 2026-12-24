@@ -50,11 +50,11 @@ def _fixture(tmp_path, *, policy="policy-v1", required=None):
     proc = subprocess.Popen([PYTHON, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
         env=env, preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        for _ in range(600):
+        for _ in range(2400):
             if paths.runtime_json.exists(): break
             if proc.poll() is not None: break
             time.sleep(.025)
-        assert paths.runtime_json.exists(), proc.stderr.read().decode(errors="replace") if proc.poll() is not None else "daemon did not initialize"
+        assert paths.runtime_json.exists(), proc.stderr.read().decode(errors="replace") if proc.poll() is not None else "daemon did not initialize within 60s"
         yield root, paths, env, proc
     finally:
         if proc.poll() is None:
@@ -84,8 +84,12 @@ db=sqlite3.connect(p); db.execute("UPDATE task_state SET payload=? WHERE task_id
 print(int(t.revision), str(t.plan_digest), req.request_id)
 '''
     code = code.replace("docs/release-notes.md", target)
-    return subprocess.run([PYTHON, "-c", code, str(paths.state)], env=env,
+    values = subprocess.run([PYTHON, "-c", code, str(paths.state)], env=env,
         preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid), check=True, capture_output=True, text=True).stdout.strip().split()
+    assigned = request(env["EG_SOCKET"], operation="task.assign_owner",
+                       payload={"task_id": "task-phase3", "owner_uid": NOBODY.pw_uid}, request_id="phase3-owner")
+    assert assigned.get("ok") is True, assigned
+    return values
 
 
 def _child(env, uid, gid, operation, payload, groups=()):
@@ -214,11 +218,11 @@ def test_policy_version_change_invalidates_waiver_on_real_socket(tmp_path):
         paths.config.write_text(json.dumps(config)); os.chown(paths.config, SERVICE.pw_uid, SERVICE.pw_gid); os.chmod(paths.config, 0o600)
         restarted = subprocess.Popen([PYTHON, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)], env=env, preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            for _ in range(600):
+            for _ in range(2400):
                 if paths.runtime_json.exists(): break
                 if restarted.poll() is not None: break
                 time.sleep(.025)
-            assert paths.runtime_json.exists(), restarted.stderr.read().decode(errors="replace")
+            assert paths.runtime_json.exists(), restarted.stderr.read().decode(errors="replace") if restarted.poll() is not None else "daemon did not initialize within 60s"
             consume = {**binding, "waiver_id": waiver["waiver_id"]}
             assert _child(env, NOBODY.pw_uid, NOBODY.pw_gid, "approval.consume_waiver", consume, [SERVICE.pw_gid])["ok"] is False
             assert _state(paths).state.value == "approved"

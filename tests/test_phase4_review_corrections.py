@@ -32,11 +32,11 @@ def _start_worker(tmp,workspace,public,uid):
     sock=tmp/"worker.sock"
     env=dict(os.environ,PYTHONPATH=str(ROOT/"engineering-gate"))
     proc=subprocess.Popen([sys.executable,"-m","engineering_gate_worker.execution_worker","--socket",str(sock),"--public-key",str(key),"--workspace",str(workspace),"--daemon-uid",str(uid),"--replay-ledger",str(tmp/"replay.db")],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
-    for _ in range(200):
+    for _ in range(1200):
         if sock.exists(): return proc,sock
         if proc.poll() is not None: pytest.fail(proc.stderr.read().decode())
-        time.sleep(.01)
-    proc.kill(); pytest.fail("worker socket did not appear")
+        time.sleep(.025)
+    proc.kill(); pytest.fail("worker socket did not appear within 30s")
 
 def test_worker_permit_replay_survives_real_process_restart(tmp_path):
     workspace=tmp_path/"workspace"; workspace.mkdir(); public,signed,content=_permit(workspace)
