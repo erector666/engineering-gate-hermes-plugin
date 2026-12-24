@@ -42,9 +42,21 @@ Linux packaging/stack evidence is recorded under `evidence/release-alpha/` and
 `docs/release/STARTUP_RELIABILITY_INVESTIGATION.md`; Windows W0-W2 evidence is
 under `evidence/w0/` and `evidence/windows-w1-w2/`; dashboard D4 evidence is
 under `evidence/dashboard-d4/` and the real governed session under
-`evidence/dashboard-real-session/`. Raw final integrated regression output and
-exact tested SHA are recorded under `evidence/integrated-baseline/` when the
-acceptance run completes.
+`evidence/dashboard-real-session/`.
+
+## Recorded validation (tested code commit `d75b403`)
+
+- Full supported regression: **552 passed, 88 subtests passed** in 1343.62s.
+- Windows W0 native proof: verified all 8 capabilities; cleanup verified.
+- Windows W1/W2 elevated SCM proof on `d75b403`: `verified_scm_service`; all
+  capabilities verified; cleanup complete.
+- Linux packaged stack: **PASS** (semantic plan/result review, worker write,
+  accepted verification, handoff completed, hardened verifier unit).
+- Packaging install/upgrade/rollback/uninstall + Phase 9 conformance: 7 passed;
+  Claude Code live lifecycle: 1 passed.
+- Dashboard D4/oversight targeted: 29 passed; real governed session reached
+  `verifying` with accepted verification evidence.
+- Raw evidence and failure history: `evidence/integrated-baseline/SUMMARY.md`.
 
 ## Known limitations and boundaries
 
