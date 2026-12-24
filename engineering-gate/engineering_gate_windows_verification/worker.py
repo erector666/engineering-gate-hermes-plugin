@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,45 +62,19 @@ def _marker_status(job, manifest):
                                               plan_digest=manifest['plan_digest'])
 
 
-def _read_stream(stream, state, lock, cap):
-    reader = getattr(stream, 'read', None)
-    if reader is None:
-        return
-    try:
-        while True:
-            chunk = stream.read(4096)
-            if not chunk:
-                break
-            if type(chunk) is not bytes:
-                chunk = chunk.encode('utf-8', 'replace')
-            with lock:
-                state['total'] += len(chunk)
-                state['hash'].update(chunk)
-                room = cap - len(state['retained'])
-                if room > 0:
-                    state['retained'].extend(chunk[:room])
-    except Exception:
-        pass
-    finally:
-        try:
-            stream.close()
-        except Exception:
-            pass
-
-
 def _run_one(test, manifest, snapshot, outdir, limits, job_doc):
     started = _utc()
     job = create_job(memory_bytes=limits['memory_bytes'],
                      active_process_limit=limits['active_process_limit'],
                      cpu_timeout_seconds=min(limits['cpu_timeout_seconds'], test['timeout_seconds']))
-    process = None
     proc = None
-    stdout_state = {'total': 0, 'retained': bytearray(), 'hash': hashlib.sha256()}
-    stderr_state = {'total': 0, 'retained': bytearray(), 'hash': hashlib.sha256()}
-    lock = threading.Lock()
     timed = False
     over = False
     cancelled = False
+    nonce = uuid.uuid4().hex
+    stdout_path = outdir / ('.w3-stdout-' + nonce + '.log')
+    stderr_path = outdir / ('.w3-stderr-' + nonce + '.log')
+    stdin_path = outdir / ('.w3-stdin-' + nonce + '.dat')
     try:
         if _marker_status(job_doc, manifest):
             return {'test_id': test['test_id'], 'exit_code': None, 'timed_out': False,
@@ -116,48 +91,46 @@ def _run_one(test, manifest, snapshot, outdir, limits, job_doc):
                'PATH': runtime_dir + os.pathsep + r'C:\Windows\System32' + os.pathsep + r'C:\Windows',
                'PYTHONPATH': str(snapshot), 'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1',
                'PYTHONIOENCODING': 'utf-8', 'TEMP': str(outdir), 'TMP': str(outdir), 'HOME': str(outdir)}
-        proc = subprocess.Popen(list(test['argv']), cwd=str(snapshot), env=env,
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        try:
-            if proc.stdin is not None:
-                proc.stdin.close()
-            assign(job, proc._handle)
-        except Exception:
-            proc.kill(); proc.wait(); raise
-        threads = [threading.Thread(target=_read_stream, args=(proc.stdout, stdout_state, lock, test['output_cap_bytes']), daemon=True),
-                   threading.Thread(target=_read_stream, args=(proc.stderr, stderr_state, lock, test['output_cap_bytes']), daemon=True)]
-        for th in threads:
-            th.start()
-        deadline = time.monotonic() + test['timeout_seconds']
-        while True:
-            if _marker_status(job_doc, manifest):
-                cancelled = True
+        stdin_path.write_bytes(b'')
+        with open(stdin_path, 'rb') as stdin_f, open(stdout_path, 'wb') as stdout_f, open(stderr_path, 'wb') as stderr_f:
+            proc = subprocess.Popen(list(test['argv']), cwd=str(snapshot), env=env,
+                                    stdin=stdin_f, stdout=stdout_f, stderr=stderr_f,
+                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            try:
+                assign(job, proc._handle)
+            except Exception:
+                proc.kill(); proc.wait(); raise
+            deadline = time.monotonic() + test['timeout_seconds']
+            while True:
+                if _marker_status(job_doc, manifest):
+                    cancelled = True
+                    terminate(job)
+                    break
+                if time.monotonic() > deadline:
+                    timed = True
+                    terminate(job)
+                    break
+                total = stdout_path.stat().st_size + stderr_path.stat().st_size
+                if total > test['output_cap_bytes']:
+                    over = True
+                    terminate(job)
+                    break
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
                 terminate(job)
-                break
-            if time.monotonic() > deadline:
-                timed = True
-                terminate(job)
-                break
-            with lock:
-                total = stdout_state['total'] + stderr_state['total']
-            if total > test['output_cap_bytes']:
-                over = True
-                terminate(job)
-                break
-            if proc.poll() is not None:
-                break
-            time.sleep(0.05)
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            terminate(job)
-            proc.kill(); proc.wait(timeout=5)
-        for th in threads:
-            th.join(timeout=5)
+                proc.kill(); proc.wait(timeout=5)
+        stdout_bytes = stdout_path.read_bytes()
+        stderr_bytes = stderr_path.read_bytes()
+        stdout_state = {'hash': hashlib.sha256(stdout_bytes), 'retained': stdout_bytes[:test['output_cap_bytes']]}
+        stderr_state = {'hash': hashlib.sha256(stderr_bytes), 'retained': stderr_bytes[:test['output_cap_bytes']]}
         transcript = bytes(stderr_state['retained']).decode('utf-8', 'replace')
         evidence = validate_adapter(test['adapter'], test['test_id'], test['argv'], transcript)
-        summary = bytes(stderr_state['retained'] + stdout_state['retained'])[:512].decode('utf-8', 'replace')
+        summary_bytes = (bytes(stderr_state['retained'] + stdout_state['retained']))[:512]
+        summary = summary_bytes.decode('utf-8', 'replace')
         result = {'test_id': test['test_id'], 'exit_code': proc.returncode,
                   'timed_out': timed, 'output_over_cap': over, 'cancelled': cancelled,
                   'stdout_digest': stdout_state['hash'].hexdigest(),
@@ -175,6 +148,11 @@ def _run_one(test, manifest, snapshot, outdir, limits, job_doc):
         if proc is not None and proc.poll() is None:
             try:
                 proc.kill()
+            except Exception:
+                pass
+        for p in (stdout_path, stderr_path, stdin_path):
+            try:
+                p.unlink()
             except Exception:
                 pass
 
