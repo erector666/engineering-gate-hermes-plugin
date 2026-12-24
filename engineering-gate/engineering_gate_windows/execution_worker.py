@@ -70,7 +70,7 @@ class Worker:
         def log_error(exc):
             nonlocal errors
             errors+=1
-            if errors<=10:
+            if errors<=200:
                 try:
                     with (self.ledger.path.parent/'worker-runtime.log').open('a',encoding='utf-8') as f:
                         f.write(f'{time.time():.3f} pipe={pipe!r} {type(exc).__name__}: {str(exc)[:300]}\n')
