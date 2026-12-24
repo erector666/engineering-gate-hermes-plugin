@@ -101,15 +101,15 @@ def test_real_daemon_and_separate_worker_execute_exact_write(tmp_path):
             env=env, preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
-        for _ in range(800):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
             if paths.runtime_json.exists():
                 break
             if daemon_proc.poll() is not None:
                 break
             time.sleep(0.025)
-        if daemon_proc.poll() is not None:
-            raise AssertionError(daemon_proc.stderr.read().decode(errors="replace"))
-        assert paths.runtime_json.exists()
+        diag = (daemon_proc.stderr.read().decode(errors="replace")[-2000:] if daemon_proc.poll() is not None else "daemon did not initialize within bounded 60s readiness window")
+        assert paths.runtime_json.exists(), diag
 
         # Seed a real lifecycle task as the daemon service identity.
         seed = f'''

@@ -1,0 +1,5 @@
+{
+  "error": "RuntimeError(\"daemon health unavailable: IpcUnavailableError('daemon socket is unavailable')\")",
+  "measured": false,
+  "status": "FAIL"
+}

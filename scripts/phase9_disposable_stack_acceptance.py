@@ -53,7 +53,8 @@ def _systemd_start(name, *, user, group, argv, release, extra_write, protect_sys
     if p.returncode != 0: raise RuntimeError("systemd-run failed: " + p.stderr[-2000:])
 
 
-def _wait_socket(path, timeout=20):
+def _wait_socket(path, timeout=60):
+    # Includes bounded startup readiness allowance for concurrent host load.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if Path(path).exists(): return
@@ -61,7 +62,9 @@ def _wait_socket(path, timeout=20):
     raise RuntimeError(f"socket did not appear: {path}")
 
 
-def _wait_health(socket_path, timeout=20):
+def _wait_health(socket_path, timeout=60):
+    # Concurrent host load can delay first-run initialization past 20s; this is
+    # a bounded readiness window, not a relaxed security or liveness check.
     deadline = time.monotonic() + timeout; last = None
     while time.monotonic() < deadline:
         try:

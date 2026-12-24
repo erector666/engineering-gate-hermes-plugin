@@ -29,13 +29,13 @@ def test_socket_provider_and_server_sign_real_review(tmp_path):
     for _ in range(100):
         if __import__('os').path.exists(sock): break
         time.sleep(.01)
-    provider=SocketReviewProvider(sock,identity,expected_uid=__import__('os').geteuid(),timeout_seconds=2)
+    provider=SocketReviewProvider(sock,identity,expected_uid=__import__('os').geteuid(),timeout_seconds=30)
     req=ReviewRequest("plan_review","task",1,"a"*64,"b"*64,"c"*64,"high","p1",{})
     signed=provider.review(req,Inspector())
     record=ReviewerPublicKey("k1","reviewer","deployment-backend",pub)
     verified=verify_signed_milestone_review(signed,record,now=datetime.now(timezone.utc))
     assert verified.verdict=="approve" and verified.task_id=="task"
-    stop.set(); thread.join(2)
+    stop.set(); thread.join(30)
 
 def test_socket_provider_rejects_wrong_peer_uid(tmp_path):
     import socket

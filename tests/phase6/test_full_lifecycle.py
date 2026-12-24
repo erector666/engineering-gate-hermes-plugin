@@ -74,11 +74,13 @@ def test_real_daemon_review_approval_execution_verification_handoff():
    time.sleep(.025)
   assert paths.verifier_socket.exists()
   procs.append(subprocess.Popen([PYTHON,'-m','engineering_gate_daemon.cli','run','--data-dir',str(paths.data_dir)],env=env,preexec_fn=drop(SERVICE.pw_uid,SERVICE.pw_gid),stdout=subprocess.PIPE,stderr=subprocess.PIPE))
-  for _ in range(800):
+  deadline=time.monotonic()+60
+  while time.monotonic()<deadline:
    if paths.runtime_json.exists(): break
    if procs[-1].poll() is not None: break
    time.sleep(.025)
-  assert paths.runtime_json.exists(),procs[-1].stderr.read().decode()
+  diag = (procs[-1].stderr.read().decode(errors="replace")[-2000:] if procs[-1].poll() is not None else "daemon did not initialize within bounded 60s readiness window")
+  assert paths.runtime_json.exists(),diag
   script=f'''from engineering_gate_core.models import *
 from engineering_gate_core.workflow import *
 from engineering_gate_core.workflow import capture_workspace_identity

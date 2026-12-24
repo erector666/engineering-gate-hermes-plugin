@@ -1,0 +1,45 @@
+........................................................................ [ 13%]
+........................................................................ [ 26%]
+............................................................. [ 37%]
+........................................................................ [ 50%]
+..........F............................................................. [ 63%]
+..................................................................................................... [ 81%]
+......................................................................................................         [100%]
+=================================== FAILURES ===================================
+_______________ test_concurrent_daemon_startup_is_single_writer ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-674/test_concurrent_daemon_startup0')
+
+    def test_concurrent_daemon_startup_is_single_writer(tmp_path):
+        root = service_root()
+        try:
+            paths = DaemonPaths(root / "data")
+            provision(paths)
+            public_repo, python, env = service_repo(root)
+            first = start_daemon(paths, env, python)
+            second = start_daemon(paths, env, python)
+            try:
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    running = [p for p in (first, second) if p.poll() is None]
+                    if len(running) == 1:
+                        status = Daemon(paths).status()
+                        if status["running"] and status["pid"] == running[0].pid:
+                            break
+                    time.sleep(0.05)
+                running = [p for p in (first, second) if p.poll() is None]
+                assert len(running) == 1, [
+                    (p.poll(), p.stderr.read().decode(errors="replace") if p.poll() is not None else "")
+                    for p in (first, second)
+                ]
+                winner = running[0]
+                loser = second if winner is first else first
+                assert loser.poll() not in (None, 0)
+                status = Daemon(paths).status()
+>               assert status["running"] is True and status["pid"] == winner.pid
+E               assert (False is True)
+
+tests/test_phase2_remediation.py:154: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_phase2_remediation.py::test_concurrent_daemon_startup_is_single_writer
+1 failed, 551 passed, 88 subtests passed in 1872.79s (0:31:12)

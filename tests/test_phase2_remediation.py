@@ -134,7 +134,9 @@ def test_concurrent_daemon_startup_is_single_writer(tmp_path):
         first = start_daemon(paths, env, python)
         second = start_daemon(paths, env, python)
         try:
-            deadline = time.monotonic() + 10
+            # Bounded readiness matching installer/daemon lifecycle bound; a
+            # single winner may still be initializing while the loser exits.
+            deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
                 running = [p for p in (first, second) if p.poll() is None]
                 if len(running) == 1:

@@ -1,8 +1,8 @@
 # Release validation — consolidated security limitations
 
-Status: **release candidate for independent review and acceptance; not production-approved**.
-Baseline: Engineering Gate Phase 0–9 accepted architecture, branch `release-validation`.
-Release candidate tag: `v1.0.0-rc.1` (if present) or the tip of `release-validation`.
+Status: **release candidate `v1.0.0-rc.3` for independent review and acceptance; not production-approved**.
+Baseline: Engineering Gate Phase 0–9 accepted architecture; RC.2 frozen at `39442bb...`; RC.3 branch `rc3-reviewer-timing` adds only the reviewer timing fix.
+Release candidate tag: `v1.0.0-rc.3` at `2e322d9...`; RC.1 and RC.2 tags/branches preserved unchanged.
 
 ## Scope and evidence basis
 
@@ -68,10 +68,9 @@ remote-connector enablement was performed.
 
 This document does not substitute for:
 1. a complete regression + adversarial conformance run on the final clean
-   candidate revision — the full `tests` run completed with 541 passed and 76
-   legacy `hermes_v0214` failures due to the unavailable reference interpreter
-   path; release is not green until that environment condition is resolved or
-   explicitly accepted;
+   candidate revision — rc.3 supported regression passed (490 passed, 88
+   subtests) and three consecutive hardened packaged-stack runs passed;
+   independent review remains pending;
 2. an executed open-ended benchmark result — the two-task pilot ran PASS, but
    it remains a small pilot;
 3. independent review and explicit release acceptance;

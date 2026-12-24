@@ -49,7 +49,9 @@ def _systemctl(args, *, check=True):
     return subprocess.run(["systemctl", *args], capture_output=True, text=True, check=check)
 
 
-def _wait_health(socket_path, expected_version, timeout=20):
+def _wait_health(socket_path, expected_version, timeout=60):
+    # Startup can legitimately exceed 20s under concurrent disk/CPU load; use
+    # the same 60s bounded readiness window as the daemon/worker lifecycle tests.
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:

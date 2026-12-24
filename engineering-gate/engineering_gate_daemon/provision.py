@@ -117,7 +117,7 @@ WantedBy=multi-user.target
 """
 
 
-def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), builder_uids=(),
+def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), builder_uids=(), oversight_uids=(),
               policy_version="missing-policy-v0", required_for=None, approval_ttl_seconds=300,
               preserve_existing=True):
     user, group = pwd.getpwnam(SERVICE), grp.getgrnam(SERVICE)
@@ -180,7 +180,7 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
     from .config import config_payload
     from engineering_gate_core.governance_policy import RiskLevel
     payload = json.dumps(config_payload(
-        approver_uids=approver_uids, builder_uids=builder_uids, policy_version=policy_version,
+        approver_uids=approver_uids, builder_uids=builder_uids, oversight_uids=oversight_uids, policy_version=policy_version,
         required_for=tuple(level.value for level in RiskLevel) if required_for is None else required_for,
         approval_ttl_seconds=approval_ttl_seconds,
     ), sort_keys=True, indent=2) + "\n"

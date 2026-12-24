@@ -1,0 +1,39 @@
+........................................................................ [ 13%]
+........................................................................ [ 26%]
+............F................................................ [ 37%]
+........................................................................ [ 50%]
+........................................................................ [ 63%]
+..................................................................................................... [ 81%]
+......................................................................................................         [100%]
+=================================== FAILURES ===================================
+______ GateOwnedWriteTests.test_concurrent_execution_reserves_permit_once ______
+
+self = <tests.test_a3_gate_owned_write.GateOwnedWriteTests testMethod=test_concurrent_execution_reserves_permit_once>
+
+    def test_concurrent_execution_reserves_permit_once(self):
+        from unittest.mock import patch
+        permit = self.permit()
+        entered = threading.Event()
+        release = threading.Event()
+        outcomes = []
+        real_write = __import__("os").write
+        def paused_write(fd, data):
+            entered.set()
+            if not release.wait(2):
+                raise AssertionError("test did not release filesystem write")
+            return real_write(fd, data)
+        def execute():
+            try:
+                outcomes.append(self.request(permit))
+            except Exception as exc:
+                outcomes.append(exc)
+        with patch("engineering_gate_core.a3_execution.os.write", side_effect=paused_write):
+            first = threading.Thread(target=execute)
+            first.start()
+>           self.assertTrue(entered.wait(2))
+E           AssertionError: False is not true
+
+tests/test_a3_gate_owned_write.py:692: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_a3_gate_owned_write.py::GateOwnedWriteTests::test_concurrent_execution_reserves_permit_once
+1 failed, 551 passed, 88 subtests passed in 1389.29s (0:23:09)
