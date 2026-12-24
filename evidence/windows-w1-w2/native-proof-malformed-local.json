@@ -1,0 +1,451 @@
+{
+  "schema": "engineering-gate.windows-w1-w2-proof.v1",
+  "started_at": "2026-12-24T19:49:11.838313+00:00",
+  "overall_status": "verified_non_elevated",
+  "elevation_blocked": true,
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.3 (tags/v3.14.3:323c59a, Feb  3 2026, 16:04:56) [MSC v.1944 64 bit (AMD64)]",
+    "native_windows": true,
+    "commit": null
+  },
+  "assigned_sids": {
+    "authority": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+    "approver": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+    "builder": "S-1-15-2-2472851760-2619984646-2690066210-2115699005-1219908616-1745817687-3340106007",
+    "worker": "S-1-15-2-3817887605-2848045214-3615174605-1435373294-1785714223-537483013-1435433434",
+    "intruder": "S-1-15-2-2155770200-3145917355-3734279373-1161353390-2966704693-3822938902-1476803724"
+  },
+  "capabilities": {
+    "privilege_inheritance": {
+      "status": "verified",
+      "evidence": {
+        "builder": {
+          "user_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+          "appcontainer_sid": "S-1-15-2-2472851760-2619984646-2690066210-2115699005-1219908616-1745817687-3340106007",
+          "is_appcontainer": true,
+          "integrity_level": "S-1-16-4096",
+          "elevated": false,
+          "admin_group_enabled": false
+        },
+        "worker": {
+          "user_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+          "appcontainer_sid": "S-1-15-2-3817887605-2848045214-3615174605-1435373294-1785714223-537483013-1435433434",
+          "is_appcontainer": true,
+          "integrity_level": "S-1-16-4096",
+          "elevated": false,
+          "admin_group_enabled": false
+        },
+        "intruder": {
+          "user_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+          "appcontainer_sid": "S-1-15-2-2155770200-3145917355-3734279373-1161353390-2966704693-3822938902-1476803724",
+          "is_appcontainer": true,
+          "integrity_level": "S-1-16-4096",
+          "elevated": false,
+          "admin_group_enabled": false
+        }
+      }
+    },
+    "crash_uncertain_replay": {
+      "status": "verified",
+      "evidence": [
+        "status=CONSUMED_UNCERTAIN",
+        "reuse_denied=True"
+      ]
+    },
+    "state_acl_denies_appcontainers": {
+      "status": "verified",
+      "evidence": [
+        "builder:key_read=False,config_read=False,state_list=False",
+        "worker:key_read=False,config_read=False,state_list=False"
+      ]
+    },
+    "workspace_builder_read_only": {
+      "status": "verified",
+      "evidence": [
+        "builder_read=True",
+        "builder_write=False",
+        "digest_unchanged=True"
+      ]
+    },
+    "adapter_bypass_denied": {
+      "status": "verified",
+      "evidence": [
+        "builder_direct_write=False",
+        "digest_before=c008d66b23f2ec17b3c79937cc4b7f12b6a5caa308782a57e38b51030aa56ea9",
+        "digest_after=c008d66b23f2ec17b3c79937cc4b7f12b6a5caa308782a57e38b51030aa56ea9"
+      ]
+    },
+    "authority_worker_pipeline": {
+      "status": "verified",
+      "evidence": [
+        "approver_issue=True",
+        "builder_apply=True",
+        "content_matches=True"
+      ]
+    },
+    "mutual_ipc_auth": {
+      "status": "verified",
+      "evidence": [
+        "normal permit pipeline completed through signed authority challenge and signed worker dispatch",
+        "worker_reply_validated=True"
+      ]
+    },
+    "pipe_impersonation": {
+      "status": "verified",
+      "evidence": [
+        "kernel-token worker SID configured=S-1-15-2-3817887605-2848045214-3615174605-1435373294-1785714223-537483013-1435433434",
+        "intruder_worker_pipe_denied=True",
+        "builder role spoof in permit.issue JSON denied"
+      ]
+    },
+    "request_response_substitution": {
+      "status": "verified",
+      "evidence": [
+        "worker verifies pinned-key challenge and signed dispatch envelope",
+        "authority verifies both response nonces, permit ID, and content digest",
+        "normal_response_checks_passed=True",
+        "rogue_challenge_rejected_without_write=True"
+      ]
+    },
+    "permit_authorization_and_replay": {
+      "status": "verified",
+      "evidence": [
+        "builder_cannot_issue=True",
+        "intruder_denied=True",
+        "replay_denied=True",
+        "wrong_target_denied=True",
+        "tampered_denied=True",
+        "expired_denied=True"
+      ]
+    },
+    "malformed_frames": {
+      "status": "verified",
+      "evidence": [
+        "duplicate_key:transport=connected,explicit=True",
+        "malformed_json:transport=connected,explicit=True",
+        "non_object:transport=connected,explicit=True",
+        "oversize_header:transport=connected,explicit=True"
+      ]
+    },
+    "path_escape_and_reparse": {
+      "status": "verified",
+      "evidence": [
+        "lexical_issue_ok=False",
+        "junction_created=True",
+        "outside_written=False"
+      ]
+    },
+    "profiles_and_distinct_sids": {
+      "status": "verified",
+      "evidence": {
+        "authority": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "approver": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "builder": "S-1-15-2-2472851760-2619984646-2690066210-2115699005-1219908616-1745817687-3340106007",
+        "worker": "S-1-15-2-3817887605-2848045214-3615174605-1435373294-1785714223-537483013-1435433434",
+        "intruder": "S-1-15-2-2155770200-3145917355-3734279373-1161353390-2966704693-3822938902-1476803724"
+      }
+    },
+    "scm_elevation_limitation": {
+      "status": "verified",
+      "evidence": [
+        "sc.exe create returncode=5"
+      ]
+    }
+  },
+  "observations": {
+    "scm_probe": {
+      "returncode": 5,
+      "output": "[SC] OpenSCManager FAILED 5:\n\nAccess is denied.\n\n",
+      "service_created": false
+    },
+    "provisioning": {
+      "root": "C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c",
+      "runtime_source": "C:\\Python314",
+      "runtime_copy": "C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\runtime",
+      "code_copy": "C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate",
+      "authority_mode": "foreground",
+      "authority_runs_as_current_user": true,
+      "authority_sid_is_current_non_elevated_user": true,
+      "service_name": null,
+      "service_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+      "approver_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+      "worker_pipe": "EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48",
+      "authority_pipe": "EG.W1W2.82be118812a54dec8a18fb3e5e2b188f"
+    },
+    "client_identities": {
+      "builder": {
+        "admin_group_enabled": false,
+        "appcontainer_sid": "S-1-15-2-2472851760-2619984646-2690066210-2115699005-1219908616-1745817687-3340106007",
+        "elevated": false,
+        "integrity_level": "S-1-16-4096",
+        "is_appcontainer": true,
+        "ok": true,
+        "pid": 13876,
+        "pipe_probe": "err:error(5, 'CreateNamedPipe', 'Access is denied.')",
+        "user_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "client_exit": 0
+      },
+      "worker": {
+        "admin_group_enabled": false,
+        "appcontainer_sid": "S-1-15-2-3817887605-2848045214-3615174605-1435373294-1785714223-537483013-1435433434",
+        "elevated": false,
+        "integrity_level": "S-1-16-4096",
+        "is_appcontainer": true,
+        "ok": true,
+        "pid": 18508,
+        "pipe_probe": "err:error(5, 'CreateNamedPipe', 'Access is denied.')",
+        "user_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "client_exit": 0
+      },
+      "intruder": {
+        "admin_group_enabled": false,
+        "appcontainer_sid": "S-1-15-2-2155770200-3145917355-3734279373-1161353390-2966704693-3822938902-1476803724",
+        "elevated": false,
+        "integrity_level": "S-1-16-4096",
+        "is_appcontainer": true,
+        "ok": true,
+        "pid": 10544,
+        "pipe_probe": "err:error(5, 'CreateNamedPipe', 'Access is denied.')",
+        "user_sid": "S-1-5-21-1872118468-1452402375-2751211115-1001",
+        "client_exit": 0
+      }
+    },
+    "crash_ledger": {
+      "status": "CONSUMED_UNCERTAIN",
+      "reuse_denied": true
+    },
+    "state_isolation": {
+      "builder": {
+        "key_read": {
+          "error_type": "PermissionError",
+          "ok": false,
+          "winerror": null,
+          "client_exit": 0
+        },
+        "config_read": {
+          "error_type": "PermissionError",
+          "ok": false,
+          "winerror": null,
+          "client_exit": 0
+        },
+        "state_list": {
+          "error_type": "PermissionError",
+          "ok": false,
+          "winerror": 5,
+          "client_exit": 0
+        }
+      },
+      "worker": {
+        "key_read": {
+          "error_type": "PermissionError",
+          "ok": false,
+          "winerror": null,
+          "client_exit": 0
+        },
+        "config_read": {
+          "error_type": "PermissionError",
+          "ok": false,
+          "winerror": null,
+          "client_exit": 0
+        },
+        "state_list": {
+          "error_type": "PermissionError",
+          "ok": false,
+          "winerror": 5,
+          "client_exit": 0
+        }
+      }
+    },
+    "workspace_builder": {
+      "read": {
+        "length": 20,
+        "ok": true,
+        "client_exit": 0
+      },
+      "write": {
+        "error_type": "PermissionError",
+        "ok": false,
+        "winerror": null,
+        "client_exit": 0
+      },
+      "digest_before": "c008d66b23f2ec17b3c79937cc4b7f12b6a5caa308782a57e38b51030aa56ea9",
+      "digest_after": "c008d66b23f2ec17b3c79937cc4b7f12b6a5caa308782a57e38b51030aa56ea9"
+    },
+    "intruder": {
+      "error": "(5, 'CreateFile', 'Access is denied.')",
+      "error_type": "error",
+      "ok": false,
+      "winerror": 5,
+      "client_exit": 0
+    },
+    "permit_issue": {
+      "approver": {
+        "ok": true,
+        "permit_id": "f08d2dc4441f425d89bd3bc25eab14ec",
+        "permit": "7b22617070726f76616c5f636f6e73756d7074696f6e5f61727469666163745f6964223a22726563656970742d77317732222c22617070726f76616c5f636f6e73756d7074696f6e5f6b696e64223a2272656365697074222c22617267756d656e745f646967657374223a2234653766303630343565393033356533326465353731363730326135653666646361626434613537366334623232353361613630623439643335306637383665222c22617574686f72697a6174696f6e5f6964223a223630623931393732373261643438646538383238373135346261336232663239222c22657870697265735f6174223a22323032362d31322d32345431393a35303a32355a222c226973737565645f6174223a22323032362d31322d32345431393a34393a32355a222c226e6f6e6365223a223436343738313465323137396233663633306663363737303039313839366261222c226f7065726174696f6e5f6b696e64223a227772697465222c227065726d69745f6964223a226630386432646334343431663432356438396264336263323565616231346563222c22706c616e5f646967657374223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c22706c616e5f7265766973696f6e223a312c22706f6c6963795f76657273696f6e223a22773177322d706f6c696379222c22736368656d615f76657273696f6e223a312c227369676e61747572655f616c676f726974686d223a2245643235353139222c22746172676574223a226f75742e747874222c227461736b5f6964223a22773177322d7461736b222c22776f726b73706163655f6964656e74697479223a7b2263616e6f6e6963616c5f70617468223a22433a5c5c55736572735c5c6b616e676f5c5c417070446174615c5c4c6f63616c5c5c54656d705c5c656e67696e656572696e672d676174652d773177322d38313269747536635c5c776f726b7370616365222c22646576696365223a363633343939303738393136353839373338382c22696e6f6465223a313937303332343833383936323136337d7d",
+        "signature": "6425cc5e949ef9e3698d71610db2bf171404626dc91cec0ee83038bb8ffc91c4cf3a722d84fd118203e283fa4392b31770fb45da00c722d19a569205be003a0d",
+        "expires_at": "2026-12-24T19:50:25Z"
+      },
+      "builder": {
+        "ok": true,
+        "response": {
+          "error": "unauthorized or invalid operation",
+          "ok": false
+        },
+        "client_exit": 0
+      }
+    },
+    "apply": {
+      "ok": true,
+      "response": {
+        "digest": "9c823aadf481c008c72a9fbe9cdfbdc1587755c05953690be448eebb360b906b",
+        "ok": true,
+        "permit_id": "f08d2dc4441f425d89bd3bc25eab14ec",
+        "uncertain": false
+      },
+      "client_exit": 0
+    },
+    "apply_file": {
+      "content_matches": true,
+      "sha256": "9c823aadf481c008c72a9fbe9cdfbdc1587755c05953690be448eebb360b906b"
+    },
+    "replay_wrong_tampered_expired": {
+      "replay": {
+        "ok": false,
+        "raw": {
+          "ok": true,
+          "response": {
+            "error": "permit already used",
+            "ok": false
+          },
+          "client_exit": 0
+        }
+      },
+      "wrong_target": {
+        "ok": false,
+        "raw": {
+          "ok": true,
+          "response": {
+            "error": "permit target binding mismatch",
+            "ok": false
+          },
+          "client_exit": 0
+        }
+      },
+      "tampered": {
+        "ok": false,
+        "raw": {
+          "ok": true,
+          "response": {
+            "error": "permit signature verification failed",
+            "ok": false
+          },
+          "client_exit": 0
+        }
+      },
+      "expired": {
+        "ok": false,
+        "raw": {
+          "ok": true,
+          "response": {
+            "error": "permit is not currently valid",
+            "ok": false
+          },
+          "client_exit": 0
+        }
+      }
+    },
+    "worker_pipe_intruder": {
+      "error": "(5, 'CreateFile', 'Access is denied.')",
+      "error_type": "error",
+      "ok": false,
+      "winerror": 5,
+      "client_exit": 0
+    },
+    "rogue_authority_challenge": {
+      "rejected": true,
+      "workspace_unchanged": true
+    },
+    "malformed": {
+      "duplicate_key": {
+        "transport": "connected",
+        "explicit_protocol_rejection": true,
+        "response": {
+          "ok": false,
+          "error": "request rejected"
+        }
+      },
+      "malformed_json": {
+        "transport": "connected",
+        "explicit_protocol_rejection": true,
+        "response": {
+          "ok": false,
+          "error": "request rejected"
+        }
+      },
+      "non_object": {
+        "transport": "connected",
+        "explicit_protocol_rejection": true,
+        "response": {
+          "ok": false,
+          "error": "request rejected"
+        }
+      },
+      "oversize_header": {
+        "transport": "connected",
+        "explicit_protocol_rejection": true,
+        "response": {
+          "ok": false,
+          "error": "request rejected"
+        }
+      }
+    },
+    "reparse": {
+      "junction_created": true,
+      "lexical_issue": {
+        "ok": false,
+        "error": "invalid target or approval binding"
+      },
+      "junction_apply": {
+        "ok": true,
+        "response": {
+          "digest": "",
+          "ok": false,
+          "permit_id": "4577ca756d5e4ebb93c553ef1defcd77",
+          "uncertain": true
+        },
+        "client_exit": 0
+      },
+      "outside_written": false
+    },
+    "diagnostic_logs": {
+      "worker_log": "IDENT PeerIdentity(user_sid='S-1-5-21-1872118468-1452402375-2751211115-1001', appcontainer_sid='S-1-15-2-3817887605-2848045214-3615174605-1435373294-1785714223-537483013-1435433434', is_appcontainer=True, pid=4704, integrity_level='S-1-16-4096', elevated=False, admin_group_enabled=False)\nPIPE_PROBE no_sa_err:error(5, 'CreateNamedPipe', 'Access is denied.') | sd_err:error(5, 'CreateNamedPipe', 'Access is denied.')\n",
+      "authority_log": ".py\", line 365, in loads\n    return cls(**kw).decode(s)\n           ~~~~~~~~~~~~~~~~^^^\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\runtime\\Lib\\json\\decoder.py\", line 345, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\runtime\\Lib\\json\\decoder.py\", line 361, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ~~~~~~~~~~~~~~^^^^^^^^\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\windows_ipc.py\", line 51, in pairs\n    if k in d: raise IPCError('duplicate JSON key')\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nengineering_gate_windows.windows_ipc.IPCError: duplicate JSON key\nTraceback (most recent call last):\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\windows_ipc.py\", line 55, in recv_json\n    value=json.loads(raw.decode('utf-8','strict'),object_pairs_hook=pairs,parse_constant=lambda _: (_ for _ in ()).throw(IPCError('invalid number')))\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\runtime\\Lib\\json\\__init__.py\", line 365, in loads\n    return cls(**kw).decode(s)\n           ~~~~~~~~~~~~~~~~^^^\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\runtime\\Lib\\json\\decoder.py\", line 345, in decode\n    obj, end = self.raw_decode(s, idx=_w(s, 0).end())\n               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\runtime\\Lib\\json\\decoder.py\", line 361, in raw_decode\n    obj, end = self.scan_once(s, idx)\n               ~~~~~~~~~~~~~~^^^^^^^^\njson.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\authority_service.py\", line 124, in serve\n    req=recv_json(h); peer=authenticate_client(h); send_json(h,self.dispatch(peer,req))\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\windows_ipc.py\", line 56, in recv_json\n    except (UnicodeError,json.JSONDecodeError) as e: raise IPCError('malformed JSON frame') from e\n                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nengineering_gate_windows.windows_ipc.IPCError: malformed JSON frame\nTraceback (most recent call last):\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\authority_service.py\", line 124, in serve\n    req=recv_json(h); peer=authenticate_client(h); send_json(h,self.dispatch(peer,req))\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\windows_ipc.py\", line 57, in recv_json\n    if type(value) is not dict: raise IPCError('JSON object required')\n                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nengineering_gate_windows.windows_ipc.IPCError: JSON object required\nTraceback (most recent call last):\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\authority_service.py\", line 124, in serve\n    req=recv_json(h); peer=authenticate_client(h); send_json(h,self.dispatch(peer,req))\n  File \"C:\\Users\\kango\\AppData\\Local\\Temp\\engineering-gate-w1w2-812itu6c\\code\\engineering-gate\\engineering_gate_windows\\windows_ipc.py\", line 46, in recv_json\n    if size<2 or size>1024*1024: raise IPCError('invalid frame size')\n                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nengineering_gate_windows.windows_ipc.IPCError: invalid frame size\n",
+      "worker_runtime_log": "ker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.106 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.156 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.207 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.258 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.309 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.360 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.411 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.461 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.513 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.564 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.615 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.666 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.717 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.768 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.819 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.870 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.922 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141768.972 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.023 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.074 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.125 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.175 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.226 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.277 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.328 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.379 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n1798141769.454 pipe='EG.W1W2.Worker.76f353ad1f24480eb0febc225e837e48' error: (2, 'WaitNamedPipe', 'The system cannot find the file specified.')\n"
+    }
+  },
+  "limitations": [
+    "Authority runs as current non-elevated Windows user; AppContainer profiles are builder/worker/intruder identities. Elevated SCM service/account isolation was not proven because sc.exe create was denied."
+  ],
+  "cleanup": {
+    "profiles": [
+      {
+        "role": "intruder",
+        "hresult": 0,
+        "ok": true
+      },
+      {
+        "role": "worker",
+        "hresult": 0,
+        "ok": true
+      },
+      {
+        "role": "builder",
+        "hresult": 0,
+        "ok": true
+      }
+    ],
+    "root_removed": true
+  }
+}
