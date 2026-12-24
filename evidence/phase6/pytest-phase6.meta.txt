@@ -1,0 +1,3 @@
+date_utc=2026-12-23T20:09:33Z
+head=eca82efe16ae9dc1f630f540f34cf1fe3d24b03b
+command=PYTHONPATH=engineering-gate python3 -m pytest -q tests/phase6

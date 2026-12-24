@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m unittest tests.test_a3_gate_owned_write -v
+timeout: 900s
+started_utc: 2026-12-23T16:07:36Z
+finished_utc: 2026-12-23T16:16:47Z
+exit_code: 0

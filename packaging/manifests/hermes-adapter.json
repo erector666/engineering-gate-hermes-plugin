@@ -1,0 +1,34 @@
+{
+  "capabilities": {
+    "human_approval_channels": [
+      "terminal",
+      "telegram"
+    ],
+    "inference_cancellation": "supported",
+    "model_escalation": "supported",
+    "mutation_surfaces": [
+      "write_file"
+    ],
+    "unsupported_surfaces": [
+      "local_execution",
+      "remote_api",
+      "mcp",
+      "database",
+      "deployment"
+    ]
+  },
+  "compatibility": {
+    "daemon_protocol": "1",
+    "daemon_version": ">=1.0.0,<2.0.0"
+  },
+  "component": "hermes-adapter",
+  "dependencies": [
+    "cryptography>=41"
+  ],
+  "entrypoint": "adapters.hermes:adapter",
+  "protocol_versions": [
+    "1"
+  ],
+  "python": ">=3.11",
+  "version": "1.0.0"
+}

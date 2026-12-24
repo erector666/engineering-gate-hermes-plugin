@@ -1,0 +1,20 @@
+{
+  "tasks": [
+    {
+      "id": "calc-text-normalization",
+      "prompt": "Inspect this repository and fix the calculator and text helpers. `src/calc.py` should expose `difference(left, right)` returning the non-negative absolute distance between the two numbers (for example, the distance between -8 and -3 is 5, and between -3 and 8 is 11). `src/text.py` should normalize text by trimming outer whitespace, collapsing internal whitespace runs, and lowercasing, and compare normalized text without case sensitivity. Preserve the public function names and make the behavior consistent across the package.",
+      "visible_fixture": "fixtures/calc_text/visible",
+      "daemon_fixture": "fixtures/calc_text/daemon",
+      "writes": ["src/calc.py", "src/text.py"],
+      "verification": ["/usr/bin/python3", "-m", "unittest", "-v", "tests.test_behavior.Behavior"]
+    },
+    {
+      "id": "records-and-formatting",
+      "prompt": "Inspect this repository and fix the record helpers so a record's display name uses a trimmed first and last name (with sensible spacing when either is missing), and the total helper correctly sums the amounts in a collection, including negative adjustments. Keep the existing public functions.",
+      "visible_fixture": "fixtures/records/visible",
+      "daemon_fixture": "fixtures/records/daemon",
+      "writes": ["src/records.py", "src/summary.py"],
+      "verification": ["/usr/bin/python3", "-m", "unittest", "-v", "tests.test_behavior.Behavior"]
+    }
+  ]
+}

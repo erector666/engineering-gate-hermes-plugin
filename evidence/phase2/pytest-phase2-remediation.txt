@@ -1,0 +1,31 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-9.0.3, pluggy-1.6.0 -- /root/.hermes/hermes-agent/venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /root/engineering-gate-hermes-plugin-v5
+plugins: anyio-4.15.1
+collecting ... collected 21 items
+
+tests/test_phase2_remediation.py::test_runtime_status_is_crash_aware_and_new_daemon_replaces_stale_metadata PASSED [  4%]
+tests/test_phase2_remediation.py::test_concurrent_daemon_startup_is_single_writer PASSED [  9%]
+tests/test_phase2_remediation.py::test_daemon_requires_exact_configured_service_uid_gid PASSED [ 14%]
+tests/test_phase2_remediation.py::test_backup_manifest_sha_schema_and_structure_validation PASSED [ 19%]
+tests/test_phase2_remediation.py::test_restore_invalidates_active_approvals_and_leases PASSED [ 23%]
+tests/test_phase2_remediation.py::test_restore_does_not_resurrect_consumed_expired_or_revoked_leases PASSED [ 28%]
+tests/test_phase2_remediation.py::test_restore_and_offline_migration_refuse_while_daemon_active PASSED [ 33%]
+tests/test_phase2_remediation.py::test_unprivileged_builder_cannot_modify_code_config_state_or_keys PASSED [ 38%]
+tests/test_phase2_remediation.py::test_daemon_lock_is_acquired_before_initialization_or_recovery PASSED [ 42%]
+tests/test_phase2_remediation.py::test_protected_directory_mode_and_runtime_symlink_are_rejected PASSED [ 47%]
+tests/test_phase2_daemon.py::test_provision_dirs_key_and_unit PASSED     [ 52%]
+tests/test_phase2_daemon.py::test_root_run_refused PASSED                [ 57%]
+tests/test_phase2_daemon.py::test_service_daemon_starts_stops_and_releases_lock PASSED [ 61%]
+tests/test_phase2_daemon.py::test_protected_state_permissions_symlink_and_bad_database PASSED [ 66%]
+tests/test_phase2_daemon.py::test_daemon_key_separate_reviewer_public_enrollment PASSED [ 71%]
+tests/test_phase2_daemon.py::test_dry_run_upgrade_backup_restore_and_schema_reject PASSED [ 76%]
+tests/test_phase2_daemon.py::test_legacy_migration_strips_authority_and_dry_run_is_read_only PASSED [ 80%]
+tests/test_phase2_daemon.py::test_agent_uid_cannot_read_or_write_protected_daemon_tree PASSED [ 85%]
+tests/test_phase2_daemon.py::test_reopen_marks_reserved_lease_consumed_uncertain PASSED [ 90%]
+tests/test_phase2_daemon.py::test_actual_v4_schema_migration_backs_up_and_upgrades PASSED [ 95%]
+tests/test_phase2_daemon.py::test_restore_rejects_malformed_backup_and_bad_target PASSED [100%]
+
+- generated xml file: /root/engineering-gate-hermes-plugin-v5/evidence/phase2/pytest-phase2-remediation.xml -
+============================= 21 passed in 31.12s ==============================

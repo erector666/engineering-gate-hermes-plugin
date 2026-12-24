@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m pytest -v tests/test_workflow.py tests/test_state_store.py tests/test_signed_authorization.py tests/test_authorization_leases.py tests/test_policy.py tests/test_verification_execution.py tests/test_verification_runner.py tests/test_verification_store.py
+timeout: 240s
+started_utc: 2026-12-23T15:48:54Z
+finished_utc: 2026-12-23T15:52:40Z
+exit_code: 0

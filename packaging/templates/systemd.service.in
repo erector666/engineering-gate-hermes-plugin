@@ -1,0 +1,22 @@
+[Unit]
+Description=Engineering Gate {{component}}
+After=local-fs.target
+
+[Service]
+Type=simple
+User={{user}}
+Group=engineering-gate
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{data_dir}} {{extra_write_paths}}
+WorkingDirectory={{release}}
+Environment=PYTHONPATH={{release}}/engineering-gate
+Environment=EG_RELEASE_VERSION={{release_version}}
+{{environment_file}}ExecStart={{command}}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

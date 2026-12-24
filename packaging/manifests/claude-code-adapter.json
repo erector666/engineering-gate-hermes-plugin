@@ -1,0 +1,31 @@
+{
+  "capabilities": {
+    "human_approval_channels": [],
+    "inference_cancellation": "unsupported",
+    "model_escalation": "unsupported",
+    "mutation_surfaces": [
+      "write_file"
+    ],
+    "unsupported_surfaces": [
+      "local_execution",
+      "remote_api",
+      "mcp",
+      "database",
+      "deployment"
+    ]
+  },
+  "compatibility": {
+    "daemon_protocol": "1",
+    "daemon_version": ">=1.0.0,<2.0.0"
+  },
+  "component": "claude-code-adapter",
+  "dependencies": [
+    "cryptography>=41"
+  ],
+  "entrypoint": "adapters.claude_code:hook_main",
+  "protocol_versions": [
+    "1"
+  ],
+  "python": ">=3.11",
+  "version": "1.0.0"
+}

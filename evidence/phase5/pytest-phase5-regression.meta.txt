@@ -1,0 +1,5 @@
+command: PYTHONPATH=engineering-gate python3 -m pytest -v tests/test_phase5_e2e.py tests/test_phase5_verification.py tests/test_phase4_review_backup.py tests/test_phase4_review_corrections.py tests/test_phase4_e2e.py tests/test_phase4_execution_permit.py tests/test_phase4_boundaries.py tests/test_phase3_review_backup.py tests/test_phase3_review_authority.py tests/test_phase3_review_corrections.py tests/test_phase3_integration.py tests/test_phase3_ipc_approval.py tests/test_phase2_daemon.py tests/test_phase2_remediation.py --junitxml=evidence/phase5/pytest-phase5-regression.xml
+timeout: none (bounded externally)
+started_utc: 2026-12-23T17:06:57Z
+finished_utc: 2026-12-23T17:09:31Z
+exit_code: 0

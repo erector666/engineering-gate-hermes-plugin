@@ -1,0 +1,18 @@
+{
+  "approved_architecture_branch": "engineering-gate-v5-binding-audit",
+  "approved_architecture_is_ancestor": true,
+  "approved_architecture_sha": "e4a885b524da6ab362801c8c25259b7761dae6b2",
+  "branch_merged_into_master": false,
+  "merge_base": "e4a885b524da6ab362801c8c25259b7761dae6b2",
+  "notes": "Phase 2 branch starts from hermes-103-compat which contains the approved architecture branch; no merge into master was performed.",
+  "origin_master_is_ancestor": true,
+  "phase1_commits_preserved": [
+    "a2f3540 feat(phase2): add protected daemon state and service skeleton",
+    "b334492 fix(phase1): detect false approvals from observed evidence",
+    "862cf74 feat(phase1): complete Hermes 1.0.3 lifecycle and agentic baseline",
+    "415c33f feat(hermes): support 1.0.3 tool_execution middleware"
+  ],
+  "phase1_compat_branch": "hermes-103-compat",
+  "phase1_compat_head": "b334492659700ec54f2815aab1ece81df01e0c4a",
+  "phase2_branch": "phase2-protected-daemon"
+}

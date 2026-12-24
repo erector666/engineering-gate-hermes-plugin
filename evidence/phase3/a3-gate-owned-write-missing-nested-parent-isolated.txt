@@ -1,0 +1,6 @@
+test_missing_nested_parent_is_not_created (tests.test_a3_gate_owned_write.GateOwnedWriteTests.test_missing_nested_parent_is_not_created) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.515s
+
+OK

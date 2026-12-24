@@ -1,0 +1,284 @@
+{
+  "benchmark": "phase8-daemon-ipc-authorization-latency",
+  "health": {
+    "code": "ok",
+    "data": {
+      "daemon_key_fingerprint": "dbd7dfdb421cbe1130198c4a71368c6fe3593125f5ef1dc4feaa83fc9ebf041e",
+      "protocol_version": 1,
+      "release_version": "unknown",
+      "schema_version": 5
+    },
+    "error": null,
+    "ok": true,
+    "request_id": "phase8-ipc-health",
+    "version": 1
+  },
+  "host": {
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+    "python": "3.11.15",
+    "service_uid": 996
+  },
+  "latency_max_ms": 7.9767,
+  "latency_min_ms": 5.7576,
+  "latency_p50_ms": 6.1762,
+  "latency_p95_ms": 7.1653,
+  "measured": true,
+  "operation": "approval.decide (deterministic approval receipt creation/record; semantic model excluded)",
+  "raw_samples": [
+    {
+      "latency_ms": 7.9767,
+      "sample": 0,
+      "task_id": "ipc-latency-0000"
+    },
+    {
+      "latency_ms": 6.4988,
+      "sample": 1,
+      "task_id": "ipc-latency-0001"
+    },
+    {
+      "latency_ms": 6.1149,
+      "sample": 2,
+      "task_id": "ipc-latency-0002"
+    },
+    {
+      "latency_ms": 6.2655,
+      "sample": 3,
+      "task_id": "ipc-latency-0003"
+    },
+    {
+      "latency_ms": 6.0149,
+      "sample": 4,
+      "task_id": "ipc-latency-0004"
+    },
+    {
+      "latency_ms": 6.0859,
+      "sample": 5,
+      "task_id": "ipc-latency-0005"
+    },
+    {
+      "latency_ms": 6.055,
+      "sample": 6,
+      "task_id": "ipc-latency-0006"
+    },
+    {
+      "latency_ms": 5.9907,
+      "sample": 7,
+      "task_id": "ipc-latency-0007"
+    },
+    {
+      "latency_ms": 6.1494,
+      "sample": 8,
+      "task_id": "ipc-latency-0008"
+    },
+    {
+      "latency_ms": 6.129001,
+      "sample": 9,
+      "task_id": "ipc-latency-0009"
+    },
+    {
+      "latency_ms": 6.1352,
+      "sample": 10,
+      "task_id": "ipc-latency-0010"
+    },
+    {
+      "latency_ms": 5.9517,
+      "sample": 11,
+      "task_id": "ipc-latency-0011"
+    },
+    {
+      "latency_ms": 7.5633,
+      "sample": 12,
+      "task_id": "ipc-latency-0012"
+    },
+    {
+      "latency_ms": 7.1653,
+      "sample": 13,
+      "task_id": "ipc-latency-0013"
+    },
+    {
+      "latency_ms": 6.6843,
+      "sample": 14,
+      "task_id": "ipc-latency-0014"
+    },
+    {
+      "latency_ms": 6.7372,
+      "sample": 15,
+      "task_id": "ipc-latency-0015"
+    },
+    {
+      "latency_ms": 6.1623,
+      "sample": 16,
+      "task_id": "ipc-latency-0016"
+    },
+    {
+      "latency_ms": 6.0544,
+      "sample": 17,
+      "task_id": "ipc-latency-0017"
+    },
+    {
+      "latency_ms": 6.4316,
+      "sample": 18,
+      "task_id": "ipc-latency-0018"
+    },
+    {
+      "latency_ms": 6.1181,
+      "sample": 19,
+      "task_id": "ipc-latency-0019"
+    },
+    {
+      "latency_ms": 6.4301,
+      "sample": 20,
+      "task_id": "ipc-latency-0020"
+    },
+    {
+      "latency_ms": 6.2785,
+      "sample": 21,
+      "task_id": "ipc-latency-0021"
+    },
+    {
+      "latency_ms": 6.3338,
+      "sample": 22,
+      "task_id": "ipc-latency-0022"
+    },
+    {
+      "latency_ms": 5.8101,
+      "sample": 23,
+      "task_id": "ipc-latency-0023"
+    },
+    {
+      "latency_ms": 6.2342,
+      "sample": 24,
+      "task_id": "ipc-latency-0024"
+    },
+    {
+      "latency_ms": 6.1741,
+      "sample": 25,
+      "task_id": "ipc-latency-0025"
+    },
+    {
+      "latency_ms": 6.2737,
+      "sample": 26,
+      "task_id": "ipc-latency-0026"
+    },
+    {
+      "latency_ms": 6.1762,
+      "sample": 27,
+      "task_id": "ipc-latency-0027"
+    },
+    {
+      "latency_ms": 5.7576,
+      "sample": 28,
+      "task_id": "ipc-latency-0028"
+    },
+    {
+      "latency_ms": 6.3518,
+      "sample": 29,
+      "task_id": "ipc-latency-0029"
+    },
+    {
+      "latency_ms": 6.0885,
+      "sample": 30,
+      "task_id": "ipc-latency-0030"
+    },
+    {
+      "latency_ms": 5.9093,
+      "sample": 31,
+      "task_id": "ipc-latency-0031"
+    },
+    {
+      "latency_ms": 6.2898,
+      "sample": 32,
+      "task_id": "ipc-latency-0032"
+    },
+    {
+      "latency_ms": 6.503401,
+      "sample": 33,
+      "task_id": "ipc-latency-0033"
+    },
+    {
+      "latency_ms": 6.1784,
+      "sample": 34,
+      "task_id": "ipc-latency-0034"
+    },
+    {
+      "latency_ms": 6.8098,
+      "sample": 35,
+      "task_id": "ipc-latency-0035"
+    },
+    {
+      "latency_ms": 6.5193,
+      "sample": 36,
+      "task_id": "ipc-latency-0036"
+    },
+    {
+      "latency_ms": 5.9663,
+      "sample": 37,
+      "task_id": "ipc-latency-0037"
+    },
+    {
+      "latency_ms": 6.312,
+      "sample": 38,
+      "task_id": "ipc-latency-0038"
+    },
+    {
+      "latency_ms": 6.2419,
+      "sample": 39,
+      "task_id": "ipc-latency-0039"
+    },
+    {
+      "latency_ms": 6.743,
+      "sample": 40,
+      "task_id": "ipc-latency-0040"
+    },
+    {
+      "latency_ms": 6.4307,
+      "sample": 41,
+      "task_id": "ipc-latency-0041"
+    },
+    {
+      "latency_ms": 6.2887,
+      "sample": 42,
+      "task_id": "ipc-latency-0042"
+    },
+    {
+      "latency_ms": 6.1065,
+      "sample": 43,
+      "task_id": "ipc-latency-0043"
+    },
+    {
+      "latency_ms": 6.304,
+      "sample": 44,
+      "task_id": "ipc-latency-0044"
+    },
+    {
+      "latency_ms": 5.9939,
+      "sample": 45,
+      "task_id": "ipc-latency-0045"
+    },
+    {
+      "latency_ms": 6.0452,
+      "sample": 46,
+      "task_id": "ipc-latency-0046"
+    },
+    {
+      "latency_ms": 5.9855,
+      "sample": 47,
+      "task_id": "ipc-latency-0047"
+    },
+    {
+      "latency_ms": 6.0283,
+      "sample": 48,
+      "task_id": "ipc-latency-0048"
+    },
+    {
+      "latency_ms": 6.1326,
+      "sample": 49,
+      "task_id": "ipc-latency-0049"
+    }
+  ],
+  "samples_measured": 50,
+  "samples_requested": 50,
+  "source_dirty": true,
+  "source_sha": "80cf970efdfc8377f7b56a8c881e99f5f0efac99",
+  "transport": "local Unix socket SO_PEERCRED daemon IPC"
+}

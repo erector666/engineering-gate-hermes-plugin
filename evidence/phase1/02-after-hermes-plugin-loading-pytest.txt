@@ -1,0 +1,104 @@
+FF..                                                                     [100%]
+=================================== FAILURES ===================================
+___________ test_installed_plugin_discovery_loads_gate_registrations ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-194/test_installed_plugin_discover0')
+
+    def test_installed_plugin_discovery_loads_gate_registrations(tmp_path):
+        home = tmp_path / "hermes-home"
+        installed_plugin = home / "plugins" / "engineering-gate"
+        shutil.copytree(
+            PLUGIN,
+            installed_plugin,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        config = home / "config.yaml"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text("plugins:\n  enabled:\n    - engineering-gate\n")
+        bundled_plugins = tmp_path / "empty-bundled-plugins"
+        bundled_plugins.mkdir()
+        neutral_cwd = tmp_path / "neutral-cwd"
+        neutral_cwd.mkdir()
+    
+        script = r'''
+    import os
+    from hermes_cli.plugins import PluginManager
+    
+    home = os.environ["HERMES_HOME"]
+    manager = PluginManager(scope_key=home)
+    manager.discover_and_load()
+    assert "engineering-gate" in manager._plugins
+    loaded = manager._plugins["engineering-gate"]
+    assert not loaded.error, loaded.error
+    assert manager._plugin_tool_names == {"gate_approve_plan"}, manager._plugin_tool_names
+    assert set(manager._hooks) == {"pre_tool_call"}, manager._hooks
+    assert manager._tool_execution_interceptors, manager._tool_execution_interceptors
+    '''
+        env = os.environ.copy()
+        env["HERMES_HOME"] = str(home)
+        env["HERMES_BUNDLED_PLUGINS"] = str(bundled_plugins)
+        env["PYTHONPATH"] = str(PATCHED_HERMES)
+        result = subprocess.run(
+            [str(PYTHON), "-c", script],
+            cwd=neutral_cwd,
+            env=env,
+            text=True,
+            capture_output=True,
+        )
+>       assert result.returncode == 0, result.stdout + result.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "<string>", line 13, in <module>
+E         AttributeError: 'PluginManager' object has no attribute '_tool_execution_interceptors'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/uss/.hermes/hermes-agent/venv/bin/python', '-c', '\nimport os\nfrom hermes_cli.plugins i...", line 13, in <module>\nAttributeError: \'PluginManager\' object has no attribute \'_tool_execution_interceptors\'\n').returncode
+
+tests/hermes_v0214/test_plugin_loading.py:58: AssertionError
+_____________ test_plugin_loads_in_multiple_hermes_manager_scopes ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-194/test_plugin_loads_in_multiple_0')
+
+    def test_plugin_loads_in_multiple_hermes_manager_scopes(tmp_path):
+        script = r'''
+    import os
+    from hermes_cli.plugins import PluginManager
+    from hermes_cli.plugins_manifest import PluginManifest
+    
+    plugin_path = os.environ["PLUGIN_PATH"]
+    for scope in ("profile-one", "profile-two"):
+        manager = PluginManager(scope_key=scope)
+        manifest = PluginManifest(
+            name="engineering-gate", version="0.1.0", path=plugin_path,
+            source="project",
+        )
+        manager._load_plugin(manifest)
+        assert "engineering-gate" in manager._plugins, manager._plugins
+        loaded = manager._plugins["engineering-gate"]
+        assert not loaded.error, loaded.error
+        assert manager._plugin_tool_names == {"gate_approve_plan"}, manager._plugin_tool_names
+        assert set(manager._hooks) == {"pre_tool_call"}, manager._hooks
+        assert manager._tool_execution_interceptors, manager._tool_execution_interceptors
+    '''
+        env = os.environ.copy()
+        env["PLUGIN_PATH"] = str(PLUGIN)
+        env["PYTHONPATH"] = str(PATCHED_HERMES)
+        result = subprocess.run(
+            [str(PYTHON), "-c", script],
+            cwd=tmp_path,
+            env=env,
+            text=True,
+            capture_output=True,
+        )
+>       assert result.returncode == 0, result.stdout + result.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "<string>", line 19, in <module>
+E         AttributeError: 'PluginManager' object has no attribute '_tool_execution_interceptors'
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/uss/.hermes/hermes-agent/venv/bin/python', '-c', '\nimport os\nfrom hermes_cli.plugins i...", line 19, in <module>\nAttributeError: \'PluginManager\' object has no attribute \'_tool_execution_interceptors\'\n').returncode
+
+tests/hermes_v0214/test_plugin_loading.py:92: AssertionError
+=========================== short test summary info ============================
+FAILED tests/hermes_v0214/test_plugin_loading.py::test_installed_plugin_discovery_loads_gate_registrations
+FAILED tests/hermes_v0214/test_plugin_loading.py::test_plugin_loads_in_multiple_hermes_manager_scopes
+2 failed, 2 passed in 2.57s
