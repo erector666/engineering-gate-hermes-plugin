@@ -106,7 +106,7 @@ def run_task(task, base):
             if not marker.exists(): raise RuntimeError(name+" failed to start")
         tid = "oe-" + task["id"]
         seed = r'''import json,sys
-from engineering_gate_core.models import AcceptanceCriterion,Evidence,InspectionEvidenceRef,NormalizedOperation,OperationKind,Plan,RequesterIdentity,VerificationCommand
+from engineering_gate_core.models import AcceptanceCriterion,Evidence,EvidenceProvenance,InspectionEvidenceRef,NormalizedOperation,OperationKind,Plan,RequesterIdentity,VerificationCommand
 from engineering_gate_core.workflow import Event,capture_workspace_identity,new_task
 from engineering_gate_core.state_store import StateStore
 state,workspace,tid,prompt,writes,verification=sys.argv[1:7]; writes=json.loads(writes); verification=json.loads(verification)
@@ -114,7 +114,7 @@ s=StateStore(state); s.create(new_task(tid,prompt,RequesterIdentity("open-ended-
 s.transition(tid,Event.INSPECTION_RECORDED,InspectionEvidenceRef("fixture-inspection","builder-visible repository"))
 s.transition(tid,Event.ANALYSIS_RECORDED,Evidence("task-analysis","behavior described by benchmark prompt"))
 plan=Plan(prompt,tuple(NormalizedOperation(OperationKind.WRITE,p,"open-ended implementation target") for p in writes),(AcceptanceCriterion("behavior","described behavior","daemon hidden unittest suite passes"),),("verify hidden behavior",),workspace_root=workspace,workspace_identity=capture_workspace_identity(workspace),verification_commands=(VerificationCommand(tuple(verification),("behavior",),60,32768),))
-s.transition(tid,Event.PLAN_RECORDED,plan); s.transition(tid,Event.BLAST_RADIUS_RECORDED,Evidence("blast-radius","two source files")); t=s.load(tid)
+s.transition(tid,Event.PLAN_RECORDED,plan); s.transition(tid,Event.BLAST_RADIUS_RECORDED,Evidence("blast-radius","two source files",provenance=EvidenceProvenance.GATE_OBSERVED)); t=s.load(tid)
 print(json.dumps({"task_id":tid,"plan_revision":int(t.revision),"plan_digest":str(t.plan_digest)}))'''
         seeded=subprocess.run([PYTHON,"-c",seed,str(paths.state),str(workspace),tid,task["prompt"],json.dumps(task["writes"]),json.dumps(task["verification"])],env=env,preexec_fn=_drop(service.pw_uid,service.pw_gid,[service.pw_gid]),capture_output=True,text=True,timeout=30)
         if seeded.returncode: raise RuntimeError("plan seed failed: "+seeded.stderr[-1500:])
