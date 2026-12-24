@@ -54,4 +54,4 @@ python scripts\windows_w1_w2_proof.py --authority-mode scm --output evidence\win
 
 The local non-elevated run records `scm_elevation_limitation` and `verified_non_elevated`; the elevated runner records `scm_service_isolation` and `verified_scm_service`. No WSL dependency or WSL proof path is supported.
 
-`evidence/windows-w1-w2/native-proof-local-non-elevated.json` is the raw native run from the local non-elevated Windows host. `evidence/windows-w1-w2/native-proof-github-actions.json` is the raw elevated SCM service run when the workflow completes. `evidence/windows-w1-w2/raw-proof-linux-blocked.json` is the unavailable Linux-host boundary only and is not Windows proof.
+`evidence/windows-w1-w2/native-proof-local-non-elevated.json` is the raw native run from the local non-elevated Windows host. `evidence/windows-w1-w2/native-proof-github-actions.json` is the raw elevated SCM service run (GitHub Actions run 51649442224, source `2f8512912711bdc73143059d5c6f91885627cfdc`). `evidence/windows-w1-w2/raw-proof-linux-blocked.json` is the unavailable Linux-host boundary only and is not Windows proof.
