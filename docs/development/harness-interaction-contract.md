@@ -1,0 +1,30 @@
+# P2 harness-neutral human intervention contract
+
+Status: initial contract foundation implemented on `p2-human-interaction`;
+adapter wiring and real harness UI validation remain.
+
+## Implemented foundation
+
+`engineering_gate_interaction.contract` defines:
+
+- `InterventionRequest`: canonical exact task/plan revision/plan digest binding,
+  approval/clarification/blocked kinds, expiry, prompt and trusted fallback
+  command.
+- `HumanDecision`: exact request digest binding, authenticated human identity,
+  allowed decisions per kind and timestamp.
+- `InterventionBroker`: duplicate-safe presentation/decision resolution,
+  expiry/identity/decision validation, optional daemon-bound approve callback,
+  resumption result.
+- `HermesInterventionAdapter`: native approval channel; clarification/blocked
+  use trusted fallback in this baseline.
+- `ClaudeCodeInterventionAdapter`: trusted daemon approval CLI fallback.
+
+The broker never creates an approval receipt, permit or governance mutation;
+`approve` is an explicit caller-provided daemon boundary.
+
+## Remaining P2 work
+
+- Wire Hermes adapter to existing `GateApprovalService`/sidecar prompt flow.
+- Wire Claude Code MCP/hook surface to fallback command display.
+- Add daemon clarification operation if required by final UX.
+- Run real Hermes 1.0.3 and Claude Code 2.1.143 intervention tests.
