@@ -180,7 +180,8 @@ def _current(prefix):
     target=p.resolve(strict=True)
     if target.parent!=(Path(prefix)/"releases").resolve(strict=True): raise ValueError("current escapes releases")
     _owned(target); return target
-def _wait_health(socket_dir, expected_version, timeout=20):
+def _wait_health(socket_dir, expected_version, timeout=60):
+    # Bounded startup readiness under concurrent host disk/CPU load.
     import time
     from engineering_gate_daemon.ipc import request
     deadline=time.monotonic()+timeout; last=None
