@@ -18,9 +18,10 @@ MAX_REQUEST_ID_LEN = 128
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 RECEIPT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-ALLOWED_OPERATIONS = frozenset({"health", "task.status", "task.assign_owner", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.pending", "approval.request", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"})
+ALLOWED_OPERATIONS = frozenset({"health", "oversight.read", "task.status", "task.assign_owner", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.pending", "approval.request", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"})
 ROLE_PERMISSIONS = {
     "approver": frozenset({"health", "task.status", "task.assign_owner", "operations.status", "operations.attest_escalation", "approval.pending", "approval.decide"}),
+    "oversight": frozenset({"health", "oversight.read"}),
     "builder": frozenset({"health", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.request", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"}),
 }
 
@@ -134,6 +135,17 @@ def validate_request(value):
 
 
 def validate_payload(operation, payload):
+    if operation == "oversight.read":
+        from engineering_gate_oversight.contract import VIEW_FIELDS, validate_filter
+        allowed={"view","task_id","limit","offset","filter"}
+        if not {"view"} <= set(payload) or set(payload)-allowed: raise ProtocolError("oversight.read payload schema is invalid")
+        if type(payload["view"]) is not str or payload["view"] not in VIEW_FIELDS: raise ProtocolError("oversight.read view is invalid")
+        if "task_id" in payload and (type(payload["task_id"]) is not str or not payload["task_id"] or len(payload["task_id"])>256): raise ProtocolError("oversight.read task_id is invalid")
+        if "limit" in payload and (type(payload["limit"]) is not int or not 1<=payload["limit"]<=100): raise ProtocolError("oversight.read limit is invalid")
+        if "offset" in payload and (type(payload["offset"]) is not int or not 0<=payload["offset"]<=100000): raise ProtocolError("oversight.read offset is invalid")
+        try: validate_filter(payload["view"],payload.get("filter"))
+        except ValueError as exc: raise ProtocolError("oversight.read filter is invalid") from exc
+        return
     if operation=='task.assign_owner':
         if set(payload)!={'task_id','owner_uid'} or type(payload.get('task_id')) is not str or not payload['task_id'] or len(payload['task_id'])>256 or type(payload.get('owner_uid')) is not int or isinstance(payload.get('owner_uid'),bool) or payload['owner_uid']<0: raise ProtocolError('task.assign_owner payload is invalid')
         return

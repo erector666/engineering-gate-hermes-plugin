@@ -855,6 +855,10 @@ class Daemon:
             raise PermissionError("peer UID is not an authorized daemon role")
         if operation not in ROLE_PERMISSIONS.get(role, frozenset()):
             raise PermissionError("role is not permitted to invoke this operation")
+        if operation == "oversight.read":
+            if role != "oversight": raise PermissionError("only oversight role may read projections")
+            from engineering_gate_oversight.projection import OversightProjection
+            return OversightProjection(self.paths).read(payload["view"], task_id=payload.get("task_id"), limit=payload.get("limit",50), offset=payload.get("offset",0), filter=payload.get("filter"))
         if operation == 'task.assign_owner':
             if role != 'approver': raise PermissionError('only an approver may assign task ownership')
             task=self.store.load(payload['task_id'])
