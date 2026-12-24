@@ -117,9 +117,11 @@ def _run_one(test, manifest, snapshot, outdir, limits, job_doc):
                'PYTHONPATH': str(snapshot), 'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1',
                'PYTHONIOENCODING': 'utf-8', 'TEMP': str(outdir), 'TMP': str(outdir), 'HOME': str(outdir)}
         proc = subprocess.Popen(list(test['argv']), cwd=str(snapshot), env=env,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         try:
+            if proc.stdin is not None:
+                proc.stdin.close()
             assign(job, proc._handle)
         except Exception:
             proc.kill(); proc.wait(); raise
