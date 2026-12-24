@@ -6,15 +6,42 @@ forwards the exact arguments to daemon `execution.apply` over IPC. Read-only
 `Read` is allowed. The hook never performs writes or grants authorization.
 """
 from __future__ import annotations
-import json, sys
+import json, os, sys
+from pathlib import Path
 
 GATE_WRITE_TOOL = "mcp__engineering_gate__gate_write_file"
-DENY_REASON = "Engineering Gate permits only exact read-only Read and the daemon-backed gate_write_file MCP tool."
+DENY_REASON = "Engineering Gate permits only scoped read-only Read and the daemon-backed gate_write_file MCP tool."
+_SENSITIVE_PARTS = frozenset({"secrets", "credentials", ".ssh", ".aws", ".gnupg", ".netrc"})
+
+
+def _sensitive(rel):
+    for part in rel.parts:
+        lower = part.lower()
+        if lower in _SENSITIVE_PARTS or lower == ".env" or lower.startswith(".env."):
+            return True
+        if lower.endswith((".pem", ".key")) or lower in {"id_rsa", "id_ed25519", "id_ecdsa"}:
+            return True
+    return False
+
+
+def _read_allowed(file_path):
+    if not isinstance(file_path, str) or not file_path or "\x00" in file_path:
+        return False
+    try:
+        root = Path(os.environ.get("ENGINEERING_GATE_READ_ROOT") or os.getcwd()).resolve(strict=True)
+        candidate = Path(file_path)
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        resolved = candidate.resolve(strict=False)
+        rel = resolved.relative_to(root)
+    except (OSError, ValueError):
+        return False
+    return not _sensitive(rel)
 
 
 def decide_pre_tool(tool_name, args):
     """Return None when allowed, or a deny reason string."""
-    if tool_name == "Read" and isinstance(args, dict) and set(args) == {"file_path"} and isinstance(args.get("file_path"), str) and args["file_path"]:
+    if tool_name == "Read" and isinstance(args, dict) and set(args) == {"file_path"} and _read_allowed(args.get("file_path")):
         return None
     if (tool_name == GATE_WRITE_TOOL and isinstance(args, dict) and set(args) == {"path", "content"}
             and isinstance(args.get("path"), str) and args["path"] and isinstance(args.get("content"), str)):

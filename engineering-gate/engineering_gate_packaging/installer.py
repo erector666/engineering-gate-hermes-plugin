@@ -54,7 +54,7 @@ def _unit(user,module,release,data_dir,*,name,unit_prefix="engineering-gate",soc
     if kind == "daemon":
         extra_paths=f"{socket_dir or (parent/'engineering-gate-run')} {parent/'engineering-gate-worker-run'} {parent/'engineering-gate-verifier-run'} {parent/'engineering-gate-snapshots'}"
     elif kind == "worker": extra_paths=str(parent/'engineering-gate-worker-run')
-    elif kind == "verifier": extra_paths=f"{parent/'engineering-gate-verifier-run'} {parent/'engineering-gate-snapshots'}"
+    elif kind == "verifier": extra_paths=str(parent/'engineering-gate-verifier-run')
     else: extra_paths=str(parent/'engineering-gate-reviewer-run')
     template=(ROOT/"packaging/templates/systemd.service.in").read_text()
     vals={"component":module,"user":user,"data_dir":data_dir,"extra_write_paths":extra_paths,"release":release,"release_version":Path(release).name,"environment_file":"" if kind=="daemon" else f"EnvironmentFile=/etc/{unit_prefix}/{kind}.env\n","command":command,"unit_prefix":unit_prefix}

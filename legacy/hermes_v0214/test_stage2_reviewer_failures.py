@@ -161,6 +161,6 @@ def test_reviewer_and_gate_failures_block_real_pinned_dispatch(tmp_path):
         env=os.environ.copy()
         env.update(HERMES_HOME=str(tmp_path/name/'profile'), WORKSPACE=str(tmp_path/name/'workspace'),
                    PLUGIN_PATH=str(ROOT/'engineering-gate'),
-                   PYTHONPATH=os.pathsep.join((str(ROOT/'engineering-gate'),str(ROOT/'tests/hermes_v0214'),str(HERMES))))
+                   PYTHONPATH=os.pathsep.join((str(ROOT/'engineering-gate'),str(ROOT/'legacy/hermes_v0214'),str(HERMES))))
         result=subprocess.run([str(PYTHON),'-c',script],env=env,text=True,capture_output=True,timeout=60)
         assert result.returncode==0, f'{name}: {result.stdout}{result.stderr}'

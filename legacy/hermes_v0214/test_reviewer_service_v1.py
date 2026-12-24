@@ -48,6 +48,6 @@ finally: h.close()
 '''
     env=os.environ.copy()
     env.update(HERMES_HOME=str(tmp_path/'profile'), WORKSPACE=str(tmp_path/'workspace'), PLUGIN_PATH=str(ROOT/'engineering-gate'),
-               PYTHONPATH=os.pathsep.join((str(ROOT/'engineering-gate'),str(ROOT/'tests/hermes_v0214'),str(HERMES))))
+               PYTHONPATH=os.pathsep.join((str(ROOT/'engineering-gate'),str(ROOT/'legacy/hermes_v0214'),str(HERMES))))
     result=subprocess.run([str(PYTHON),'-c',script],env=env,text=True,capture_output=True,timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr

@@ -191,7 +191,7 @@ class Runner:
         os.environ["HERMES_HOME"] = str(self.home)
         os.environ["PLUGIN_PATH"] = str(self.plugin_path)
         for p in (str(self.hermes_source), str(REPO / "engineering-gate"),
-                  str(REPO / "tests" / "hermes_v103"), str(REPO / "tests" / "hermes_v0214")):
+                  str(REPO / "tests" / "hermes_v103"), str(REPO / "legacy" / "hermes_v0214")):
             if p not in sys.path:
                 sys.path.insert(0, p)
         from hermes_cli.plugins import get_plugin_manager

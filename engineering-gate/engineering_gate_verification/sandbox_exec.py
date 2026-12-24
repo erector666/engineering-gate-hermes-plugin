@@ -15,8 +15,9 @@ def mount(src, dst, flags=None):
     MS_BIND, MS_REC, MS_REMOUNT, MS_RDONLY = 4096, 16384, 32, 1
     if libc.mount(os.fsencode(src), os.fsencode(dst), None, MS_BIND | (MS_REC if Path(src).is_dir() else 0), None) != 0:
         raise OSError(ctypes.get_errno(), "bind mount failed")
-    if flags == "ro" and libc.mount(None, os.fsencode(dst), None, MS_BIND | MS_REMOUNT | MS_RDONLY, None) != 0:
-        raise OSError(ctypes.get_errno(), "read-only remount failed")
+    if flags == "ro" and not (os.statvfs(dst).f_flag & os.ST_RDONLY):
+        if libc.mount(None, os.fsencode(dst), None, MS_BIND | MS_REMOUNT | MS_RDONLY, None) != 0:
+            raise OSError(ctypes.get_errno(), "read-only remount failed")
 
 
 def main():

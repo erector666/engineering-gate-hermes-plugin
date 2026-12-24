@@ -83,7 +83,7 @@ h.close()
     env = os.environ.copy()
     env.update(HERMES_HOME=str(tmp_path / "hermes-home"), WORKSPACE=str(tmp_path / "workspace"),
                PLUGIN_PATH=str(PLUGIN),
-               PYTHONPATH=os.pathsep.join((str(ROOT / "engineering-gate"), str(ROOT / "tests/hermes_v0214"), str(HERMES))))
+               PYTHONPATH=os.pathsep.join((str(ROOT / "engineering-gate"), str(ROOT / "legacy/hermes_v0214"), str(HERMES))))
     result = subprocess.run([str(PYTHON), "-c", script], env=env, text=True, capture_output=True, timeout=45)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -140,6 +140,6 @@ h.close()
     env = os.environ.copy()
     env.update(HERMES_HOME=str(tmp_path / "hermes-home"), WORKSPACE=str(tmp_path / "workspace"),
                PLUGIN_PATH=str(PLUGIN),
-               PYTHONPATH=os.pathsep.join((str(ROOT / "engineering-gate"), str(ROOT / "tests/hermes_v0214"), str(HERMES))))
+               PYTHONPATH=os.pathsep.join((str(ROOT / "engineering-gate"), str(ROOT / "legacy/hermes_v0214"), str(HERMES))))
     result = subprocess.run([str(PYTHON), "-c", script], env=env, text=True, capture_output=True, timeout=45)
     assert result.returncode == 0, result.stdout + result.stderr

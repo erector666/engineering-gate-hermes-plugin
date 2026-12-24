@@ -98,6 +98,8 @@ print(json.dumps({"task_id": tid, "revision": int(s.load(tid).revision), "digest
         assert seeded.returncode == 0, seeded.stderr
         first = json.loads(seeded.stdout)
         bind = {"task_id": first["task_id"], "plan_revision": first["revision"], "plan_digest": first["digest"]}
+        owned = child(env, 0, 0, "task.assign_owner", {"task_id": bind["task_id"], "owner_uid": NOBODY.pw_uid}, paths.socket)
+        assert owned["ok"], owned
         reviewed = child(env, NOBODY.pw_uid, NOBODY.pw_gid, "review.plan", bind, paths.socket, [SERVICE.pw_gid])
         assert reviewed["ok"] and reviewed["data"]["state"] == "awaiting_approval", reviewed
         req = child(env, NOBODY.pw_uid, NOBODY.pw_gid, "approval.request", bind, paths.socket, [SERVICE.pw_gid])

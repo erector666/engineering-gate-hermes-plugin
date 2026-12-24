@@ -94,6 +94,9 @@ s.transition(t.task_id,Event.PLAN_RECORDED,p); s.transition(t.task_id,Event.BLAS
   def state():
    q=subprocess.run([PYTHON,'-c',read_state],env=env,preexec_fn=drop(SERVICE.pw_uid,SERVICE.pw_gid),capture_output=True,text=True); assert q.returncode==0,q.stderr; v=json.loads(q.stdout); return {'revision':v[0],'digest':v[1],'state':v[2],'approval':v[3],'permit':v[4],'handoff':v[5]}
   st=state(); bind={'task_id':'multiwrite-task','plan_revision':st['revision'],'plan_digest':st['digest']}
+  unowned=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'review.plan',bind,paths,[SERVICE.pw_gid]); assert not unowned['ok'] and 'trusted owner assignment' in unowned.get('error',''),unowned
+  selfassign=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'task.assign_owner',{'task_id':'multiwrite-task','owner_uid':NOBODY.pw_uid},paths,[SERVICE.pw_gid]); assert not selfassign['ok'],selfassign
+  owned=child(env,0,0,'task.assign_owner',{'task_id':'multiwrite-task','owner_uid':NOBODY.pw_uid},paths); assert owned['ok'],owned
   reviewed=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'review.plan',bind,paths,[SERVICE.pw_gid]); assert reviewed['ok'] and reviewed['data']['state']=='awaiting_approval',(reviewed,server.poll(),server.stderr.read1(4096) if server.poll() is not None else b'')
   st=state(); assert not st['approval'] and not st['permit'] and st['state']=='awaiting_approval'
   req=child(env,NOBODY.pw_uid,NOBODY.pw_gid,'approval.request',bind,paths,[SERVICE.pw_gid]); assert req['ok'],req

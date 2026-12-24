@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "engineering-gate"))
-sys.path.insert(0, str(ROOT / "tests" / "hermes_v0214"))
+sys.path.insert(0, str(ROOT / "legacy" / "hermes_v0214"))
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey

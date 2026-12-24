@@ -169,6 +169,10 @@ def run():
                          approver_uids=[0], builder_uids=[NOBODY.pw_uid], policy_version="phase9-stack")
         release = Path(result["release"])
         report["steps"]["install"] = result
+        packaged_verifier_unit = (release / f"{unit_prefix}-verifier.service").read_text()
+        if "ProtectSystem=strict" not in packaged_verifier_unit or "NoNewPrivileges=true" not in packaged_verifier_unit:
+            raise RuntimeError("packaged verifier unit lacks production hardening")
+        report["steps"]["packaged_verifier_unit_hardening"] = {"ProtectSystem": "strict", "NoNewPrivileges": "true"}
         health = _wait_health(paths.socket)
         report["steps"]["daemon_startup"] = health
         # Start packaged worker/verifier/reviewer as transient systemd services using release code and dedicated identities.
@@ -181,8 +185,12 @@ def run():
         _systemd_start(transient[1], user="engineering-gate-verifier", group="engineering-gate",
             argv=[PYTHON, "-m", "engineering_gate_verification.cli", "--socket", str(paths.verifier_socket),
                   "--supervisor-uid", str(SERVICE.pw_uid)], release=release,
-            extra_write=f"{paths.verifier_socket_dir} {paths.snapshots}", protect_system="false", no_new_privs="false")
+            extra_write=f"{paths.verifier_socket_dir}")
         _wait_socket(paths.verifier_socket)
+        verifier_props = _systemctl(["show", "-p", "ProtectSystem", "-p", "NoNewPrivileges", transient[1] + ".service"]).stdout
+        if "ProtectSystem=strict" not in verifier_props or "NoNewPrivileges=yes" not in verifier_props:
+            raise RuntimeError("verifier transient unit is not hardened: " + verifier_props)
+        report["steps"]["verifier_unit_hardening"] = verifier_props.strip()
         _systemd_start(transient[2], user="engineering-gate-reviewer", group="engineering-gate",
             argv=[PYTHON, "-m", "reviewer_service.milestone_service", "--socket", str(reviewer_socket),
                   "--daemon-uid", str(SERVICE.pw_uid), "--socket-gid", str(SERVICE.pw_gid),
@@ -216,6 +224,8 @@ print(json.dumps({"task_id": tid, "plan_revision": int(t.revision), "plan_digest
                            preexec_fn=_drop(SERVICE.pw_uid, SERVICE.pw_gid, [SERVICE.pw_gid]), capture_output=True, text=True, timeout=30)
         if p.returncode != 0: raise RuntimeError(p.stderr[-2000:])
         bind = json.loads(p.stdout)
+        owned = _child(env, 0, 0, "task.assign_owner", {"task_id": bind["task_id"], "owner_uid": NOBODY.pw_uid}, paths.socket)
+        if not owned.get("ok"): raise RuntimeError("task.assign_owner failed: " + json.dumps(owned))
         reviewed = _child(env, NOBODY.pw_uid, NOBODY.pw_gid, "review.plan", bind, paths.socket, [SERVICE.pw_gid])
         if not (reviewed.get("ok") and reviewed.get("data", {}).get("state") == "awaiting_approval"):
             raise RuntimeError("semantic plan review failed: " + json.dumps(reviewed))

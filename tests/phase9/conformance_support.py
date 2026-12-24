@@ -97,7 +97,11 @@ print(json.dumps({"task_id": tid, "plan_revision": int(t.revision), "plan_digest
                            env=self.env, preexec_fn=drop(SERVICE.pw_uid, SERVICE.pw_gid, [SERVICE.pw_gid]),
                            capture_output=True, text=True, timeout=30)
         if p.returncode != 0: raise RuntimeError(p.stderr[-2000:])
-        return json.loads(p.stdout)
+        binding = json.loads(p.stdout)
+        owned = child(self.env, 0, 0, "task.assign_owner",
+                      {"task_id": binding["task_id"], "owner_uid": NOBODY.pw_uid}, self.paths.socket)
+        if not owned.get("ok"): raise RuntimeError(f"owner assignment failed: {owned}")
+        return binding
 
     def approve_and_consume(self, binding):
         approved = child(self.env, 0, 0, "approval.decide", {**binding, "decision": "approve"}, self.paths.socket)

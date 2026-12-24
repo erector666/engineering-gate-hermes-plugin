@@ -43,29 +43,34 @@ class OperationsStore:
         if not r: raise KeyError(task_id)
         names=('task_id','revision','digest','risk','budget','started','status','reason','corrections','no_progress','review_failures','model_calls','tokens','cost','cancelled','escalation_required','escalation_verified','in_flight','escalation_target_provider','escalation_target_model','escalation_capability'); d=dict(zip(names,r));d['budget']=json.loads(d['budget']);d['attempts']=self.db.execute('SELECT COUNT(*) FROM attempts WHERE task_id=?',(task_id,)).fetchone()[0];d['telemetry_count']=self.db.execute('SELECT COUNT(*) FROM telemetry WHERE task_id=?',(task_id,)).fetchone()[0];d['usage_breakdown']={x:self.db.execute('SELECT COUNT(*) FROM usage WHERE task_id=? AND token_measurement=?',(task_id,x)).fetchone()[0] for x in ('measured','estimated','unavailable')};return d
     def telemetry(self,task_id): return [{'event':e,'payload':json.loads(p),'created':t} for e,p,t in self.db.execute('SELECT event,payload,created FROM telemetry WHERE task_id=? ORDER BY id',(task_id,))]
-    def claim_builder_owner(self,task_id,uid):
-        """Durably bind a task to its first authenticated builder peer."""
-        if type(uid) is not int or uid < 0: raise PermissionError('invalid builder peer UID')
+    def assign_builder_owner(self,task_id,owner_uid,*,authority_uid,now=None):
+        """Durably assign a task to a configured builder by a trusted approver authority."""
+        if type(owner_uid) is not int or owner_uid < 0 or type(authority_uid) is not int or authority_uid < 0:
+            raise PermissionError('invalid task ownership assignment')
         self.db.execute('BEGIN IMMEDIATE')
         try:
-            rows=self.db.execute("SELECT event,payload FROM telemetry WHERE task_id=? AND event IN ('owner_claimed','owner_mismatch') ORDER BY id",(task_id,)).fetchall()
+            rows=self.db.execute("SELECT payload FROM telemetry WHERE task_id=? AND event='owner_assigned' ORDER BY id",(task_id,)).fetchall()
             owner=None
-            for event,raw in rows:
-                data=json.loads(raw)
-                if event=='owner_claimed': owner=data['uid']
+            for (raw,) in rows:
+                owner=json.loads(raw)['owner_uid']
             if owner is None:
-                self.record_telemetry(task_id,'owner_claimed',{'uid':uid})
-            elif owner != uid:
-                self.record_telemetry(task_id,'owner_mismatch',{'owner_uid':owner,'actor_uid':uid})
-                self.db.execute('COMMIT')
-                raise PermissionError('task is owned by another builder UID')
+                self.record_telemetry(task_id,'owner_assigned',{'owner_uid':owner_uid,'authority_uid':authority_uid},now=now)
+            elif owner != owner_uid:
+                raise PermissionError('task ownership is already assigned to another builder UID')
             self.db.execute('COMMIT')
-        except PermissionError:
-            if self.db.in_transaction: self.db.execute('ROLLBACK')
-            raise
         except Exception:
             if self.db.in_transaction: self.db.execute('ROLLBACK')
             raise
+    def require_builder_owner(self,task_id,uid):
+        """Require a trusted owner assignment; never claim ownership from first use."""
+        if type(uid) is not int or uid < 0: raise PermissionError('invalid builder peer UID')
+        row=self.db.execute("SELECT payload FROM telemetry WHERE task_id=? AND event='owner_assigned' ORDER BY id DESC LIMIT 1",(task_id,)).fetchone()
+        if row is None:
+            raise PermissionError('task has no trusted owner assignment')
+        owner=json.loads(row[0])['owner_uid']
+        if owner != uid:
+            self.record_telemetry(task_id,'owner_mismatch',{'owner_uid':owner,'actor_uid':uid})
+            raise PermissionError('task is owned by another builder UID')
     def record_telemetry(self,task_id,event,payload=None,now=None): self.db.execute('INSERT INTO telemetry(task_id,event,payload,created) VALUES(?,?,?,?)',(task_id,event,json.dumps(payload or {},sort_keys=True,separators=(',',':')),self._now(now)))
     def suspend(self,task_id,reason): self.db.execute("UPDATE tasks SET status='suspended',reason=? WHERE task_id=?",(reason,task_id));self.record_telemetry(task_id,'suspend',{'reason':reason})
     def check_or_deny(self,task_id,operation,binding=None,now=None):

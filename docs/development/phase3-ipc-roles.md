@@ -15,6 +15,7 @@ is not accepted.
 |---|---:|---:|---:|
 | `health` | yes | yes | no |
 | `task.status` | yes | yes | no |
+| `task.assign_owner` | yes | no | no |
 | `approval.pending` | yes | no | no |
 | `approval.decide` | yes | no | no |
 | `approval.consume` | no | yes | no |
@@ -25,10 +26,12 @@ is not accepted.
 
 The binding role table is `ROLE_PERMISSIONS` in
 `engineering-gate/engineering_gate_daemon/ipc.py`; the daemon denies any UID not
-listed in the protected role map before dispatch. The execution worker is not a
-daemon IPC role: it is a separate UID on its own socket, authenticated by its
-configured worker UID and a daemon-signed one-shot permit, and has no access to
-daemon state, approvals, config or keys.
+listed in the protected role map before dispatch. Task ownership is assigned
+only through the trusted approver-role `task.assign_owner` operation using the
+authenticated `SO_PEERCRED` caller, never by first-builder use. The execution
+worker is not a daemon IPC role: it is a separate UID on its own socket,
+authenticated by its configured worker UID and a daemon-signed one-shot permit,
+and has no access to daemon state, approvals, config or keys.
 
 ## Trusted components
 

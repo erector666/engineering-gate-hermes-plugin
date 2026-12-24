@@ -855,15 +855,20 @@ class Daemon:
             raise PermissionError("peer UID is not an authorized daemon role")
         if operation not in ROLE_PERMISSIONS.get(role, frozenset()):
             raise PermissionError("role is not permitted to invoke this operation")
-        # Ownership comes from SO_PEERCRED, never from request payload. The
-        # task must exist before an owner can be claimed, so an unknown ID does
-        # not create a durable owner record. Approvers retain their
-        # independent, configured operation permissions.
+        if operation == 'task.assign_owner':
+            if role != 'approver': raise PermissionError('only an approver may assign task ownership')
+            task=self.store.load(payload['task_id'])
+            if payload['owner_uid'] not in self.config.builder_uids:
+                raise PermissionError('owner UID is not a configured builder')
+            self.operations.assign_builder_owner(str(task.task_id),payload['owner_uid'],authority_uid=peer.uid)
+            return {'task_id':str(task.task_id),'owner_uid':payload['owner_uid'],'authority_uid':peer.uid}
+        # Ownership comes from a trusted approver assignment, never from payload
+        # or first-builder use. Approvers retain independent permissions.
         if role == 'builder' and operation not in ('health', 'approval.pending'):
             task_id=payload.get('task_id')
             if task_id:
                 task=self.store.load(task_id)
-                self.operations.claim_builder_owner(str(task.task_id),peer.uid)
+                self.operations.require_builder_owner(str(task.task_id),peer.uid)
         if operation not in ("health", "approval.pending", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation"):
             task_id=payload.get('task_id')
             if task_id:

@@ -18,9 +18,9 @@ MAX_REQUEST_ID_LEN = 128
 REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 RECEIPT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-ALLOWED_OPERATIONS = frozenset({"health", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.pending", "approval.request", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"})
+ALLOWED_OPERATIONS = frozenset({"health", "task.status", "task.assign_owner", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.pending", "approval.request", "approval.decide", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"})
 ROLE_PERMISSIONS = {
-    "approver": frozenset({"health", "task.status", "operations.status", "operations.attest_escalation", "approval.pending", "approval.decide"}),
+    "approver": frozenset({"health", "task.status", "task.assign_owner", "operations.status", "operations.attest_escalation", "approval.pending", "approval.decide"}),
     "builder": frozenset({"health", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation", "approval.request", "approval.consume", "approval.waiver", "approval.consume_waiver", "execution.apply", "execution.apply_remote", "verification.freeze", "verification.run", "review.plan", "review.result", "handoff.record"}),
 }
 
@@ -134,6 +134,9 @@ def validate_request(value):
 
 
 def validate_payload(operation, payload):
+    if operation=='task.assign_owner':
+        if set(payload)!={'task_id','owner_uid'} or type(payload.get('task_id')) is not str or not payload['task_id'] or len(payload['task_id'])>256 or type(payload.get('owner_uid')) is not int or isinstance(payload.get('owner_uid'),bool) or payload['owner_uid']<0: raise ProtocolError('task.assign_owner payload is invalid')
+        return
     if operation=='operations.status':
         if set(payload)!={'task_id'} or type(payload['task_id']) is not str or not payload['task_id'] or len(payload['task_id'])>256: raise ProtocolError('operations.status payload is invalid')
         return

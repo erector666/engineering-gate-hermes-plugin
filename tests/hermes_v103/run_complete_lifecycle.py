@@ -34,7 +34,7 @@ def _run_case(name: str, body: str) -> dict:
                 str(HERMES_SOURCE),
                 str(ROOT / "engineering-gate"),
                 str(ROOT / "tests" / "hermes_v103"),
-                str(ROOT / "tests" / "hermes_v0214"),
+                str(ROOT / "legacy" / "hermes_v0214"),
             )),
         )
         script = "import json, os, sys\n" + body

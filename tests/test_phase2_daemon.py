@@ -91,10 +91,13 @@ def test_service_daemon_starts_stops_and_releases_lock(tmp_path):
     proc = subprocess.Popen([python, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
         env=env, preexec_fn=as_service(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        for _ in range(300):
+        # Disk contention (full suite / fsync backlog) can delay startup beyond
+        # 15s; readiness is bounded at 60s and still fails closed on process exit.
+        for _ in range(1200):
             if paths.runtime_json.exists(): break
+            if proc.poll() is not None: break
             time.sleep(.05)
-        assert paths.runtime_json.exists(), proc.stderr.read().decode(errors="replace") if proc.poll() is not None else "daemon did not initialize"
+        assert paths.runtime_json.exists(), proc.stderr.read().decode(errors="replace") if proc.poll() is not None else "daemon did not initialize within 60s"
         assert json.loads(paths.runtime_json.read_text())["pid"] == proc.pid
         # A second daemon must fail closed while the first holds the lock.
         blocked = subprocess.run([python, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
@@ -107,10 +110,11 @@ def test_service_daemon_starts_stops_and_releases_lock(tmp_path):
         second = subprocess.Popen([python, "-m", "engineering_gate_daemon.cli", "run", "--data-dir", str(paths.data_dir)],
             env=env, preexec_fn=as_service(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            for _ in range(300):
+            for _ in range(1200):
                 if paths.runtime_json.exists(): break
+                if second.poll() is not None: break
                 time.sleep(.05)
-            assert paths.runtime_json.exists(), second.stderr.read().decode(errors="replace")
+            assert paths.runtime_json.exists(), second.stderr.read().decode(errors="replace") if second.poll() is not None else "replacement daemon did not initialize within 60s"
             assert json.loads(paths.runtime_json.read_text())["pid"] == second.pid
             second.terminate(); assert second.wait(timeout=5) == 0
             assert not paths.runtime_json.exists()

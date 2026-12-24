@@ -119,6 +119,8 @@ print(json.dumps({"task_id":tid,"plan_revision":int(t.revision),"plan_digest":st
         seeded=subprocess.run([PYTHON,"-c",seed,str(paths.state),str(workspace),tid,task["prompt"],json.dumps(task["writes"]),json.dumps(task["verification"])],env=env,preexec_fn=_drop(service.pw_uid,service.pw_gid,[service.pw_gid]),capture_output=True,text=True,timeout=30)
         if seeded.returncode: raise RuntimeError("plan seed failed: "+seeded.stderr[-1500:])
         bind=json.loads(seeded.stdout)
+        owned=_ipc(env,0,0,"task.assign_owner",{"task_id":bind["task_id"],"owner_uid":nobody.pw_uid},paths.socket)
+        if not owned.get("ok"): raise RuntimeError("owner assignment failed: "+str(owned))
         reviewed=_ipc(env,nobody.pw_uid,nobody.pw_gid,"review.plan",bind,paths.socket,[service.pw_gid])
         if not reviewed.get("ok") or reviewed["data"].get("state")!="awaiting_approval": raise RuntimeError("deterministic plan review rejected: "+str(reviewed))
         req=_ipc(env,nobody.pw_uid,nobody.pw_gid,"approval.request",bind,paths.socket,[service.pw_gid]); binding={**bind,"approval_request_id":req["data"]["request_id"]}
@@ -129,7 +131,7 @@ print(json.dumps({"task_id":tid,"plan_revision":int(t.revision),"plan_digest":st
         home=root/"home"; home.mkdir(mode=0o700); os.chown(home,nobody.pw_uid,nobody.pw_gid)
         settings=root/"settings.json"; settings.write_text(json.dumps({"hooks":{"PreToolUse":[{"matcher":".*","hooks":[{"type":"command","command":"/usr/bin/python3 -m adapters.claude_code.hooks","timeout":10}]}]}}))
         mcpp=root/"mcp.json"; mcpp.write_text(json.dumps(mcp)); key=_key()
-        cenv=dict(os.environ,HOME=str(home),PYTHONPATH=str(repo/"engineering-gate"),ANTHROPIC_BASE_URL="https://api.deepseek.com/anthropic",ANTHROPIC_AUTH_TOKEN=key,ANTHROPIC_MODEL="deepseek-v4-pro",ANTHROPIC_SMALL_FAST_MODEL="deepseek-flash",CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+        cenv=dict(os.environ,HOME=str(home),PYTHONPATH=str(repo/"engineering-gate"),ENGINEERING_GATE_READ_ROOT=str(visible),ANTHROPIC_BASE_URL="https://api.deepseek.com/anthropic",ANTHROPIC_AUTH_TOKEN=key,ANTHROPIC_MODEL="deepseek-v4-pro",ANTHROPIC_SMALL_FAST_MODEL="deepseek-flash",CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
         prompt=task["prompt"]+" Inspect the files in your current repository using Read (do not call Glob or Grep; the Gate hook allows only exact Read and the gate_write_file MCP tool). The approved source write paths are " + ", ".join(task["writes"]) + ". Use gate_write_file for each approved source path needed, with your chosen implementation. Do not use Bash, Write, Edit, or other mutation tools."
         started=time.monotonic(); cp=subprocess.run([shutil.which("claude"),"-p","--model","deepseek-v4-pro","--no-session-persistence","--settings",str(settings),"--mcp-config",str(mcpp),"--strict-mcp-config","--permission-mode","bypassPermissions","--allowedTools","mcp__engineering_gate__gate_write_file,Read","--disallowedTools","Bash,Write,Edit,MultiEdit,NotebookEdit,WebFetch,WebSearch","--output-format","json",prompt],cwd=str(visible),env=cenv,preexec_fn=_drop(nobody.pw_uid,nobody.pw_gid,[service.pw_gid]),capture_output=True,text=True,timeout=420); duration=round((time.monotonic()-started)*1000,2)
         raw=None

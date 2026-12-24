@@ -130,6 +130,9 @@ def main(argv=None):
     pending = sub.add_parser("pending")
     pending.add_argument("--json", action="store_true")
     pending.add_argument("--task-id")
+    assign = sub.add_parser("assign-owner")
+    assign.add_argument("--task-id", required=True)
+    assign.add_argument("--owner-uid", required=True, type=int)
     for name in ("approve", "deny"):
         decide = sub.add_parser(name)
         decide.add_argument("--task-id", required=True)
@@ -152,6 +155,12 @@ def main(argv=None):
                 if index:
                     print("\n" + "-" * 60)
                 print(_render_plan(task))
+        return 0
+    if args.command == "assign-owner":
+        if args.owner_uid < 0:
+            raise SystemExit("gate-approval-cli: owner UID must be non-negative")
+        print(json.dumps(_call(args, "task.assign_owner", {
+            "task_id": args.task_id, "owner_uid": args.owner_uid}), sort_keys=True, indent=2))
         return 0
     _decide(args, "approve" if args.command == "approve" else "deny")
     return 0

@@ -137,6 +137,9 @@ print(int(t.revision), str(t.plan_digest), req.request_id)
         revision, digest, request_id = seeded.stdout.strip().split()
         binding = {"task_id": "phase4-task", "plan_revision": int(revision),
                    "plan_digest": digest, "approval_request_id": request_id}
+        owned = _child(env, 0, 0, "task.assign_owner", {"task_id": "phase4-task", "owner_uid": NOBODY.pw_uid},
+                       socket_path=paths.socket)
+        assert owned["ok"] is True, owned
         approved = _child(env, 0, 0, "approval.decide", {**binding, "decision": "approve"},
                           socket_path=paths.socket)
         assert approved["ok"] is True, approved
