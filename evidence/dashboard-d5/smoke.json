@@ -1,0 +1,34 @@
+{
+  "dashboard_uid": 65534,
+  "health": {
+    "checks": {
+      "read_model": true,
+      "registry": true,
+      "state_dir": true
+    },
+    "ok": true
+  },
+  "removed": {
+    "protected_data_preserved": true,
+    "removed_releases": [
+      "1.0.0",
+      "1.0.1"
+    ]
+  },
+  "status": "PASS",
+  "systemctl_calls": [
+    [
+      "systemctl",
+      "daemon-reload"
+    ],
+    [
+      "systemctl",
+      "daemon-reload"
+    ]
+  ],
+  "units": [
+    "engineering-gate-dashboard-indexer.service",
+    "engineering-gate-dashboard-server.service"
+  ],
+  "workdir": "/tmp/eg-dashboard-smoke-wu99e7qz"
+}

@@ -50,6 +50,12 @@ the dashboard units for the newly active release (and reload systemd when
 `--apply-system` is used). `dashboard-health` performs the same read-only
 checks and exits non-zero when the dashboard is not ready.
 
+`scripts/dashboard_install_smoke.py` is a disposable lifecycle smoke test. It
+creates temporary prefix/data/state directories, uses an injected systemctl
+runner (never host systemd), validates provisioning, reload, health, upgrade
+unit refresh, and uninstall retention, then removes temporary directories:
+`PYTHONPATH=engineering-gate:packaging python3 scripts/dashboard_install_smoke.py --dashboard-user nobody --dashboard-group nogroup`.
+
 The dashboard remains optional and read-only: these helpers never touch
 governance stores, never start a daemon dependency in the dashboard units, and
 do not provide any approval/mutation IPC. `uninstall` removes the optional
@@ -58,5 +64,5 @@ dashboard state directory and operator registry.
 
 ## Remaining release work
 
-- Add disposable installation smoke test covering optional dashboard units and
-  systemd reload/start behavior.
+- No remaining D5 helper/packaging items in this slice; final release review and
+  broader P5-P6 acceptance gates remain outside this branch.
