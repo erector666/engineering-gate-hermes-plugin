@@ -24,8 +24,9 @@ on an elevated native Windows host.
   IPC release version.
 
 Install state is tracked with JSON pointers, not Windows symlinks. Only
-`service_sid=S-1-5-18` LocalSystem is currently accepted. SYSTEM task helper
-cleanup/check modes remain import-free.
+`service_sid=S-1-5-18` LocalSystem and `service_sid=S-1-5-19` LocalService
+are accepted. SYSTEM/LocalService task helpers and their temporary work
+directories are ACL-restricted and removed after each operation.
 
 ## Native proof
 
