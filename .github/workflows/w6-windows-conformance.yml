@@ -31,6 +31,12 @@ jobs:
         run: |
           $env:PYTHONPATH = "engineering-gate"
           python scripts/windows_w6_negative_proof.py --output artifacts/w6-negative-evidence.json
+      - name: W1/W2 and W3 adversarial proofs
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "engineering-gate"
+          python scripts/windows_w1_w2_proof.py --authority-mode scm --output artifacts/w1w2-proof.json
+          python scripts/windows_w3_verification_proof.py --output artifacts/w3-proof.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
