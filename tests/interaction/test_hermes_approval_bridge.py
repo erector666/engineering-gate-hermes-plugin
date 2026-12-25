@@ -8,7 +8,7 @@ from adapters.hermes.approval import GateApprovalService
 from adapters.hermes.approval_sidecar import ApprovalSidecar
 from adapters.hermes.intervention import HermesGateApprovalBridge
 from engineering_gate_interaction.contract import (
-    HermesInterventionAdapter, InterventionBroker, InterventionRequest,
+    HermesInterventionAdapter, HumanDecision, InterventionBroker, InterventionRequest,
 )
 
 
@@ -105,3 +105,54 @@ def test_bridge_binding_matches_production_gate_service_request_signature():
     parameters = set(inspect.signature(GateApprovalService.request).parameters) - {"self"}
     from adapters.hermes.intervention import _REQUIRED_BINDING
     assert parameters == set(_REQUIRED_BINDING)
+
+
+def test_bridge_resume_verifies_exact_post_decision_task_state(tmp_path):
+    from types import SimpleNamespace
+    record = SimpleNamespace(
+        task_id="task-1", revision=1, plan_digest="a" * 64,
+        approval_request=SimpleNamespace(request_id="approval-1"),
+        approval=SimpleNamespace(approved=True),
+        state=SimpleNamespace(value="approved"),
+    )
+    stores = tmp_path / "stores"
+    stores.mkdir()
+    (stores / "default").write_text("x")
+    service = FakeGateService(tmp_path)
+    bridge = HermesGateApprovalBridge(
+        service, lambda request: _binding(), poll_interval=0.01,
+        state_store_provider=lambda profile: SimpleNamespace(load=lambda task_id: record),
+    )
+    request = _request()
+    decision = HumanDecision("req-1", request.digest(), "human-1", "approve",
+                             decided_at=time.time())
+    assert bridge.resume(request, decision) == {
+        "resumed": True, "request_id": "req-1", "task_id": "task-1",
+        "task_state": "approved",
+    }
+    record.state.value = "awaiting_approval"
+    with pytest.raises(PermissionError, match="task state"):
+        bridge.resume(request, decision)
+
+
+def test_bridge_resume_provider_is_injected_and_validated(tmp_path):
+    service = FakeGateService(tmp_path)
+    calls = []
+
+    def resume(request, decision):
+        calls.append((request.task_id, decision.decision))
+        return {"resumed": "queued"}
+
+    bridge = HermesGateApprovalBridge(
+        service, lambda request: _binding(), resume_provider=resume,
+    )
+    request = _request()
+    decision = HumanDecision("req-1", request.digest(), "human-1", "reject",
+                             decided_at=time.time())
+    assert bridge.resume(request, decision) == {"resumed": "queued"}
+    assert calls == [("task-1", "reject")]
+    bad = HermesGateApprovalBridge(
+        service, lambda request: _binding(), resume_provider=lambda request, decision: None,
+    )
+    with pytest.raises(PermissionError, match="mapping"):
+        bad.resume(request, decision)

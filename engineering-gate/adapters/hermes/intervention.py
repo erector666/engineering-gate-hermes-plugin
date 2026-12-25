@@ -27,9 +27,14 @@ _CONTEXT_FIELDS = (
 class HermesGateApprovalBridge:
     """Adapters a task-specific Gate approval binding to contract delivery."""
 
-    def __init__(self, service, binding_provider, *, poll_interval=0.05, max_wait=10.0):
+    def __init__(self, service, binding_provider, *, poll_interval=0.05, max_wait=10.0,
+                 resume_provider=None, state_store_provider=None):
         if not callable(binding_provider):
             raise TypeError("binding_provider must be callable")
+        if resume_provider is not None and not callable(resume_provider):
+            raise TypeError("resume_provider must be callable")
+        if state_store_provider is not None and not callable(state_store_provider):
+            raise TypeError("state_store_provider must be callable")
         if type(poll_interval) not in (int, float) or poll_interval <= 0:
             raise ValueError("invalid poll_interval")
         if type(max_wait) not in (int, float) or max_wait <= 0:
@@ -38,6 +43,8 @@ class HermesGateApprovalBridge:
         self.binding_provider = binding_provider
         self.poll_interval = poll_interval
         self.max_wait = max_wait
+        self.resume_provider = resume_provider
+        self.state_store_provider = state_store_provider
 
     def _delivery_binding(self, request):
         try:
@@ -93,6 +100,40 @@ class HermesGateApprovalBridge:
                 break
             time.sleep(self.poll_interval)
         raise PermissionError("native approval prompt delivery was not confirmed")
+
+    def resume(self, request, decision):
+        """Run an injected continuation hook or verify the exact post-decision task state."""
+        if self.resume_provider is not None:
+            try:
+                result = self.resume_provider(request, decision)
+            except Exception as exc:
+                raise PermissionError("task resume failed") from exc
+            if not isinstance(result, Mapping):
+                raise PermissionError("task resume result must be a mapping")
+            return dict(result)
+        if self.state_store_provider is not None:
+            if decision.decision not in ("approve", "reject"):
+                raise PermissionError("task resume requires an approval decision")
+            binding = self._delivery_binding(request)
+            try:
+                record = self.state_store_provider(binding["profile_id"]).load(request.task_id)
+                expected_state = "approved" if decision.decision == "approve" else "rejected"
+                if (str(record.task_id) != request.task_id
+                        or int(record.revision) != request.plan_revision
+                        or str(record.plan_digest) != request.plan_digest
+                        or record.approval_request is None
+                        or record.approval_request.request_id != binding["approval_request_id"]
+                        or record.approval is None
+                        or bool(record.approval.approved) is not (decision.decision == "approve")
+                        or record.state.value != expected_state):
+                    raise PermissionError("task state does not match the native decision")
+            except PermissionError:
+                raise
+            except Exception as exc:
+                raise PermissionError("task resume state unavailable") from exc
+            return {"resumed": True, "request_id": request.request_id,
+                    "task_id": request.task_id, "task_state": expected_state}
+        return {"resumed": True, "request_id": request.request_id, "task_id": request.task_id}
 
 
 __all__ = ["HermesGateApprovalBridge"]
