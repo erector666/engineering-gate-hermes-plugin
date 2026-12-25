@@ -4,13 +4,17 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - w3-native-verification
+      - main
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   native-windows-w3:
+    name: windows-w3-verification
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +22,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install Windows proof dependencies
-        run: python -m pip install --upgrade pip pywin32 cryptography
+        run: python -m pip install --upgrade pip -r engineering-gate/requirements.txt pywin32
       - name: Run W3 verification-worker proof
         shell: pwsh
         run: |

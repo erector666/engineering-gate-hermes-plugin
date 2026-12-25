@@ -1,0 +1,101 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:31bd8e7a-dcf3-5ff0-bdd0-1d15f6fb88b5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-25T00:00:00Z",
+    "component": {
+      "type": "application",
+      "name": "engineering-gate",
+      "version": "1.0.0",
+      "description": "Standalone harness-independent governance authority for AI-agent file mutations",
+      "licenses": [{"license": {"id": "MIT"}}],
+      "purl": "pkg:generic/engineering-gate@1.0.0"
+    },
+    "tools": [{"name": "manual-source-dependency-audit", "vendor": "Engineering Gate"}]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "49.0.0",
+      "description": "Ed25519 signatures, key serialization and cryptographic primitives; declared runtime range cryptography>=46,<51",
+      "licenses": [{"expression": "Apache-2.0 OR BSD-3-Clause"}],
+      "purl": "pkg:pypi/cryptography@49.0.0",
+      "properties": [{"name": "scope", "value": "runtime-direct"}, {"name": "declared-range", "value": ">=46,<51"}]
+    },
+    {
+      "type": "library",
+      "name": "cffi",
+      "version": "2.0.0",
+      "description": "CPython dependency of cryptography",
+      "licenses": [{"id": "MIT-0"}],
+      "purl": "pkg:pypi/cffi@2.0.0",
+      "properties": [{"name": "scope", "value": "runtime-transitive"}, {"name": "declared-range", "value": ">=2.0.0"}]
+    },
+    {
+      "type": "library",
+      "name": "pycparser",
+      "version": "3.0",
+      "description": "Dependency of cffi",
+      "licenses": [{"id": "BSD-3-Clause"}],
+      "purl": "pkg:pypi/pycparser@3.0",
+      "properties": [{"name": "scope", "value": "runtime-transitive"}]
+    },
+    {
+      "type": "library",
+      "name": "pywin32",
+      "version": "312",
+      "description": "Native Windows service, SID, ACL, process and named-pipe APIs; Windows-host prerequisite, not required on Linux",
+      "licenses": [{"id": "PSF-2.0"}],
+      "purl": "pkg:pypi/pywin32@312",
+      "properties": [{"name": "scope", "value": "runtime-windows-only"}]
+    },
+    {
+      "type": "library",
+      "name": "pytest",
+      "version": "9.0.3",
+      "description": "Development and release-qualification test runner",
+      "licenses": [{"id": "MIT"}],
+      "purl": "pkg:pypi/pytest@9.0.3",
+      "properties": [{"name": "scope", "value": "test"}]
+    },
+    {
+      "type": "library",
+      "name": "pluggy",
+      "version": "1.6.0",
+      "description": "Dependency of pytest",
+      "licenses": [{"id": "MIT"}],
+      "purl": "pkg:pypi/pluggy@1.6.0",
+      "properties": [{"name": "scope", "value": "test-transitive"}]
+    },
+    {
+      "type": "library",
+      "name": "iniconfig",
+      "version": "2.3.0",
+      "description": "Dependency of pytest",
+      "licenses": [{"id": "MIT"}],
+      "purl": "pkg:pypi/iniconfig@2.3.0",
+      "properties": [{"name": "scope", "value": "test-transitive"}]
+    },
+    {
+      "type": "library",
+      "name": "packaging",
+      "version": "26.2",
+      "description": "Dependency of pytest",
+      "licenses": [{"expression": "Apache-2.0 OR BSD-2-Clause"}],
+      "purl": "pkg:pypi/packaging@26.2",
+      "properties": [{"name": "scope", "value": "test-transitive"}]
+    },
+    {
+      "type": "library",
+      "name": "Pygments",
+      "version": "2.19.2",
+      "description": "Dependency of pytest",
+      "licenses": [{"id": "BSD-2-Clause"}],
+      "purl": "pkg:pypi/Pygments@2.19.2",
+      "properties": [{"name": "scope", "value": "test-transitive"}]
+    }
+  ]
+}

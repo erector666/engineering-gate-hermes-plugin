@@ -1,6 +1,6 @@
 # Native Windows installation and operations
 
-Status: native Windows packaging is implemented on `w5-windows-packaging` and
+Status: native Windows packaging is implemented on `main` and
 verified by elevated `windows-latest` proofs. This guide covers a disposable or
 operator-provisioned Windows host; it does not modify an existing agent
 profile, memory, skills or configuration.

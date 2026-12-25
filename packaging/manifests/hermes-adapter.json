@@ -40,7 +40,7 @@
   },
   "component": "hermes-adapter",
   "dependencies": [
-    "cryptography>=41"
+    "cryptography>=46,<51"
   ],
   "entrypoint": "adapters.hermes:register",
   "protocol_versions": [

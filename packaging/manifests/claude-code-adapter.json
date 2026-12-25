@@ -28,7 +28,7 @@
   },
   "component": "claude-code-adapter",
   "dependencies": [
-    "cryptography>=41"
+    "cryptography>=46,<51"
   ],
   "entrypoint": "adapters.claude_code:hook_main",
   "protocol_versions": [

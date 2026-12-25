@@ -1,9 +1,9 @@
-# Dashboard D5 packaging (partial implementation)
+# Dashboard D5 packaging
 
-Status: provisioning helpers, hardened optional systemd unit generation, and
-`dashboard-provision` / `dashboard-health` packaging CLI commands implemented;
-install/upgrade/rollback/uninstall option integration and end-to-end install
-tests remain pending.
+Status: implemented. Provisioning helpers, hardened optional systemd unit
+generation, `dashboard-provision` / `dashboard-health` CLI commands,
+install/upgrade/rollback/uninstall integration and disposable lifecycle smoke
+tests are implemented.
 
 ## Implemented
 
@@ -62,7 +62,4 @@ do not provide any approval/mutation IPC. `uninstall` removes the optional
 dashboard systemd units alongside the governance units while preserving the
 dashboard state directory and operator registry.
 
-## Remaining release work
-
-- No remaining D5 helper/packaging items in this slice; final release review and
-  broader P5-P6 acceptance gates remain outside this branch.
+The dashboard remains optional and outside the governance authorization path.

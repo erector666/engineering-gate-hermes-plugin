@@ -13,7 +13,7 @@
   },
   "component": "daemon",
   "dependencies": [
-    "cryptography>=41"
+    "cryptography>=46,<51"
   ],
   "entrypoint": "engineering_gate_daemon.cli:main",
   "protocol_versions": [

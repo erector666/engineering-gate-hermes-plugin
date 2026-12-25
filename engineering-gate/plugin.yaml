@@ -3,7 +3,7 @@ version: "1.0.0"
 description: >
   Routes exact protected file writes through the standalone Engineering Gate daemon.
 python_dependencies:
-  - "cryptography>=41"
+  - "cryptography>=46,<51"
 requires_hermes: "==1.0.3"
 hooks:
   - pre_tool_call

@@ -21,7 +21,7 @@
   },
   "component": "verification-worker",
   "dependencies": [
-    "cryptography>=41"
+    "cryptography>=46,<51"
   ],
   "entrypoint": "engineering_gate_verification.cli:main",
   "protocol_versions": [

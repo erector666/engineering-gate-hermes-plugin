@@ -1,11 +1,10 @@
-# Controlled internal alpha installation — Engineering Gate integrated baseline
+# Controlled internal alpha installation: Engineering Gate integrated baseline
 
-Status: **controlled internal alpha only; not production-approved**. This guide
-installs the consolidated `integrated-baseline` branch (proposed release
-identifier `v1.0.0-rc.4`) on a dedicated Linux host/VM for local operator
-testing. It includes the Linux packaging/verifier stack, dashboard D0-D4 and
-native Windows W0-W2 proof code. Windows W3-W6 remain separate future work and
-are not a Windows product-support claim.
+Status: **release preparation**; not production-approved by this guide. This
+guide installs the consolidated `main` branch (proposed release identifier
+`v1.0.0-rc.4`) on a dedicated Linux host/VM for local operator testing. It
+includes the Linux packaging/verifier stack and optional read-only dashboard;
+native Windows is documented separately in `docs/release/WINDOWS_INSTALL.md`.
 
 ## 1. Preconditions and safety boundary
 
@@ -30,12 +29,12 @@ are not a Windows product-support claim.
 ## 2. Checkout exact candidate
 
 ```bash
-git clone <private-repo-url> engineering-gate-alpha
+git clone <repo-url> engineering-gate-alpha
 cd engineering-gate-alpha
 git fetch --tags
-git checkout integrated-baseline
+git checkout main
 git rev-parse HEAD
-# use the exact integrated commit recorded in evidence/integrated-baseline/
+# use the exact candidate commit recorded in the release qualification evidence
 ```
 
 Prerequisites on the dedicated host: Linux with systemd, `/usr/bin/python3`,

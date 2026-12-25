@@ -21,7 +21,7 @@
   },
   "component": "execution-worker",
   "dependencies": [
-    "cryptography>=41"
+    "cryptography>=46,<51"
   ],
   "entrypoint": "engineering_gate_worker.execution_worker:main",
   "protocol_versions": [

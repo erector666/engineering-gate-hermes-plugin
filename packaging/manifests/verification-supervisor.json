@@ -19,7 +19,7 @@
   },
   "component": "verification-supervisor",
   "dependencies": [
-    "cryptography>=41"
+    "cryptography>=46,<51"
   ],
   "entrypoint": "engineering_gate_verification.supervisor:dispatch",
   "protocol_versions": [
