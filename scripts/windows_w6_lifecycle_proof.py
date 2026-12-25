@@ -114,6 +114,7 @@ def main() -> int:
     from engineering_gate_core.models import (AcceptanceCriterion, Evidence, EvidenceProvenance,
                                                InspectionEvidenceRef, NormalizedOperation, OperationKind,
                                                Plan, RequesterIdentity, VerificationCommand)
+    from engineering_gate_core.governance_policy import RiskLevel
     from engineering_gate_core.state_store import StateStore
     from engineering_gate_core.workflow import Event, capture_workspace_identity, new_task
 
@@ -177,7 +178,7 @@ def main() -> int:
             path.mkdir(parents=True, exist_ok=True)
             authority.ensure_private_dir(path, identity=admin_identity, mode=0o700)
         write_config(paths, approver_uids=[admin_sid], builder_uids=[profiles["builder"][2]],
-                     policy_version="w6-lifecycle", required_for=[])
+                     policy_version="w6-lifecycle", required_for=[level.value for level in RiskLevel])
 
         worker_state = root / "worker-state"
         worker_state.mkdir()
