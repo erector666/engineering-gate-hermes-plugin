@@ -58,4 +58,7 @@ serve authenticated health over its named pipe, and report running status.
 Workspace identity capture in the governance core now works on both POSIX and
 Windows: canonical absolute directory resolution, symlink/reparse rejection,
 and stable directory device/inode identity are required without a POSIX-only
-platform gate.
+platform gate. Snapshot creation, verification, and material workspace
+digesting also route through the platform interface: POSIX keeps its existing
+mode-normalized snapshot implementation, while Windows uses the native W3
+reparse-aware snapshot primitives.

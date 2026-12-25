@@ -54,6 +54,11 @@ def _utcnow():
     return datetime.now(timezone.utc).replace(microsecond=0)
 
 
+def _host_platform():
+    from engineering_gate_platform import current_platform
+    return current_platform()
+
+
 def _process_start_ticks(pid):
     from engineering_gate_platform import current_platform
     return current_platform().process_start_token(pid)
@@ -199,8 +204,7 @@ class Daemon:
                 if row is None: raise RuntimeError('verifying task has no accepted verification journal evidence')
                 snap,manifest,stored=row
                 frozen,snapshot,bound=self.verification.get(*binding)
-                from engineering_gate_verification.snapshot import verify_snapshot
-                if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest or verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'):
+                if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest or _host_platform().verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'):
                     raise RuntimeError('verification lifecycle/journal binding mismatch')
                 expected={c[0] for c in frozen['acceptance_criteria']}
                 matched=[result for result in (task.verification or ()) if any(getattr(x,'execution_id',None)==manifest for x in result.evidence)]
@@ -212,8 +216,7 @@ class Daemon:
                 snap,manifest,stored=row
                 frozen,snapshot,bound=self.verification.get(*binding)
                 if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest: raise RuntimeError('accepted verification binding mismatch')
-                from engineering_gate_verification.snapshot import verify_snapshot
-                if verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'): raise RuntimeError('accepted verification snapshot mismatch')
+                if _host_platform().verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'): raise RuntimeError('accepted verification snapshot mismatch')
                 observations=stored.get('observations',[])
                 if (stored.get('reason')!='accepted' or type(stored.get('criteria')) is not dict
                         or any(value is not True for value in stored['criteria'].values())
@@ -485,8 +488,7 @@ class Daemon:
             # Once this task is implementing, the planned writes legitimately
             # change that workspace while the same review binding remains valid.
             if task.state is not TaskState.IMPLEMENTING:
-                from engineering_gate_verification.snapshot import material_workspace_digest
-                try: current=material_workspace_digest(task.plan.workspace_root)
+                try: current=_host_platform().material_workspace_digest(task.plan.workspace_root)
                 except Exception as exc: raise PermissionError('stale plan review: workspace cannot be verified') from exc
                 if current!=reviewed: raise PermissionError('stale plan review: workspace material changed after review')
 
@@ -548,10 +550,8 @@ class Daemon:
             self.operations.reconcile_model_call(usage_reservation,model_calls=getattr(self.reviewer_provider,'request_count',1),provider_id=getattr(getattr(self.reviewer_provider,'identity',None),'reviewer_provider',None),model_id=None)
         if operation=='review.plan':
             # Freeze an immutable content snapshot before semantic inspection.
-            from engineering_gate_verification.snapshot import create_snapshot
-            snap=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
-            from engineering_gate_verification.snapshot import verify_snapshot
-            tree=verify_snapshot(snap)
+            snap=_host_platform().create_snapshot(task.plan.workspace_root,self.paths.snapshots)
+            tree=_host_platform().verify_snapshot(snap)
             inspector=SnapshotInspector(snap['path'],expected_digest=tree,allowed_paths=review_paths)
             try: result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector,usage_limits=usage_limits)
             except Exception:
@@ -571,8 +571,7 @@ class Daemon:
         else:
             frozen,snapshot,bound=self.verification.get(str(task.task_id),int(task.revision),str(task.plan_digest))
             if snapshot is None or bound is None: raise PermissionError('daemon-owned verification snapshot is missing')
-            from engineering_gate_verification.snapshot import verify_snapshot
-            tree=verify_snapshot(snapshot)
+            tree=_host_platform().verify_snapshot(snapshot)
             if tree!=bound.get('snapshot_tree_digest'): raise PermissionError('verification snapshot tree digest is invalid')
             inspector=SnapshotInspector(snapshot['path'],expected_digest=tree,allowed_paths=review_paths)
             try: result=produce_result_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector,usage_limits=usage_limits)
@@ -803,7 +802,6 @@ class Daemon:
             if frozen_ready and all_writes_done:
                 frozen, old_snapshot, _ = self.verification.get(str(task.task_id), int(task.revision), str(task.plan_digest))
                 if old_snapshot is None:
-                    from engineering_gate_verification.snapshot import create_snapshot, verify_snapshot
                     from engineering_gate_verification.frozen import digest_file
                     for test in frozen["required_tests"]:
                         for name, expected in test["test_file_digests"]:
@@ -814,7 +812,7 @@ class Daemon:
                     validate_no_symlink_path(self.paths.snapshots, allow_missing=False)
                     verifier_group=__import__('grp').getgrnam('engineering-gate').gr_gid
                     validate_owned_dir(self.paths.snapshots,uid=os.geteuid(),gid=verifier_group,mode=0o750,label='snapshot directory')
-                    snapshot=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
+                    snapshot=_host_platform().create_snapshot(task.plan.workspace_root,self.paths.snapshots)
                     try:
                         verifier=__import__('pwd').getpwnam('engineering-gate-verifier')
                         for item in [Path(snapshot['path']),*Path(snapshot['path']).rglob('*')]:
@@ -824,7 +822,7 @@ class Daemon:
                     except KeyError: pass
                     from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
                     tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
-                    tree=verify_snapshot(snapshot)
+                    tree=_host_platform().verify_snapshot(snapshot)
                     body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
                     manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in body['bundle_files']],'bundle_digest':body['bundle_digest']}))
                     self.verification.bind_snapshot(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot,manifest.payload() | {'digest':manifest.digest})
@@ -988,7 +986,6 @@ class Daemon:
         if task.state is not TaskState.IMPLEMENTING or task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest']: raise PermissionError('verification task binding is stale')
         frozen,snapshot,bound=self.verification.get(payload['task_id'],payload['plan_revision'],payload['plan_digest'])
         if snapshot is None: raise PermissionError('daemon snapshot missing')
-        from engineering_gate_verification.snapshot import verify_snapshot
         from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
         from engineering_gate_verification.supervisor import VerificationSupervisor, validate_observations
         tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
@@ -997,7 +994,7 @@ class Daemon:
                 p=Path(snapshot['path'])/name
                 from engineering_gate_verification.frozen import digest_file
                 if not p.is_file() or digest_file(p)!=digest: raise PermissionError('acceptance test changed since freeze')
-        tree=verify_snapshot(snapshot)
+        tree=_host_platform().verify_snapshot(snapshot)
         base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
         manifest=VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':base['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in base['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in base['bundle_files']],'bundle_digest':base['bundle_digest']}))
         if bound and bound.get('digest') != manifest.digest: raise PermissionError('stale manifest binding')

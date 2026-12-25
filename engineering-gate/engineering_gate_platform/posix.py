@@ -38,6 +38,18 @@ class PosixAuthorityPlatform:
             raise ValueError("POSIX actor identity must be a non-negative UID")
         return PlatformIdentity(actor_id, 0)
 
+    def create_snapshot(self, source_workspace, destination_root):
+        from engineering_gate_verification.snapshot import create_snapshot
+        return create_snapshot(source_workspace, destination_root)
+
+    def verify_snapshot(self, snapshot):
+        from engineering_gate_verification.snapshot import verify_snapshot
+        return verify_snapshot(snapshot)
+
+    def material_workspace_digest(self, path):
+        from engineering_gate_verification.snapshot import material_workspace_digest
+        return material_workspace_digest(path)
+
     def current_identity(self):
         return PlatformIdentity(os.geteuid(), os.getegid(), name=None)
 

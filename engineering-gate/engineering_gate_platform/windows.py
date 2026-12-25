@@ -180,6 +180,18 @@ class WindowsAuthorityPlatform:
             raise ValueError("Windows actor identity must be a valid SID") from exc
         return PlatformIdentity(uid=None, gid=None, sid=sid)
 
+    def create_snapshot(self, source_workspace, destination_root):
+        from engineering_gate_windows_verification.snapshot import create_snapshot
+        return create_snapshot(source_workspace, destination_root)
+
+    def verify_snapshot(self, snapshot):
+        from engineering_gate_windows_verification.snapshot import verify_snapshot
+        return verify_snapshot(snapshot)
+
+    def material_workspace_digest(self, path):
+        from engineering_gate_windows_verification.snapshot import tree_digest
+        return tree_digest(path)
+
     def _validated_sid(self, sid):
         if type(sid) is not str or not sid.startswith("S-1-"):
             raise PlatformUnavailable("configured Windows service SID is invalid")

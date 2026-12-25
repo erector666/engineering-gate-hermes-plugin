@@ -161,3 +161,18 @@ def test_shared_workspace_identity_conforms(tmp_path):
     identity = capture_workspace_identity(str(workspace))
     assert identity.canonical_path == str(workspace)
     assert type(identity.device) is int and type(identity.inode) is int
+
+
+def test_shared_snapshot_primitives_conform(tmp_path):
+    from pathlib import Path
+    platform = backend()
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "a.txt").write_text("hello", encoding="utf-8")
+    snapshot = platform.create_snapshot(workspace, tmp_path / "snapshots")
+    digest = platform.verify_snapshot(snapshot)
+    assert digest == snapshot["tree_digest"]
+    assert platform.material_workspace_digest(workspace) == digest
+    (Path(snapshot["path"]) / "a.txt").write_text("tampered", encoding="utf-8")
+    with pytest.raises(Exception):
+        platform.verify_snapshot(snapshot)
