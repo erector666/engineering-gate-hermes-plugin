@@ -19,6 +19,7 @@ from engineering_gate_core.verification_execution import (
 )
 
 
+@unittest.skipIf(os.name != "posix", "POSIX pinned-workspace execution is covered by native Windows W3 worker tests")
 class VerificationExecutionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
