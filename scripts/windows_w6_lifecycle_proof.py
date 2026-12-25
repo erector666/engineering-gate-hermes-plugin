@@ -266,7 +266,7 @@ def main() -> int:
         decided = admin_call("approval.decide", {**approval, "decision": "approve"})
         consumed = builder_call("approval.consume", {**approval, "receipt_id": decided["receipt_id"]})
         builder_call("verification.freeze", binding)
-        builder_call("execution.apply", {**binding, "operation_kind": "write", "target": "src/out.txt", "content": "approved w6 lifecycle"})
+        builder_call("execution.apply", {**approval, "operation_kind": "write", "target": "src/out.txt", "content": "approved w6 lifecycle"})
         verified = builder_call("verification.run", binding)
         if not verified.get("accepted"): raise AssertionError(f"verification did not accept: {verified}")
         builder_call("review.result", binding)
