@@ -54,3 +54,38 @@ def test_dashboard_units_are_loopback_read_only_and_hardened(tmp_path):
         raise AssertionError("non-loopback dashboard host accepted")
     except ValueError:
         pass
+
+
+def test_dashboard_cli_provisions_registry_and_checks_health(tmp_path, capsys):
+    import stat
+    from engineering_gate_packaging.cli import main
+    from engineering_gate_packaging.installer import install
+    root = Path(__file__).resolve().parents[2]
+    prefix = tmp_path / "prefix"
+    install(prefix, "1.0.0", manifests=root / "packaging/manifests")
+    state = tmp_path / "dashboard-state"
+    registry = tmp_path / "operators.json"
+    code = main(["dashboard-provision", "--prefix", str(prefix),
+                 "--data-dir", str(tmp_path / "data"), "--socket-dir", str(tmp_path / "run"),
+                 "--dashboard-state-dir", str(state), "--dashboard-registry", str(registry),
+                 "--dashboard-operator", "audit-reader", "--dashboard-task-scope", "team-*",
+                 "--dashboard-token", "t" * 40])
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0 and out["ok"] and out["operator_id"] == "audit-reader"
+    assert out["units"] == ["engineering-gate-dashboard-indexer.service",
+                            "engineering-gate-dashboard-server.service"]
+    assert stat.S_IMODE(registry.stat().st_mode) == 0o600
+    assert stat.S_IMODE(state.stat().st_mode) == 0o700
+    raw = json.loads(registry.read_text())
+    assert raw["operators"][0]["task_scopes"] == ["team-*"]
+    assert "t" * 40 not in registry.read_text()
+
+    code = main(["dashboard-health", "--dashboard-state-dir", str(state),
+                 "--dashboard-registry", str(registry)])
+    health = json.loads(capsys.readouterr().out)
+    assert code == 1 and health["ok"] is False and health["checks"]["registry"] is True
+    (state / "read-model.json").write_text(json.dumps({"views": {"lifecycle": {}}}))
+    code = main(["dashboard-health", "--dashboard-state-dir", str(state),
+                 "--dashboard-registry", str(registry)])
+    health = json.loads(capsys.readouterr().out)
+    assert code == 0 and health["ok"] is True

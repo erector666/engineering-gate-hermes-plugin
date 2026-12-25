@@ -1,7 +1,9 @@
 # Dashboard D5 packaging (partial implementation)
 
-Status: provisioning helpers and hardened optional systemd unit generation;
-packaging CLI/installer integration and end-to-end install tests remain pending.
+Status: provisioning helpers, hardened optional systemd unit generation, and
+`dashboard-provision` / `dashboard-health` packaging CLI commands implemented;
+install/upgrade/rollback/uninstall option integration and end-to-end install
+tests remain pending.
 
 ## Implemented
 
@@ -18,6 +20,14 @@ packaging CLI/installer integration and end-to-end install tests remain pending.
   loopback-only server binding and only the dashboard state directory writable.
 - `dashboard_health(state_dir, registry_path)`: read-only checks for state
   directory permissions, registry validity and read model presence.
+
+The packaging CLI now exposes `dashboard-provision` and `dashboard-health`.
+`dashboard-provision` resolves `prefix/current`, creates the local operator
+registry (one plaintext token returned once, only its SHA-256 digest stored),
+generates the two loopback units, and with `--apply-system` installs those
+units and reloads systemd without starting them or touching governance stores.
+`dashboard-health` performs the same read-only checks and exits non-zero when
+the dashboard is not ready.
 
 The dashboard remains optional and read-only: these helpers never touch
 governance stores, never start a daemon dependency in the dashboard units, and
