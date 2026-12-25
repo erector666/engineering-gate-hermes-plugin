@@ -20,3 +20,13 @@ validation. Building these artifacts is **gate preparation only**: it does not
 merge to master, create/modify a release tag, deploy, or approve production.
 The final P6 gate still requires the complete supported test suite, release
 acceptance evidence, and explicit authorization for tagging.
+
+Verify a built artifact and manifest before release review:
+
+```bash
+python3 scripts/verify_release_artifacts.py \
+  --manifest /tmp/eg-release-artifacts/release-manifest.json
+```
+
+Verification checks manifest schema, commit existence, package size/SHA-256,
+and that component versions match the current packaging manifests.
