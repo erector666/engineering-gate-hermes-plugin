@@ -49,9 +49,11 @@ def test_assign_owner_payload_accepts_only_uid_or_sid():
 
 def test_sid_approval_receipt_reads_and_verifies_digest(tmp_path):
     from engineering_gate_daemon.paths import DaemonPaths
+    from engineering_gate_platform import current_platform
     paths = DaemonPaths(tmp_path / "data", tmp_path / "run")
-    paths.data_dir.mkdir(mode=0o700)
-    paths.socket_dir.mkdir(mode=0o710)
+    platform = current_platform()
+    platform.ensure_private_dir(paths.data_dir, identity=platform.current_identity(), mode=0o700)
+    platform.ensure_private_dir(paths.socket_dir, identity=platform.current_identity(), mode=0o710)
     store = ApprovalStore(paths)
     record = store.create_receipt(task_id="t", plan_revision=1, plan_digest="a" * 64,
         approval_request_id="r", approver_uid=SID, approver_gid=0, policy_version="p",
