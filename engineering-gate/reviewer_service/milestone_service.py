@@ -46,11 +46,11 @@ class ChatCompletionsBackend(ModelBackend):
         self.input_cost_per_million=input_cost_per_million; self.output_cost_per_million=output_cost_per_million
         self.require_tools=require_tools; self.opener=opener; self.tool_calls=[]; self.usage=None; self.estimated_cost_usd=None
     def _key(self):
-        import os,stat
-        p=self.api_key_file; s=p.lstat()
-        if not stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode) or s.st_uid!=os.geteuid() or stat.S_IMODE(s.st_mode)!=0o600:
-            raise PermissionError("API key file must be regular, current-user-owned, and mode 0600")
-        key=p.read_text(encoding='utf-8').strip()
+        from engineering_gate_platform import current_platform
+        platform = current_platform()
+        data = platform.read_private_file(self.api_key_file, identity=platform.current_identity(), mode=0o600,
+                                          max_bytes=1_048_576)
+        key = data.decode("utf-8").strip()
         if not key: raise ValueError("empty API key")
         return key
     def review(self, request, inspector):
@@ -332,18 +332,31 @@ def main(argv=None):
     from pathlib import Path
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from engineering_gate_core.review_provider import ReviewerProviderIdentity
-    p=argparse.ArgumentParser(); p.add_argument('--socket',required=True); p.add_argument('--daemon-uid',required=True,type=int); p.add_argument('--socket-gid',required=True,type=int); p.add_argument('--socket-mode',default='0660'); p.add_argument('--identity',required=True); p.add_argument('--private-key-file',required=True); p.add_argument('--backend-config',required=True)
+    p=argparse.ArgumentParser(); p.add_argument('--socket',required=True); p.add_argument('--daemon-uid',type=int); p.add_argument('--daemon-sid'); p.add_argument('--socket-gid',type=int); p.add_argument('--socket-mode',default='0660'); p.add_argument('--identity',required=True); p.add_argument('--private-key-file',required=True); p.add_argument('--backend-config',required=True)
     a=p.parse_args(argv)
-    def secure_file(path):
-        q=Path(path); s=q.lstat()
-        if not stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode) or s.st_uid!=os.geteuid() or stat.S_IMODE(s.st_mode)!=0o600: raise PermissionError('service files must be current-user-owned regular mode 0600')
-        return q
-    ident_data=json.loads(secure_file(a.identity).read_text()); cfg=json.loads(secure_file(a.backend_config).read_text())
+    if os.name == "nt":
+        if not a.daemon_sid: raise SystemExit("native Windows reviewer service requires --daemon-sid")
+        authorized_daemon = a.daemon_sid
+    else:
+        if a.daemon_uid is None or a.socket_gid is None:
+            raise SystemExit("reviewer service requires --daemon-uid and --socket-gid")
+        authorized_daemon = a.daemon_uid
+    from engineering_gate_platform import current_platform
+    platform = current_platform()
+    identity = platform.current_identity()
+    def secure_bytes(path):
+        q=Path(path)
+        if not q.is_absolute(): raise ValueError("service files must be absolute")
+        try:
+            return platform.read_private_file(q, identity=identity, mode=0o600, max_bytes=4_194_304)
+        except Exception as exc:
+            raise PermissionError("service files must be current-user-owned private regular files") from exc
+    ident_data=json.loads(secure_bytes(a.identity).decode("utf-8")); cfg=json.loads(secure_bytes(a.backend_config).decode("utf-8"))
     if set(ident_data)!={'key_id','reviewer_id','reviewer_provider'} or not {'base_url','model','api_key_file','provider_id','timeout','require_tools'} <= set(cfg) or set(cfg)-{'base_url','model','api_key_file','provider_id','timeout','require_tools','input_cost_per_million','output_cost_per_million'}: raise ValueError('invalid service configuration schema')
     if type(cfg['require_tools']) is not bool: raise ValueError('invalid require_tools configuration')
-    key_path=secure_file(a.private_key_file); key=Ed25519PrivateKey.from_private_bytes(key_path.read_bytes())
+    key=Ed25519PrivateKey.from_private_bytes(secure_bytes(a.private_key_file))
     backend=ChatCompletionsBackend(**cfg)
     backend._key()  # validate the credential file at startup without retaining or logging it
     service=MilestoneReviewService(identity=ReviewerProviderIdentity(**ident_data),private_key=key,backend=backend)
-    serve_milestone_reviews(a.socket,service,authorized_daemon_uid=a.daemon_uid,socket_gid=a.socket_gid,socket_mode=int(a.socket_mode,8),timeout_seconds=min(float(cfg['timeout']),600))
+    serve_milestone_reviews(a.socket,service,authorized_daemon_uid=authorized_daemon,socket_gid=a.socket_gid,socket_mode=int(a.socket_mode,8),timeout_seconds=min(float(cfg['timeout']),600))
 if __name__=='__main__': main()
