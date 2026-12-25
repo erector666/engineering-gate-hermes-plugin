@@ -11,13 +11,16 @@ def test_windows_authority_platform_private_files_locks_and_pipe(tmp_path):
     private = tmp_path / "private"
     private.mkdir()
     platform._set_private_acl(private, identity)
+    assert platform._owner_and_aces(private)[0] == identity.sid
     platform.ensure_private_dir(private, identity=identity, mode=0o700)
     platform.validate_private_dir(private, identity=identity, mode=0o700)
     created = tmp_path / "created-private"
     platform.ensure_private_dir(created, identity=identity, mode=0o700)
+    assert platform._owner_and_aces(created)[0] == identity.sid
     platform.validate_private_dir(created, identity=identity, mode=0o700)
     target = private / "secret"
     platform.create_private_file(target, b"one", identity=identity, mode=0o600)
+    assert platform._owner_and_aces(target)[0] == identity.sid
     platform.validate_private_file(target, identity=identity, mode=0o600)
     with pytest.raises(FileExistsError):
         platform.create_private_file(target, b"two", identity=identity, mode=0o600)

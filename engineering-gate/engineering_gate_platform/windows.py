@@ -481,6 +481,16 @@ class WindowsAuthorityPlatform:
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
             raise PermissionError("failed to set private ACL: " + (result.stderr or result.stdout)[-300:])
+        # New objects created by an elevated administrator can inherit the
+        # Administrators group as owner. Set the requested SID explicitly
+        # before validating the resulting owner and DACL.
+        owner_result = subprocess.run(
+            ["icacls", str(p), "/setowner", f"*{identity.sid}"],
+            capture_output=True,
+            text=True,
+        )
+        if owner_result.returncode != 0:
+            raise PermissionError("failed to set private ACL owner: " + (owner_result.stderr or owner_result.stdout)[-300:])
 
     def create_private_file(self, path, data, *, identity, mode):
         p = Path(path)
