@@ -29,7 +29,9 @@ jobs:
           sudo env "PATH=$PATH" PYTHONPATH=engineering-gate python -c "from engineering_gate_daemon.provision import provision_worker_identity, provision_verifier_identity, provision_reviewer_identity; provision_worker_identity(); provision_verifier_identity(); provision_reviewer_identity()"
           sudo /usr/bin/python3 -m pip install --break-system-packages -r engineering-gate/requirements.txt pytest
       - name: Run supported Linux test suite
-        run: sudo env "PATH=$PATH" PYTHONPATH=engineering-gate:packaging python -m pytest -q tests
+        env:
+          PYTHONPATH: engineering-gate:packaging
+        run: python -m pytest -q tests
 
   packaging-artifacts:
     name: packaging-artifacts
@@ -42,10 +44,14 @@ jobs:
           python-version: "3.11"
       - name: Install packaging test dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r engineering-gate/requirements.txt pytest
+      - name: Provision packaging test identities
+        run: |
+          sudo groupadd --system engineering-gate || true
+          id engineering-gate >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin --gid engineering-gate engineering-gate
+          sudo env "PATH=$PATH" PYTHONPATH=engineering-gate python -c "from engineering_gate_daemon.provision import provision_worker_identity, provision_verifier_identity, provision_reviewer_identity; provision_worker_identity(); provision_verifier_identity(); provision_reviewer_identity()"
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Validate manifests and release tooling
-        env:
-          PYTHONPATH: engineering-gate:packaging
-        run: python -m pytest -q tests/phase8/test_packaging.py tests/test_release_artifacts.py tests/interaction/test_manifest_capabilities.py
+        run: sudo env "PATH=$PATH" PYTHONPATH=engineering-gate:packaging python -m pytest -q tests/phase8/test_packaging.py tests/test_release_artifacts.py tests/interaction/test_manifest_capabilities.py
       - name: Build reproducible release artifacts twice
         run: |
           python scripts/build_release_artifacts.py --version 1.0.0-rc.4 --output-dir /tmp/eg-art-a
