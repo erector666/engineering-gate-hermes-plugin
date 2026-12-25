@@ -47,6 +47,9 @@ else:
                     os.environ["EG_VERIFIER_RUNTIME"] = str(verifier_runtime)
                 if verifier_code:
                     os.environ["EG_VERIFIER_CODE"] = str(verifier_code)
+                release_version = read("release_version")
+                if release_version:
+                    os.environ["EG_RELEASE_VERSION"] = str(release_version)
                 self.ReportServiceStatus(win32service.SERVICE_START_PENDING)
                 from engineering_gate_daemon.paths import DaemonPaths
                 from engineering_gate_daemon.service import Daemon
