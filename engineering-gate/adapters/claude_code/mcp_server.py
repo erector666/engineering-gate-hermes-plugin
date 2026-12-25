@@ -6,8 +6,8 @@ daemon's existing `execution.apply` IPC operation through adapters.thin. The
 daemon remains the sole authority for approval, permits, writes and verification.
 """
 from __future__ import annotations
-import argparse, json, os, sys, uuid
-from adapters.thin import ThinHarnessAdapter, AdapterDenied
+import argparse, json, os, sys
+from adapters.thin import ThinHarnessAdapter
 from engineering_gate_daemon.ipc import request as ipc_request
 
 
@@ -23,7 +23,8 @@ def _recv():
     return json.loads(line)
 
 
-def serve(*, socket_path, fingerprint, task_id, plan_revision, plan_digest, approval_request_id):
+def serve(*, socket_path, fingerprint, task_id, plan_revision, plan_digest, approval_request_id,
+          fallback_command=None):
     adapter = ThinHarnessAdapter(socket_path, expected_fingerprint=fingerprint, request_fn=ipc_request)
     binding = {"task_id": task_id, "plan_revision": plan_revision,
                "plan_digest": plan_digest, "approval_request_id": approval_request_id}
@@ -63,11 +64,17 @@ def serve(*, socket_path, fingerprint, task_id, plan_revision, plan_digest, appr
             try:
                 response = adapter.write_file(arguments, **binding)
                 if not response.get("ok"):
-                    _send({"jsonrpc": "2.0", "id": ident, "result": {"content": [{"type": "text", "text": json.dumps({"error": response.get("error", "daemon denied")})}], "isError": True}})
+                    error = {"error": response.get("error", "daemon denied")}
+                    if fallback_command is not None:
+                        error["fallback_command"] = fallback_command
+                    _send({"jsonrpc": "2.0", "id": ident, "result": {"content": [{"type": "text", "text": json.dumps(error)}], "isError": True}})
                 else:
                     _send({"jsonrpc": "2.0", "id": ident, "result": {"content": [{"type": "text", "text": json.dumps(response.get("data", {}))}], "isError": False}})
             except Exception as exc:
-                _send({"jsonrpc": "2.0", "id": ident, "result": {"content": [{"type": "text", "text": json.dumps({"error": str(exc)})}], "isError": True}})
+                error = {"error": str(exc)}
+                if fallback_command is not None:
+                    error["fallback_command"] = fallback_command
+                _send({"jsonrpc": "2.0", "id": ident, "result": {"content": [{"type": "text", "text": json.dumps(error)}], "isError": True}})
         elif method in ("resources/list", "prompts/list"):
             _send({"jsonrpc": "2.0", "id": ident, "result": {"resources": []} if method == "resources/list" else {"prompts": []}})
         elif ident is not None:
@@ -75,7 +82,7 @@ def serve(*, socket_path, fingerprint, task_id, plan_revision, plan_digest, appr
 
 
 def main(argv=None):
-    import pwd, re
+    import re
     p = argparse.ArgumentParser()
     p.add_argument("--socket", required=True)
     p.add_argument("--fingerprint", required=True)
@@ -83,6 +90,7 @@ def main(argv=None):
     p.add_argument("--plan-revision", type=int, required=True)
     p.add_argument("--plan-digest", required=True)
     p.add_argument("--approval-request-id", required=True)
+    p.add_argument("--fallback-command", type=_fallback_command_arg)
     p.add_argument("--run-as-uid", type=int)
     a = p.parse_args(argv)
     if a.run_as_uid is not None:
@@ -94,7 +102,13 @@ def main(argv=None):
     if not re.fullmatch(r"[0-9a-f]{64}", fingerprint): raise SystemExit("invalid fingerprint")
     serve(socket_path=a.socket, fingerprint=fingerprint, task_id=a.task_id,
           plan_revision=a.plan_revision, plan_digest=a.plan_digest,
-          approval_request_id=a.approval_request_id)
+          approval_request_id=a.approval_request_id, fallback_command=a.fallback_command)
+
+
+def _fallback_command_arg(value):
+    if not value or len(value) > 8000 or "\x00" in value:
+        raise argparse.ArgumentTypeError("fallback command must be non-empty, at most 8000 characters, and contain no NUL")
+    return value
 
 
 if __name__ == "__main__":

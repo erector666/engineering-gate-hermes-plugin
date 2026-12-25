@@ -11,6 +11,7 @@ from pathlib import Path
 
 GATE_WRITE_TOOL = "mcp__engineering_gate__gate_write_file"
 DENY_REASON = "Engineering Gate permits only scoped read-only Read and the daemon-backed gate_write_file MCP tool."
+INVALID_FALLBACK_DENY_REASON = "Engineering Gate denied this tool because its fallback configuration is invalid."
 _SENSITIVE_PARTS = frozenset({"secrets", "credentials", ".ssh", ".aws", ".gnupg", ".netrc"})
 
 
@@ -46,7 +47,12 @@ def decide_pre_tool(tool_name, args):
     if (tool_name == GATE_WRITE_TOOL and isinstance(args, dict) and set(args) == {"path", "content"}
             and isinstance(args.get("path"), str) and args["path"] and isinstance(args.get("content"), str)):
         return None
-    return DENY_REASON
+    fallback = os.environ.get("ENGINEERING_GATE_FALLBACK_COMMAND")
+    if fallback is None:
+        return DENY_REASON
+    if not fallback or len(fallback) > 8000 or "\x00" in fallback:
+        return INVALID_FALLBACK_DENY_REASON
+    return DENY_REASON + " If you need to continue, run this fallback command: " + fallback
 
 
 def hook_response(tool_name, args):

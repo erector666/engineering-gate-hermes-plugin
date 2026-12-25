@@ -25,6 +25,16 @@ The broker never creates an approval receipt, permit or governance mutation;
 ## Remaining P2 work
 
 - Wire Hermes adapter to existing `GateApprovalService`/sidecar prompt flow.
-- Wire Claude Code MCP/hook surface to fallback command display.
+- Hermes clarification/blocked UI beyond trusted fallback.
 - Add daemon clarification operation if required by final UX.
 - Run real Hermes 1.0.3 and Claude Code 2.1.143 intervention tests.
+
+## Claude Code fallback surface (implemented)
+
+The Claude Code MCP server accepts optional `--fallback-command` (validated,
+max 8000 chars, no NUL) and includes it in denied-write and exception error JSON
+when configured. The PreToolUse hook reads optional
+`ENGINEERING_GATE_FALLBACK_COMMAND`, appends the fallback instruction to deny
+reasons only when valid, and fails closed with a generic reason when invalid
+without echoing the value. Successful writes and unsupported-tool behavior are
+unchanged.
