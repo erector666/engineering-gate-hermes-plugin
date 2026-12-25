@@ -47,3 +47,10 @@ daemon directory setup use explicit platform primitives. POSIX keeps exact
 UID/GID/mode checks and `O_NOFOLLOW`; Windows uses owner/DACL/reparse-point
 validation and protected ACLs. Shared conformance exercises daemon
 initialization on Linux and native Windows.
+
+Runtime process identity is platform-neutral as well: the daemon gets a
+process start token and liveness check from the selected backend (POSIX
+`/proc` start ticks and `kill(pid, 0)`; Windows process creation time and
+`STILL_ACTIVE`). Configured role actors are mapped to platform listener
+identities, and a native Windows probe verifies the shared daemon can start,
+serve authenticated health over its named pipe, and report running status.

@@ -4,7 +4,6 @@ from pathlib import Path
 
 from .paths import DaemonPaths
 from .service import Daemon
-from .provision import provision
 from .state import open_state
 from .backup import backup_state, restore_state
 from .migration import migrate_schema, migrate_legacy
@@ -32,6 +31,7 @@ def main(argv=None):
     if args.command == "initialize": _, result = daemon.initialize()
     elif args.command == "status": result = daemon.status()
     elif args.command == "provision":
+        from .provision import provision
         result = provision(paths, args.unit_path, install_unit=args.install_unit,
                            approver_uids=args.approver_uid, builder_uids=args.builder_uid)
     elif args.command == "backup": result = {"backup": str(backup_state(paths))}

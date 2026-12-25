@@ -19,7 +19,7 @@ from engineering_gate_core.state_store import _record_from_json
 
 from .approval_store import ApprovalStore, _receipt_digest
 from .config import load_config
-from .identity import configured_service_ids, require_service_identity
+from .identity import configured_service_identity, configured_service_ids, require_service_identity
 from .ipc import IpcServer, PROTOCOL_VERSION, ROLE_PERMISSIONS
 from .keys import ensure_daemon_key, daemon_fingerprint
 from .locking import daemon_lock
@@ -55,25 +55,13 @@ def _utcnow():
 
 
 def _process_start_ticks(pid):
-    try:
-        raw = Path(f"/proc/{int(pid)}/stat").read_text(encoding="utf-8", errors="strict")
-        rest = raw.rsplit(")", 1)[1].split()
-        return int(rest[19])
-    except (OSError, ValueError, IndexError):
-        return None
+    from engineering_gate_platform import current_platform
+    return current_platform().process_start_token(pid)
 
 
 def _pid_matches(pid, start_ticks):
-    if type(pid) is not int or pid <= 0 or type(start_ticks) is not int or start_ticks < 0:
-        return False
-    current = _process_start_ticks(pid)
-    if current is None or current != start_ticks:
-        return False
-    try:
-        os.kill(pid, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
+    from engineering_gate_platform import current_platform
+    return current_platform().process_is_alive(pid, start_ticks)
 
 
 def _write_runtime(path, payload):
@@ -353,12 +341,27 @@ class Daemon:
             return self._initialize_unlocked()
 
     def status(self):
-        uid, gid = configured_service_ids()
-        validate_owned_dir(self.paths.data_dir, uid=uid, gid=gid, mode=0o700,
-                           label="daemon data directory")
+        from engineering_gate_platform import current_platform
+        from engineering_gate_platform.authority import PlatformUnavailable
+        platform = current_platform()
+        if os.name == "nt":
+            try:
+                expected = configured_service_identity()
+            except PlatformUnavailable:
+                expected = platform.current_identity()
+            def check_dir(path, mode, label="daemon data directory"):
+                platform.validate_private_dir(path, identity=expected, mode=mode)
+            def check_file(path, mode, label="daemon file"):
+                platform.validate_private_file(path, identity=expected, mode=mode)
+        else:
+            uid, gid = configured_service_ids()
+            def check_dir(path, mode, label="daemon data directory"):
+                validate_owned_dir(path, uid=uid, gid=gid, mode=mode, label=label)
+            def check_file(path, mode, label="daemon file"):
+                validate_owned_file(path, uid=uid, gid=gid, mode=mode, label=label)
+        check_dir(self.paths.data_dir, 0o700)
         if self.paths.state.exists() or self.paths.state.is_symlink():
-            validate_owned_file(self.paths.state, uid=uid, gid=gid, mode=0o600,
-                                label="daemon state file")
+            check_file(self.paths.state, 0o600, "daemon state file")
         result = {
             "initialized": self.paths.state.exists(),
             "schema_version": schema_version(self.paths.state) if self.paths.state.exists() else None,
@@ -371,8 +374,7 @@ class Daemon:
         runtime_path = self.paths.runtime_json
         if runtime_path.exists() or runtime_path.is_symlink():
             try:
-                validate_owned_file(runtime_path, uid=uid, gid=gid, mode=0o600,
-                                    label="runtime metadata file")
+                check_file(runtime_path, 0o600, "runtime metadata file")
                 data = json.loads(runtime_path.read_text(encoding="utf-8"))
                 if type(data) is not dict or set(data) != {
                         "pid", "pid_start_ticks", "started_at", "schema_version", "daemon_key_fingerprint"}:
@@ -1037,12 +1039,32 @@ class Daemon:
             }
             if runtime["pid_start_ticks"] is None:
                 raise RuntimeError("unable to determine daemon process start time")
-            server = IpcServer(self.paths, self._dispatch_request)
+            from engineering_gate_platform import current_platform
+            from engineering_gate_platform.authority import PlatformUnavailable
+            platform = current_platform()
+            allowed_identities = [platform.current_identity()]
+            for actor_id in (self.config.approver_uids | self.config.builder_uids | self.config.oversight_uids):
+                try:
+                    mapped = platform.identity_from_actor(actor_id)
+                except (TypeError, ValueError, PlatformUnavailable) as exc:
+                    raise RuntimeError("configured daemon actor cannot be mapped to a platform identity") from exc
+                if mapped not in allowed_identities:
+                    allowed_identities.append(mapped)
+            server = IpcServer(self.paths, self._dispatch_request, platform=platform,
+                               allowed_identities=tuple(allowed_identities))
             server.start()
             _write_runtime(self.paths.runtime_json, runtime)
             previous = {}
-            for sig in (signal.SIGTERM, signal.SIGINT):
-                previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
+            for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGINT", None)):
+                if sig is None:
+                    continue
+                if os.name == "nt":
+                    try:
+                        previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
+                    except (AttributeError, ValueError):
+                        continue
+                else:
+                    previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
             try:
                 while not self._stop:
                     server.poll(0.1)

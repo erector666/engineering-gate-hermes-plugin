@@ -50,6 +50,29 @@ def test_authority_platform_shared_contract(tmp_path):
         server.close()
 
 
+def test_shared_process_identity_and_runtime_metadata_contract():
+    platform = backend()
+    pid = os.getpid()
+    token = platform.process_start_token(pid)
+    assert type(token) is int
+    assert platform.process_is_alive(pid, token) is True
+    assert platform.process_is_alive(pid, token + 1) is False
+    assert platform.process_is_alive(0, token) is False
+    assert platform.process_is_alive(pid, -1) is False
+
+    current = platform.current_identity()
+    actor = current.sid if os.name == "nt" else current.uid
+    mapped = platform.identity_from_actor(actor)
+    if os.name == "nt":
+        assert mapped.sid == actor and mapped.uid is None and mapped.gid is None
+        invalid = "not-a-sid"
+    else:
+        assert mapped.uid == actor and mapped.gid == 0
+        invalid = -1
+    with pytest.raises(ValueError):
+        platform.identity_from_actor(invalid)
+
+
 def test_shared_daemon_imports_on_current_platform():
     import engineering_gate_daemon.service  # noqa: F401
     from engineering_gate_daemon.identity import configured_service_ids

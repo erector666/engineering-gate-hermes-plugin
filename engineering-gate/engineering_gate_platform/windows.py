@@ -127,6 +127,59 @@ class WindowsAuthorityPlatform:
     def __init__(self, expected_service_sid=None):
         self._expected_service_sid = expected_service_sid
 
+    def _process_handle(self, pid):
+        import win32api, win32con
+        return win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+
+    @staticmethod
+    def _creation_token(handle):
+        import win32process
+        times = win32process.GetProcessTimes(handle)
+        creation = times.get("CreationTime") if isinstance(times, dict) else times[0]
+        if creation is None:
+            raise ValueError("process creation time unavailable")
+        if hasattr(creation, "timestamp"):
+            return int(creation.timestamp() * 1_000_000)
+        return int(creation)
+
+    def process_start_token(self, pid):
+        if type(pid) is not int or pid <= 0:
+            return None
+        handle = None
+        try:
+            handle = self._process_handle(pid)
+            return self._creation_token(handle)
+        except Exception:
+            return None
+        finally:
+            if handle is not None:
+                try: handle.Close()
+                except Exception: pass
+
+    def process_is_alive(self, pid, token):
+        if type(pid) is not int or pid <= 0 or type(token) is not int or token < 0:
+            return False
+        handle = None
+        try:
+            import win32process
+            handle = self._process_handle(pid)
+            if self._creation_token(handle) != token:
+                return False
+            return win32process.GetExitCodeProcess(handle) == 259  # STILL_ACTIVE
+        except Exception:
+            return False
+        finally:
+            if handle is not None:
+                try: handle.Close()
+                except Exception: pass
+
+    def identity_from_actor(self, actor_id):
+        try:
+            sid = self._validated_sid(actor_id)
+        except Exception as exc:
+            raise ValueError("Windows actor identity must be a valid SID") from exc
+        return PlatformIdentity(uid=None, gid=None, sid=sid)
+
     def _validated_sid(self, sid):
         if type(sid) is not str or not sid.startswith("S-1-"):
             raise PlatformUnavailable("configured Windows service SID is invalid")

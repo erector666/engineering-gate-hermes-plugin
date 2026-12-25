@@ -13,6 +13,31 @@ from .authority import PlatformUnavailable
 class PosixAuthorityPlatform:
     name = "posix"
 
+    def process_start_token(self, pid):
+        try:
+            raw = Path(f"/proc/{int(pid)}/stat").read_text(encoding="utf-8", errors="strict")
+            rest = raw.rsplit(")", 1)[1].split()
+            return int(rest[19])
+        except (OSError, ValueError, IndexError):
+            return None
+
+    def process_is_alive(self, pid, token):
+        if type(pid) is not int or pid <= 0 or type(token) is not int or token < 0:
+            return False
+        current = self.process_start_token(pid)
+        if current is None or current != token:
+            return False
+        try:
+            os.kill(pid, 0)
+        except (ProcessLookupError, PermissionError):
+            return False
+        return True
+
+    def identity_from_actor(self, actor_id):
+        if type(actor_id) is not int or actor_id < 0:
+            raise ValueError("POSIX actor identity must be a non-negative UID")
+        return PlatformIdentity(actor_id, 0)
+
     def current_identity(self):
         return PlatformIdentity(os.geteuid(), os.getegid(), name=None)
 
