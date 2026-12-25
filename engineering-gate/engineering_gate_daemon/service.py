@@ -700,13 +700,8 @@ class Daemon:
         return task, binding
 
     def _execution_apply(self, payload):
-        import fcntl
-        fd=os.open(self.paths.workspace_lock,os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
-        try:
-            fcntl.flock(fd,fcntl.LOCK_EX)
+        with _host_platform().workspace_lock(self.paths):
             return self._execution_apply_locked(payload)
-        finally:
-            fcntl.flock(fd,fcntl.LOCK_UN); os.close(fd)
 
     def _execution_apply_locked(self, payload):
         task, binding = self._require_execution_binding(payload)

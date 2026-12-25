@@ -358,6 +358,18 @@ class WindowsAuthorityPlatform:
                 "observations": list(result.get("results", [])),
                 "reason": evidence.get("reason", "verification failed")}
 
+    def workspace_lock(self, paths):
+        import contextlib
+        @contextlib.contextmanager
+        def held():
+            identity = self.current_identity()
+            handle = self.acquire_lock(paths.workspace_lock, identity=identity)
+            try:
+                yield handle
+            finally:
+                self.release_lock(handle)
+        return held()
+
     def _validated_sid(self, sid):
         if type(sid) is not str or not sid.startswith("S-1-"):
             raise PlatformUnavailable("configured Windows service SID is invalid")

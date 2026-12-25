@@ -87,4 +87,6 @@ Verification dispatch uses the same platform boundary: POSIX keeps its
 verifier UID socket and supervisor, while Windows grants the verifier read-only
 ACL access to the immutable snapshot and launches the existing W3 AppContainer
 worker under Job Object limits. Evidence is validated by the W3 supervisor and
-mapped back to the shared verification report shape.
+mapped back to the shared verification report shape. Workspace execution is
+serialized through platform file locks: POSIX `flock` and native Windows
+locking on the runtime workspace lock file.

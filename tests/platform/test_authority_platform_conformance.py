@@ -189,3 +189,17 @@ def test_shared_unittest_selector_validation_conforms(tmp_path):
         "tests.test_acceptance.Acceptance.test_ok",)
     with pytest.raises(ValueError):
         platform.unittest_selectors([str(executable), "-m", "pytest"])
+
+
+def test_shared_workspace_lock_conforms(tmp_path):
+    from engineering_gate_daemon.paths import DaemonPaths
+    platform = backend()
+    identity = platform.current_identity()
+    data = tmp_path / "data"
+    platform.ensure_private_dir(data, identity=identity, mode=0o700)
+    paths = DaemonPaths(data_dir=data)
+    platform.ensure_private_dir(paths.runtime, identity=identity, mode=0o700)
+    with platform.workspace_lock(paths):
+        pass
+    with platform.workspace_lock(paths):
+        pass

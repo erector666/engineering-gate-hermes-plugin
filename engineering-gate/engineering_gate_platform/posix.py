@@ -153,6 +153,22 @@ class PosixAuthorityPlatform:
         return {"accepted": report.accepted, "criteria": report.criteria,
                 "observations": list(report.observations), "reason": report.reason}
 
+    def workspace_lock(self, paths):
+        import contextlib
+        @contextlib.contextmanager
+        def held():
+            import fcntl, os
+            fd = os.open(paths.workspace_lock, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                yield fd
+            finally:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
+        return held()
+
     def current_identity(self):
         return PlatformIdentity(os.geteuid(), os.getegid(), name=None)
 
