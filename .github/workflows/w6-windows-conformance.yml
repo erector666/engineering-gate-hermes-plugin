@@ -26,6 +26,11 @@ jobs:
         run: |
           $env:PYTHONPATH = "engineering-gate"
           python -m pytest -q tests/test_workflow.py tests/test_phase1_policy_contracts.py tests/test_policy.py tests/test_observed_evidence_model.py tests/test_signed_authorization.py tests/test_authorization_leases.py tests/test_verification_execution.py tests/test_state_store.py tests/test_verification_store.py
+      - name: W6 adversarial negative proof
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "engineering-gate"
+          python scripts/windows_w6_negative_proof.py --output artifacts/w6-negative-evidence.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
