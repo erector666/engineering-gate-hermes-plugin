@@ -136,4 +136,11 @@ class HermesGateApprovalBridge:
         return {"resumed": True, "request_id": request.request_id, "task_id": request.task_id}
 
 
-__all__ = ["HermesGateApprovalBridge"]
+def make_hermes_intervention_adapter(service, binding_provider, **kwargs):
+    """Build the contract adapter with production delivery/resume hooks wired."""
+    from engineering_gate_interaction.contract import HermesInterventionAdapter
+    bridge = HermesGateApprovalBridge(service, binding_provider, **kwargs)
+    return HermesInterventionAdapter(deliver=bridge.deliver, resume=bridge.resume)
+
+
+__all__ = ["HermesGateApprovalBridge", "make_hermes_intervention_adapter"]

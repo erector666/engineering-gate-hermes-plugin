@@ -41,6 +41,8 @@ remain.
   optional injected continuation callback or verifies that the production state
   store now has the exact approved/rejected task revision, digest and approval
   request before reporting resumption.
+  `make_hermes_intervention_adapter(service, binding_provider, **kwargs)` returns
+  a `HermesInterventionAdapter` with the bridge's deliver/resume hooks wired.
 
 The broker never creates an approval receipt, permit or governance mutation;
 `approve` is an explicit caller-provided daemon boundary. Delivery and resume

@@ -156,3 +156,18 @@ def test_bridge_resume_provider_is_injected_and_validated(tmp_path):
     )
     with pytest.raises(PermissionError, match="mapping"):
         bad.resume(request, decision)
+
+
+def test_factory_wires_bridge_into_contract_adapter_hooks(tmp_path):
+    from adapters.hermes.intervention import make_hermes_intervention_adapter
+    service = FakeGateService(tmp_path)
+    adapter = make_hermes_intervention_adapter(
+        service, lambda request: _binding(), poll_interval=0.01, max_wait=5.0,
+    )
+    assert isinstance(adapter, HermesInterventionAdapter)
+    request = _request()
+    delivered = adapter.present(request)
+    assert delivered["channel"] == "native" and delivered["prompt_message_id"] == "77"
+    decision = HumanDecision("req-1", request.digest(), "human-1", "reject",
+                             decided_at=time.time())
+    assert adapter.resume(request, decision)["resumed"] is True
