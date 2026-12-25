@@ -314,6 +314,17 @@ def main() -> int:
             except Exception as exc:
                 report["errors"].append(f"profile cleanup failed: {exc!r}")
         try:
+            if report["errors"]:
+                try:
+                    report["observations"]["daemon_log_tail"] = (root / "daemon.log").read_text(encoding="utf-8", errors="replace")[-4000:]
+                except Exception as exc:
+                    report["observations"]["daemon_log_error"] = repr(exc)
+                try:
+                    worker_log = root / "worker-state" / "worker-runtime.log"
+                    if worker_log.exists():
+                        report["observations"]["worker_log_tail"] = worker_log.read_text(encoding="utf-8", errors="replace")[-2000:]
+                except Exception as exc:
+                    report["observations"]["worker_log_error"] = repr(exc)
             shutil.rmtree(root)
             report["cleanup"]["root_removed"] = not root.exists()
         except Exception as exc:
