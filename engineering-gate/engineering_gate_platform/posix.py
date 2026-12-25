@@ -50,6 +50,42 @@ class PosixAuthorityPlatform:
         from engineering_gate_verification.snapshot import material_workspace_digest
         return material_workspace_digest(path)
 
+    def create_verification_snapshot(self, paths, source_workspace):
+        import grp, os, pwd, stat
+        from engineering_gate_verification.snapshot import create_snapshot
+        snapshots = Path(paths.snapshots)
+        # Preserve the daemon's POSIX snapshot-root validation before creation.
+        absolute = Path(os.path.abspath(snapshots))
+        current = Path(absolute.anchor)
+        for part in absolute.parts[1:]:
+            current = current / part
+            try:
+                info = current.lstat()
+            except FileNotFoundError:
+                raise ValueError(f"path component is missing: {current}")
+            if stat.S_ISLNK(info.st_mode):
+                raise ValueError(f"symlink path component is not allowed: {current}")
+        owner = os.geteuid()
+        verifier_group = grp.getgrnam("engineering-gate").gr_gid
+        info = snapshots.lstat()
+        if not stat.S_ISDIR(info.st_mode):
+            raise PermissionError("snapshot directory must be a real directory, not a symlink or file")
+        if info.st_uid != owner or info.st_gid != verifier_group:
+            raise PermissionError("snapshot directory must be owned by the daemon verifier group")
+        if stat.S_IMODE(info.st_mode) != 0o750:
+            raise PermissionError("snapshot directory must have mode 0750")
+        snapshot = create_snapshot(source_workspace, snapshots)
+        try:
+            verifier = pwd.getpwnam("engineering-gate-verifier")
+            for item in [Path(snapshot["path"]), *Path(snapshot["path"]).rglob("*")]:
+                os.chown(item, -1, verifier.pw_gid, follow_symlinks=False)
+                os.chmod(item, 0o550 if item.is_dir() else (0o550 if item.stat().st_mode & 0o111 else 0o440))
+            os.chown(snapshots, owner, verifier.pw_gid)
+            os.chmod(snapshots, 0o750)
+        except KeyError:
+            pass
+        return snapshot
+
     def unittest_selectors(self, argv):
         from engineering_gate_verification.adapters import selectors
         return selectors(list(argv))
@@ -103,6 +139,19 @@ class PosixAuthorityPlatform:
             return result
         finally:
             connection.close()
+
+    def dispatch_verification(self, paths, manifest, snapshot_path, output_path, *, timeout=120,
+                              cancellation_marker=None, cancellation_public_key=None):
+        import pwd
+        from engineering_gate_verification.supervisor import dispatch, validate_observations
+        uid = pwd.getpwnam("engineering-gate-verifier").pw_uid
+        observed = dispatch(paths.verifier_socket, manifest, snapshot_path, output_path,
+                            timeout=timeout, expected_worker_uid=uid,
+                            cancellation_marker=cancellation_marker,
+                            cancellation_public_key=cancellation_public_key)
+        report = validate_observations(manifest, snapshot_path, observed)
+        return {"accepted": report.accepted, "criteria": report.criteria,
+                "observations": list(report.observations), "reason": report.reason}
 
     def current_identity(self):
         return PlatformIdentity(os.geteuid(), os.getegid(), name=None)

@@ -82,3 +82,9 @@ SID on the server side). Review requests, tool loops, signed evidence, and
 failure handling remain shared. Verification selector and frozen-bundle
 resolution use the same platform adapter so Windows `python.exe -m unittest`
 commands and reparse-point checks are accepted without weakening POSIX rules.
+
+Verification dispatch uses the same platform boundary: POSIX keeps its
+verifier UID socket and supervisor, while Windows grants the verifier read-only
+ACL access to the immutable snapshot and launches the existing W3 AppContainer
+worker under Job Object limits. Evidence is validated by the W3 supervisor and
+mapped back to the shared verification report shape.

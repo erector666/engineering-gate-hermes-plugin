@@ -788,18 +788,7 @@ class Daemon:
                             test_path = Path(task.plan.workspace_root) / name
                             if not test_path.is_file() or digest_file(test_path) != expected:
                                 raise PermissionError("acceptance test changed since freeze")
-                    from .paths import validate_no_symlink_path
-                    validate_no_symlink_path(self.paths.snapshots, allow_missing=False)
-                    verifier_group=__import__('grp').getgrnam('engineering-gate').gr_gid
-                    validate_owned_dir(self.paths.snapshots,uid=os.geteuid(),gid=verifier_group,mode=0o750,label='snapshot directory')
-                    snapshot=_host_platform().create_snapshot(task.plan.workspace_root,self.paths.snapshots)
-                    try:
-                        verifier=__import__('pwd').getpwnam('engineering-gate-verifier')
-                        for item in [Path(snapshot['path']),*Path(snapshot['path']).rglob('*')]:
-                            os.chown(item,-1,verifier.pw_gid,follow_symlinks=False)
-                            os.chmod(item,0o550 if item.is_dir() else (0o550 if item.stat().st_mode&0o111 else 0o440))
-                        os.chown(self.paths.snapshots,os.geteuid(),verifier.pw_gid); os.chmod(self.paths.snapshots,0o750)
-                    except KeyError: pass
+                    snapshot=_host_platform().create_verification_snapshot(self.paths, task.plan.workspace_root)
                     from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
                     tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
                     tree=_host_platform().verify_snapshot(snapshot)
@@ -967,7 +956,6 @@ class Daemon:
         frozen,snapshot,bound=self.verification.get(payload['task_id'],payload['plan_revision'],payload['plan_digest'])
         if snapshot is None: raise PermissionError('daemon snapshot missing')
         from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
-        from engineering_gate_verification.supervisor import VerificationSupervisor, validate_observations
         tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
         for t in tests:
             for name,digest in t.test_file_digests:
@@ -978,26 +966,25 @@ class Daemon:
         base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
         manifest=VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':base['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in base['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in base['bundle_files']],'bundle_digest':base['bundle_digest']}))
         if bound and bound.get('digest') != manifest.digest: raise PermissionError('stale manifest binding')
-        uid=__import__('pwd').getpwnam('engineering-gate-verifier').pw_uid
-        supervisor=VerificationSupervisor(self.paths.verifier_socket,expected_worker_uid=uid)
         try:
-            from engineering_gate_verification.supervisor import dispatch
             output=self.paths.runtime/'verification-result.json'
-            observed=dispatch(self.paths.verifier_socket,manifest,snapshot['path'],output,expected_worker_uid=uid,cancellation_marker=str(self.paths.worker_socket_dir/('cancel-'+str(task.task_id))),cancellation_public_key=str(self.paths.worker_socket_dir/'daemon-authorization.pub'))
-            report=validate_observations(manifest,snapshot['path'],observed)
+            report=_host_platform().dispatch_verification(
+                self.paths, manifest, snapshot['path'], output, timeout=120,
+                cancellation_marker=str(self.paths.worker_socket_dir/('cancel-'+str(task.task_id))),
+                cancellation_public_key=str(self.paths.worker_socket_dir/'daemon-authorization.pub'))
             evidence=[]
             from engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER
-            for result in report.observations:
+            for result in report['observations']:
                 test=next((t for t in tests if t.test_id==result.get('test_id')),None)
                 if test is None: continue
                 for criterion in test.criterion_ids:
                     now=_utcnow().isoformat()
                     evidence.append(_issue_observed_evidence(_OBSERVED_EVIDENCE_ISSUER,task_id=task.task_id,plan_revision=int(task.revision),plan_digest=str(task.plan_digest),criterion_id=criterion,argv=test.argv,workspace_identity=task.plan.workspace_identity,started_at=result.get('started_at',now),completed_at=result.get('completed_at',now),exit_code=result.get('exit_code') if type(result.get('exit_code')) is int else 125,stdout_digest=result.get('stdout_digest','0'*64),stderr_digest=result.get('stderr_digest','0'*64),output_summary=result.get('summary','')[:512],timed_out=bool(result.get('timed_out')),execution_id=manifest.digest))
-            accepted=report.accepted and len(evidence)==sum(len(t.criterion_ids) for t in tests)
-            payload=json.dumps({'reason':report.reason,'criteria':report.criteria,'observations':report.observations},default=str,sort_keys=True)
+            accepted=report['accepted'] and len(evidence)==sum(len(t.criterion_ids) for t in tests)
+            payload=json.dumps({'reason':report['reason'],'criteria':report['criteria'],'observations':report['observations']},default=str,sort_keys=True)
             self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],manifest.digest,int(accepted),payload)
             if accepted: self.store._record_gate_verification(task.task_id,expected_revision=int(task.revision),expected_plan_digest=str(task.plan_digest),observations=tuple(evidence))
-            return {'accepted':accepted,'manifest_digest':manifest.digest,'snapshot_id':snapshot['snapshot_id'],'reason':report.reason}
+            return {'accepted':accepted,'manifest_digest':manifest.digest,'snapshot_id':snapshot['snapshot_id'],'reason':report['reason']}
         except Exception as exc:
             self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],'',0,json.dumps({'reason':type(exc).__name__},sort_keys=True))
             raise

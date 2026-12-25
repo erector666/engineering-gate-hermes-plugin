@@ -147,9 +147,10 @@ class _WindowsPipeListener:
 class WindowsAuthorityPlatform:
     name = "windows"
 
-    def __init__(self, expected_service_sid=None, expected_worker_sid=None):
+    def __init__(self, expected_service_sid=None, expected_worker_sid=None, expected_verifier_sid=None):
         self._expected_service_sid = expected_service_sid
         self._expected_worker_sid = expected_worker_sid
+        self._expected_verifier_sid = expected_verifier_sid
 
     def _process_handle(self, pid):
         import win32api, win32con
@@ -216,6 +217,47 @@ class WindowsAuthorityPlatform:
         from engineering_gate_windows_verification.snapshot import tree_digest
         return tree_digest(path)
 
+    def _configured_verifier_sid(self):
+        sid = self._expected_verifier_sid or os.environ.get("EG_VERIFIER_SID")
+        if not sid:
+            raise PermissionError("verification identity is not provisioned")
+        try:
+            return self._validated_sid(sid)
+        except PlatformUnavailable as exc:
+            raise PermissionError("verification identity is not valid") from exc
+
+    def _grant_acl(self, path, grants, *, recursive=False):
+        import subprocess
+        p = Path(path)
+        args = ["icacls", str(p)]
+        if recursive:
+            args += ["/T", "/C", "/Q"]
+        else:
+            args += ["/inheritance:r"]
+        is_dir = p.is_dir()
+        for sid, right in grants:
+            flags = "(OI)(CI)" if is_dir else ""
+            args += ["/grant:r", f"*{sid}:{flags}{right}"]
+        result = subprocess.run(args, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            raise PermissionError("failed to grant verification ACL: " + (result.stderr or result.stdout)[-300:])
+
+    def create_verification_snapshot(self, paths, source_workspace):
+        from engineering_gate_windows_verification.snapshot import create_snapshot
+        snapshots = Path(paths.snapshots)
+        if _is_reparse(snapshots):
+            raise PermissionError("unsafe snapshot directory")
+        snapshots.mkdir(parents=True, exist_ok=True)
+        if _is_reparse(snapshots) or not snapshots.is_dir():
+            raise PermissionError("unsafe snapshot directory")
+        controller_sid = self.current_identity().sid
+        verifier_sid = self._configured_verifier_sid()
+        grants = [(controller_sid, "F"), (SYSTEM_SID, "F"), (verifier_sid, "RX")]
+        self._grant_acl(snapshots, grants)
+        snapshot = create_snapshot(source_workspace, snapshots)
+        self._grant_acl(snapshot["path"], grants, recursive=True)
+        return snapshot
+
     def unittest_selectors(self, argv):
         from engineering_gate_windows_verification.adapters import selectors
         return selectors(list(argv))
@@ -271,6 +313,50 @@ class WindowsAuthorityPlatform:
         finally:
             try: handle.Close()
             except Exception: pass
+
+    def dispatch_verification(self, paths, manifest, snapshot_path, output_path, *, timeout=120,
+                              cancellation_marker=None, cancellation_public_key=None):
+        from engineering_gate_windows_verification.launcher import run_worker_job
+        from engineering_gate_windows_verification.evidence import validate_evidence
+        controller_sid = self.current_identity().sid
+        verifier_sid = self._configured_verifier_sid()
+        runtime = os.environ.get("EG_VERIFIER_RUNTIME")
+        code = os.environ.get("EG_VERIFIER_CODE")
+        if not runtime or not code:
+            raise PermissionError("verification runtime/code is not provisioned")
+        runtime_python = Path(runtime)
+        if runtime_python.is_dir():
+            runtime_python = runtime_python / "python.exe"
+        code_root = Path(code)
+        if not runtime_python.is_file() or not code_root.is_dir():
+            raise PermissionError("verification runtime/code is unavailable")
+        manifest_dict = (manifest if isinstance(manifest, dict)
+                         else manifest.payload() | {"digest": manifest.digest})
+        snapshot = Path(snapshot_path)
+        if _is_reparse(snapshot):
+            raise PermissionError("unsafe verification snapshot path")
+        self._grant_acl(snapshot, [(controller_sid, "F"), (SYSTEM_SID, "F"), (verifier_sid, "RX")],
+                        recursive=True)
+        marker = key = None
+        if cancellation_marker is not None and Path(cancellation_marker).is_file():
+            if not cancellation_public_key or not Path(cancellation_public_key).is_file():
+                raise PermissionError("cancellation public key is missing")
+            marker = Path(cancellation_marker).read_bytes()
+            key = Path(cancellation_public_key).read_bytes()
+        tests = manifest_dict.get("required_tests", [])
+        cpu_timeout = max([t.get("timeout_seconds", 1) for t in tests] or [1])
+        limits = {"memory_bytes": 256 * 1024 * 1024, "active_process_limit": 4,
+                  "cpu_timeout_seconds": max(1, min(int(cpu_timeout), 3600))}
+        result = run_worker_job(
+            {"manifest": manifest_dict, "snapshot_path": str(snapshot), "limits": limits},
+            runtime_python=runtime_python, code_root=code_root, verifier_sid=verifier_sid,
+            controller_sid=controller_sid, timeout=timeout, cancellation_marker=marker,
+            cancellation_public_key=key)
+        evidence = validate_evidence(manifest_dict, str(snapshot), result)
+        return {"accepted": bool(evidence.get("accepted")),
+                "criteria": evidence.get("criteria", {}),
+                "observations": list(result.get("results", [])),
+                "reason": evidence.get("reason", "verification failed")}
 
     def _validated_sid(self, sid):
         if type(sid) is not str or not sid.startswith("S-1-"):
