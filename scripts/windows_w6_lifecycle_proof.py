@@ -52,10 +52,13 @@ WORKER_BOOTSTRAP = r'''import sys, traceback
 from pathlib import Path
 log = Path(sys.argv[1])
 try:
+    log.write_text("worker bootstrap starting\n", encoding="utf-8")
     from engineering_gate_windows.execution_worker import main
     main(sys.argv[2:])
 except BaseException:
-    try: log.write_text(traceback.format_exc()[-6000:], encoding="utf-8")
+    try:
+        with log.open("a", encoding="utf-8") as stream:
+            stream.write(traceback.format_exc()[-6000:])
     except Exception: pass
     raise
 '''
@@ -264,6 +267,8 @@ def main() -> int:
         kernel32.GetExitCodeProcess.restype = ctypes.c_int
         kernel32.GetExitCodeProcess(ctypes.c_void_p(int(processes["worker"].hProcess)), ctypes.byref(exit_code))
         report["observations"]["worker_exit_code_after_start"] = exit_code.value
+        report["observations"]["worker_pid"] = int(processes["worker"].dwProcessId)
+        report["observations"]["worker_sid"] = profiles["worker"][2]
         report["observations"]["worker_started"] = True
 
         def admin_call(operation, payload):
@@ -290,6 +295,8 @@ def main() -> int:
         builder_call("execution.apply", {**approval, "operation_kind": "write", "target": "src/out.txt", "content": "approved w6 lifecycle"})
         verified = builder_call("verification.run", binding)
         if not verified.get("accepted"): raise AssertionError(f"verification did not accept: {verified}")
+        report["observations"]["verification_result"] = verified
+        report["observations"]["verifier_sid"] = profiles["verifier"][2]
         builder_call("review.result", binding)
         handoff = builder_call("handoff.record", binding)
         duplicate = __import__("engineering_gate_daemon.ipc", fromlist=["request"]).request(
@@ -304,6 +311,11 @@ def main() -> int:
         report["observations"].update({"final_state": final.state.value, "handoff": handoff,
                                       "verification_accepted": True, "review_evidence": True,
                                       "workspace_content": "approved w6 lifecycle", "approval_consumed": bool(consumed)})
+        try:
+            report["observations"]["worker_log_tail"] = (worker_state / "worker-bootstrap.log").read_text(
+                encoding="utf-8", errors="replace")[-2000:]
+        except Exception as exc:
+            report["observations"]["worker_log_error"] = repr(exc)
     except BaseException as exc:
         report["errors"].append(type(exc).__name__ + ": " + str(exc)[:1000])
         report["observations"]["traceback"] = __import__("traceback").format_exc()[-5000:]
