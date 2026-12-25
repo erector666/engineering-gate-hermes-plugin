@@ -48,6 +48,18 @@ threading.Thread(target=watch, daemon=True).start()
 Daemon(DaemonPaths(Path(sys.argv[1]), Path(sys.argv[2]))).run(stop_event=stop)
 '''
 
+WORKER_BOOTSTRAP = r'''import sys, traceback
+from pathlib import Path
+log = Path(sys.argv[1])
+try:
+    from engineering_gate_windows.execution_worker import main
+    main(sys.argv[2:])
+except BaseException:
+    try: log.write_text(traceback.format_exc()[-6000:], encoding="utf-8")
+    except Exception: pass
+    raise
+'''
+
 
 def write_report(path: Path, report: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,6 +176,8 @@ def main() -> int:
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         helper = code / "builder_client.py"
         helper.write_text(BUILDER_CLIENT, encoding="utf-8")
+        worker_bootstrap = code / "worker_bootstrap.py"
+        worker_bootstrap.write_text(WORKER_BOOTSTRAP, encoding="utf-8")
         workspace = root / "workspace"
         (workspace / "src").mkdir(parents=True)
         (workspace / "tests").mkdir()
@@ -236,13 +250,20 @@ def main() -> int:
 
         # Worker must be a persistent AppContainer process and connect via the daemon-created worker pipe.
         # Public key is copied to the worker-readable share before launch.
-        worker_args = ["-m", "engineering_gate_windows.execution_worker", "--worker-pipe",
+        worker_args = [str(worker_bootstrap), str(worker_state / "worker-bootstrap.log"),
+                       "--worker-pipe",
                        str(authority.endpoint(paths.worker_socket)), "--workspace", str(workspace),
                        "--public-key", str(public_key), "--replay-ledger", str(worker_state / "ledger.sqlite3"),
                        "--allowed-authority-sid", admin_sid, "--worker-sid", profiles["worker"][2]]
         processes["worker"] = helper_module.start_appcontainer(
             k, runtime / "python.exe", profiles["worker"][1], worker_args, code, restricted=True)
         time.sleep(.75)
+        exit_code = ctypes.c_ulong()
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        kernel32.GetExitCodeProcess.restype = ctypes.c_int
+        kernel32.GetExitCodeProcess(ctypes.c_void_p(int(processes["worker"].hProcess)), ctypes.byref(exit_code))
+        report["observations"]["worker_exit_code_after_start"] = exit_code.value
         report["observations"]["worker_started"] = True
 
         def admin_call(operation, payload):
@@ -320,9 +341,9 @@ def main() -> int:
                 except Exception as exc:
                     report["observations"]["daemon_log_error"] = repr(exc)
                 try:
-                    worker_log = root / "worker-state" / "worker-runtime.log"
+                    worker_log = root / "worker-state" / "worker-bootstrap.log"
                     if worker_log.exists():
-                        report["observations"]["worker_log_tail"] = worker_log.read_text(encoding="utf-8", errors="replace")[-2000:]
+                        report["observations"]["worker_log_tail"] = worker_log.read_text(encoding="utf-8", errors="replace")[-4000:]
                 except Exception as exc:
                     report["observations"]["worker_log_error"] = repr(exc)
             shutil.rmtree(root)
