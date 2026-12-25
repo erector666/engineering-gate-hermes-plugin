@@ -62,3 +62,9 @@ platform gate. Snapshot creation, verification, and material workspace
 digesting also route through the platform interface: POSIX keeps its existing
 mode-normalized snapshot implementation, while Windows uses the native W3
 reparse-aware snapshot primitives.
+
+The shared daemon now exposes optional `stop_event` and `ready_callback` hooks
+for native service hosting without changing CLI behavior. A Windows SCM
+service wrapper (`SharedAuthorityService`) can host the same `Daemon` with
+configured `data_dir`, `socket_dir`, and service SID; graceful stop exits the
+shared loop, closes the listener, and removes runtime metadata.

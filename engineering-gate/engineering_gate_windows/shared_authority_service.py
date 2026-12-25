@@ -1,0 +1,60 @@
+"""Native Windows SCM entry point for the shared Engineering Gate authority."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import threading
+
+try:
+    import win32serviceutil, win32service, servicemanager
+except ImportError:
+    SharedAuthorityService = None
+else:
+    def _service_log(state_dir, message):
+        if not state_dir:
+            return
+        try:
+            with (Path(state_dir) / "service.log").open("a", encoding="utf-8") as stream:
+                stream.write(message + "\n")
+        except Exception:
+            pass
+
+    class SharedAuthorityService(win32serviceutil.ServiceFramework):
+        _svc_name_ = "EngineeringGateSharedAuthority"
+        _svc_display_name_ = "Engineering Gate Shared Authority"
+
+        def __init__(self, args):
+            self._svc_name_ = args[0]
+            super().__init__(args)
+            self.stop_event = threading.Event()
+
+        def SvcDoRun(self):
+            state_dir = None
+            try:
+                read = lambda key: win32serviceutil.GetServiceCustomOption(self._svc_name_, key, None)
+                data_dir, socket_dir, service_sid = (
+                    read("data_dir"), read("socket_dir"), read("service_sid") or read("authority_sid"))
+                if not data_dir or not service_sid:
+                    raise RuntimeError("service custom options data_dir and service_sid are required")
+                state_dir = data_dir
+                os.environ["EG_AUTHORITY_SERVICE_SID"] = str(service_sid)
+                self.ReportServiceStatus(win32service.SERVICE_START_PENDING)
+                from engineering_gate_daemon.paths import DaemonPaths
+                from engineering_gate_daemon.service import Daemon
+                paths = DaemonPaths(Path(data_dir), Path(socket_dir) if socket_dir else None)
+                Daemon(paths).run(
+                    stop_event=self.stop_event,
+                    ready_callback=lambda: self.ReportServiceStatus(win32service.SERVICE_RUNNING),
+                )
+                _service_log(state_dir, "shared authority stopped")
+            except BaseException as exc:
+                import traceback
+                _service_log(state_dir, traceback.format_exc()[-4000:])
+                raise
+
+        def SvcStop(self):
+            self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
+            self.stop_event.set()
+
+
+__all__ = ["SharedAuthorityService"]

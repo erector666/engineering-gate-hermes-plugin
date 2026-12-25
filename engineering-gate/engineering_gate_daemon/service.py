@@ -1022,7 +1022,7 @@ class Daemon:
             self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],'',0,json.dumps({'reason':type(exc).__name__},sort_keys=True))
             raise
 
-    def run(self):
+    def run(self, *, stop_event=None, ready_callback=None):
         require_service_identity()
         with daemon_lock(self.paths):
             # Lock acquired before any initialization, migration, recovery or state mutation.
@@ -1051,19 +1051,22 @@ class Daemon:
                                allowed_identities=tuple(allowed_identities))
             server.start()
             _write_runtime(self.paths.runtime_json, runtime)
+            if ready_callback is not None:
+                ready_callback()
             previous = {}
-            for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGINT", None)):
-                if sig is None:
-                    continue
-                if os.name == "nt":
-                    try:
-                        previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
-                    except (AttributeError, ValueError):
+            if stop_event is None:
+                for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGINT", None)):
+                    if sig is None:
                         continue
-                else:
-                    previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
+                    if os.name == "nt":
+                        try:
+                            previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
+                        except (AttributeError, ValueError):
+                            continue
+                    else:
+                        previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
             try:
-                while not self._stop:
+                while not self._stop and not (stop_event is not None and stop_event.is_set()):
                     server.poll(0.1)
             finally:
                 for sig, handler in previous.items():
