@@ -13,7 +13,7 @@ permissions:
 jobs:
   linux-tests:
     name: linux-tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -27,15 +27,15 @@ jobs:
           sudo groupadd --system engineering-gate || true
           id engineering-gate >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin --gid engineering-gate engineering-gate
           sudo env "PATH=$PATH" PYTHONPATH=engineering-gate python -c "from engineering_gate_daemon.provision import provision_worker_identity, provision_verifier_identity, provision_reviewer_identity; provision_worker_identity(); provision_verifier_identity(); provision_reviewer_identity()"
-          sudo /usr/bin/python3 -m pip install --break-system-packages -r engineering-gate/requirements.txt pytest
+          sudo /usr/bin/python3 -m pip install -r engineering-gate/requirements.txt pytest || sudo /usr/bin/python3 -m pip install --break-system-packages -r engineering-gate/requirements.txt pytest
       - name: Run supported Linux test suite
-        env:
-          PYTHONPATH: engineering-gate:packaging
-        run: python -m pytest -q tests
+        run: |
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
+          sudo env "PATH=$PATH" PYTHONPATH=engineering-gate:packaging python -m pytest -q tests
 
   packaging-artifacts:
     name: packaging-artifacts
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
