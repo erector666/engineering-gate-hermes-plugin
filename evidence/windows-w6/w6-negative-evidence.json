@@ -55,7 +55,7 @@
       "observations": {
         "expected_exception": "PermissionError",
         "is_reparse": true,
-        "message": "unsafe directory: C:\\ProgramData\\EngineeringGate-W6-negative-_3ynn5jp\\junction-link"
+        "message": "unsafe directory: C:\\ProgramData\\EngineeringGate-W6-negative-qv7x723l\\junction-link"
       },
       "status": "passed"
     },
@@ -64,7 +64,7 @@
       "observations": {
         "broad_allow_sid": "S-1-5-32-545",
         "expected_exception": "PermissionError",
-        "message": "broad allow ACE on private directory: C:\\ProgramData\\EngineeringGate-W6-negative-_3ynn5jp\\broad-users-acl"
+        "message": "broad allow ACE on private directory: C:\\ProgramData\\EngineeringGate-W6-negative-qv7x723l\\broad-users-acl"
       },
       "status": "passed"
     }
@@ -76,7 +76,7 @@
   "observations": [
     {
       "production_paths_touched": false,
-      "temporary_root": "C:\\ProgramData\\EngineeringGate-W6-negative-_3ynn5jp"
+      "temporary_root": "C:\\ProgramData\\EngineeringGate-W6-negative-qv7x723l"
     }
   ],
   "overall_status": "verified_w6_negative",

@@ -1,0 +1,54 @@
+{
+  "assigned_sids": {
+    "admin": "S-1-5-21-1326781838-1725453237-3268527573-500",
+    "builder": "S-1-15-2-697123908-3456399782-2306191817-3357961820-2287836225-3012617439-2108111065",
+    "verifier": "S-1-15-2-3296009327-2398096214-2447984898-3054741198-3769382846-4141174609-1264698239",
+    "worker": "S-1-15-2-2481275023-4236305097-562298851-397919346-3929968037-682495703-3447338638"
+  },
+  "cleanup": {
+    "daemon_stopped": true,
+    "profiles_deleted": [
+      "EngineeringGate.W6.builder.db37cee25d72465eb12b2880ab3af0a5",
+      "EngineeringGate.W6.worker.3443cf9b662049ada36b288a4fee47e1",
+      "EngineeringGate.W6.verifier.445469ac268648fe8f2f21bce47b3e45"
+    ],
+    "root_removed": true,
+    "worker_stopped": true
+  },
+  "environment": {
+    "native_windows": true,
+    "platform": "Windows-2025Server-10.0.26100-SP0",
+    "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]"
+  },
+  "errors": [],
+  "observations": {
+    "approval_consumed": true,
+    "daemon_ready": true,
+    "duplicate_handoff_rejected": true,
+    "final_state": "completed",
+    "handoff": {
+      "handoff_artifact": "C:\\engineering-gate-w6-7ysxpx7y\\data\\handoffs\\w6-lifecycle-task",
+      "state": "completed"
+    },
+    "review_evidence": true,
+    "steps": [
+      "task.assign_owner",
+      "review.plan",
+      "approval.request",
+      "approval.decide",
+      "approval.consume",
+      "verification.freeze",
+      "execution.apply",
+      "verification.run",
+      "review.result",
+      "handoff.record"
+    ],
+    "verification_accepted": true,
+    "worker_exit_code_after_start": 259,
+    "worker_started": true,
+    "workspace_content": "approved w6 lifecycle"
+  },
+  "overall_status": "verified_w6_lifecycle",
+  "schema": "engineering-gate.windows-w6-lifecycle-proof.v1",
+  "started_at": "2026-12-25T04:56:41.314127+00:00"
+}

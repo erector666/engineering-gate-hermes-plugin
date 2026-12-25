@@ -1,6 +1,6 @@
 {
   "schema": "engineering-gate.windows-w3-verification-proof.v1",
-  "started_at": "2026-12-25T04:29:02.363805+00:00",
+  "started_at": "2026-12-25T04:56:24.120017+00:00",
   "overall_status": "verified_w3_verification",
   "environment": {
     "platform": "Windows-2025Server-10.0.26100-SP0",
@@ -81,7 +81,7 @@
     "acceptance": {
       "ok": true,
       "result": {
-        "manifest_digest": "fd89247ce29de7a8debeeb3e6637d50561b1989234fc83a6dad31ce867a1d072",
+        "manifest_digest": "72488c21b415a89968c2694473f1d13f475ab402caf5a4c21e21820241b8d99b",
         "results": [
           {
             "adapter_evidence": {
@@ -98,23 +98,23 @@
               "skips": 0
             },
             "cancelled": false,
-            "completed_at": "2026-12-25T04:29:12.845283+00:00",
+            "completed_at": "2026-12-25T04:56:33.641367+00:00",
             "exit_code": 0,
             "job_limits": {
               "active_process_limit": 4,
               "job_memory_limit": 134217728,
               "limit_flags": 8972,
-              "peak_job_memory_used": 19886080,
-              "peak_process_memory_used": 19886080,
+              "peak_job_memory_used": 19910656,
+              "peak_process_memory_used": 19910656,
               "per_job_user_time_limit_100ns": 200000000,
               "process_memory_limit": 134217728
             },
             "output_over_cap": false,
             "skipped": false,
-            "started_at": "2026-12-25T04:29:12.487964+00:00",
-            "stderr_digest": "ef35d6ec34186366b1a764b2afe9a8c668cb5e2e16a7ef505a0d401989cd2bf8",
+            "started_at": "2026-12-25T04:56:33.334148+00:00",
+            "stderr_digest": "79254e41d1d8120e5c19d789f871c3a91f1ebdcccc84cad1dd845785629ff74f",
             "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            "summary": "Failed to find real location of C:\\engineering-gate-w3-esznn59a\\runtime\\python.exe\ntest_acceptance_ok (tests.test_acceptance.AcceptanceTests.test_acceptance_ok) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK\r\n",
+            "summary": "Failed to find real location of C:\\engineering-gate-w3-x8wr0__w\\runtime\\python.exe\ntest_acceptance_ok (tests.test_acceptance.AcceptanceTests.test_acceptance_ok) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK\r\n",
             "test_id": "test-1",
             "timed_out": false
           }
@@ -166,7 +166,7 @@
       "worker": {
         "ok": true,
         "result": {
-          "manifest_digest": "a485c464c58fe69193d31b7a9e9c432b7cfd7311e26ee8df7618502e8d4e837e",
+          "manifest_digest": "8601d5e2b3eaa657ba83786cf2d40583f03cd29cc2ee3babd02559616fe86616",
           "results": [
             {
               "adapter_evidence": {
@@ -179,23 +179,23 @@
                 "skips": 0
               },
               "cancelled": false,
-              "completed_at": "2026-12-25T04:29:16.904135+00:00",
+              "completed_at": "2026-12-25T04:56:37.535963+00:00",
               "exit_code": 1,
               "job_limits": {
                 "active_process_limit": 4,
                 "job_memory_limit": 134217728,
                 "limit_flags": 8972,
-                "peak_job_memory_used": 20045824,
-                "peak_process_memory_used": 20045824,
+                "peak_job_memory_used": 20234240,
+                "peak_process_memory_used": 20234240,
                 "per_job_user_time_limit_100ns": 10000000,
                 "process_memory_limit": 134217728
               },
               "output_over_cap": false,
               "skipped": false,
-              "started_at": "2026-12-25T04:29:15.891507+00:00",
-              "stderr_digest": "ee39d9c83e83e50d20a5f3a28416ffd43dfb48de29418fd66f3b771d5110934b",
+              "started_at": "2026-12-25T04:56:36.524782+00:00",
+              "stderr_digest": "71a356d2742ca7a2a75eab73e6f4fb422854c5394d1d6890ff7e7302d5eeb4df",
               "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-              "summary": "Failed to find real location of C:\\engineering-gate-w3-esznn59a\\runtime\\python.exe\ntest_sleep (tests.test_acceptance.TimeoutTests.test_sleep) ... ",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-x8wr0__w\\runtime\\python.exe\ntest_sleep (tests.test_acceptance.TimeoutTests.test_sleep) ... ",
               "test_id": "test-1",
               "timed_out": true
             }
@@ -217,7 +217,7 @@
       "worker": {
         "ok": true,
         "result": {
-          "manifest_digest": "5e266cfaf2c5bb3a1007f66e55094638d6fd3a10e7153d6b8bb988806fd679e4",
+          "manifest_digest": "d3cedc6937920801d52192dcc8fd20ecafb9834d6be588bf90e034efe6db3338",
           "results": [
             {
               "adapter_evidence": {
@@ -230,23 +230,23 @@
                 "skips": 0
               },
               "cancelled": false,
-              "completed_at": "2026-12-25T04:29:17.559361+00:00",
+              "completed_at": "2026-12-25T04:56:38.079453+00:00",
               "exit_code": 0,
               "job_limits": {
                 "active_process_limit": 4,
                 "job_memory_limit": 134217728,
                 "limit_flags": 8972,
-                "peak_job_memory_used": 19996672,
-                "peak_process_memory_used": 19996672,
+                "peak_job_memory_used": 19492864,
+                "peak_process_memory_used": 19492864,
                 "per_job_user_time_limit_100ns": 100000000,
                 "process_memory_limit": 134217728
               },
               "output_over_cap": true,
               "skipped": false,
-              "started_at": "2026-12-25T04:29:17.254233+00:00",
-              "stderr_digest": "3c7f21ed2332c8005275aaf93b6cacb37635f15b75691032f82af0db64274548",
+              "started_at": "2026-12-25T04:56:37.823218+00:00",
+              "stderr_digest": "19297488a09c98601aae0e35a60fa08f14188a929fedd8d8dcb806d821c35362",
               "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-              "summary": "Failed to find real location of C:\\engineering-gate-w3-esznn59a\\runtime\\python.exe\ntest_flood (tests.test_acceptance.OutputTests.test_flood) ... output-flood-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-x8wr0__w\\runtime\\python.exe\ntest_flood (tests.test_acceptance.OutputTests.test_flood) ... output-flood-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
               "test_id": "test-1",
               "timed_out": false
             }
@@ -268,7 +268,7 @@
       "worker": {
         "ok": true,
         "result": {
-          "manifest_digest": "e7fec0112f335b9b28e1ee39684c0590701799e10ca5d23f5a559d940420180b",
+          "manifest_digest": "e0b922dcfc9a8d3f4fc80e337e65a5c1667f969d86ddb253b243e8b6c667c1c0",
           "results": [
             {
               "adapter_evidence": {
@@ -285,23 +285,23 @@
                 "skips": 0
               },
               "cancelled": false,
-              "completed_at": "2026-12-25T04:29:18.211179+00:00",
+              "completed_at": "2026-12-25T04:56:38.672791+00:00",
               "exit_code": 1,
               "job_limits": {
                 "active_process_limit": 4,
                 "job_memory_limit": 33554432,
                 "limit_flags": 8972,
-                "peak_job_memory_used": 19402752,
-                "peak_process_memory_used": 19402752,
+                "peak_job_memory_used": 21065728,
+                "peak_process_memory_used": 21065728,
                 "per_job_user_time_limit_100ns": 100000000,
                 "process_memory_limit": 33554432
               },
               "output_over_cap": false,
               "skipped": false,
-              "started_at": "2026-12-25T04:29:17.905186+00:00",
-              "stderr_digest": "c892afc14a4c4c4d874ee6a79bb372db93f0ab2f573172210a595e813f16c1cc",
+              "started_at": "2026-12-25T04:56:38.367146+00:00",
+              "stderr_digest": "52c46f23721f989f3773c3de3157b6e30f5f035136a4af18f1813b868e3601e0",
               "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-              "summary": "Failed to find real location of C:\\engineering-gate-w3-esznn59a\\runtime\\python.exe\ntest_alloc (tests.test_acceptance.MemoryTests.test_alloc) ... ERROR\r\n\r\n======================================================================\r\nERROR: test_alloc (tests.test_acceptance.MemoryTests.test_alloc)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"C:\\engineering-gate-w3-esznn59a\\snapshots\\snapshot-16657f3273eb43bdada11536bfdbd198\\tests\\test_acceptanc",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-x8wr0__w\\runtime\\python.exe\ntest_alloc (tests.test_acceptance.MemoryTests.test_alloc) ... ERROR\r\n\r\n======================================================================\r\nERROR: test_alloc (tests.test_acceptance.MemoryTests.test_alloc)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"C:\\engineering-gate-w3-x8wr0__w\\snapshots\\snapshot-ba1200aa148945968ebb6f67c20c37b4\\tests\\test_acceptanc",
               "test_id": "test-1",
               "timed_out": false
             }
@@ -323,7 +323,7 @@
       "worker": {
         "ok": true,
         "result": {
-          "manifest_digest": "2b0d38a8b5bcc64d1c4f0843388fa24bd693e60d2d8d02382816f23fcc933762",
+          "manifest_digest": "f3b1c1331b3cff1ac5a380ec31efbc7abf1a3198a1c8bd3d7ff17631a5e89d63",
           "results": [
             {
               "adapter_evidence": {
@@ -336,23 +336,23 @@
                 "skips": 0
               },
               "cancelled": true,
-              "completed_at": "2026-12-25T04:29:19.319095+00:00",
+              "completed_at": "2026-12-25T04:56:39.763322+00:00",
               "exit_code": 1,
               "job_limits": {
                 "active_process_limit": 4,
                 "job_memory_limit": 134217728,
                 "limit_flags": 8972,
-                "peak_job_memory_used": 20074496,
-                "peak_process_memory_used": 20074496,
+                "peak_job_memory_used": 19804160,
+                "peak_process_memory_used": 19804160,
                 "per_job_user_time_limit_100ns": 50000000,
                 "process_memory_limit": 134217728
               },
               "output_over_cap": false,
               "skipped": false,
-              "started_at": "2026-12-25T04:29:18.604850+00:00",
-              "stderr_digest": "8945c853b4f84893cbff83e1dabfa4f02ef81b804d9b7776fbb20c762b855326",
+              "started_at": "2026-12-25T04:56:38.996666+00:00",
+              "stderr_digest": "c5363a5d0ecd48a40225546d721cf9e1a01d47a7d8de6bcb5c8c670edee3b1b6",
               "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-              "summary": "Failed to find real location of C:\\engineering-gate-w3-esznn59a\\runtime\\python.exe\ntest_sleep (tests.test_acceptance.CancelTests.test_sleep) ... ",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-x8wr0__w\\runtime\\python.exe\ntest_sleep (tests.test_acceptance.CancelTests.test_sleep) ... ",
               "test_id": "test-1",
               "timed_out": false
             }
@@ -374,7 +374,7 @@
       "error": "snapshot tree digest mismatch",
       "error_type": "SnapshotError",
       "ok": false,
-      "traceback": "Traceback (most recent call last):\n  File \"C:\\engineering-gate-w3-esznn59a\\code\\engineering-gate\\engineering_gate_windows_verification\\worker.py\", line 200, in main\n    result = execute_job(job)\n  File \"C:\\engineering-gate-w3-esznn59a\\code\\engineering-gate\\engineering_gate_windows_verification\\worker.py\", line 173, in execute_job\n    verify_snapshot({'path': snapshot, 'snapshot_id': manifest['snapshot_id'],\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     'tree_digest': manifest['snapshot_tree_digest']})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\engineering-gate-w3-esznn59a\\code\\engineering-gate\\engineering_gate_windows_verification\\snapshot.py\", line 115, in verify_snapshot\n    raise SnapshotError('snapshot tree digest mismatch')\nengineering_gate_windows_verification.snapshot.SnapshotError: snapshot tree digest mismatch\n",
+      "traceback": "Traceback (most recent call last):\n  File \"C:\\engineering-gate-w3-x8wr0__w\\code\\engineering-gate\\engineering_gate_windows_verification\\worker.py\", line 200, in main\n    result = execute_job(job)\n  File \"C:\\engineering-gate-w3-x8wr0__w\\code\\engineering-gate\\engineering_gate_windows_verification\\worker.py\", line 173, in execute_job\n    verify_snapshot({'path': snapshot, 'snapshot_id': manifest['snapshot_id'],\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     'tree_digest': manifest['snapshot_tree_digest']})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\engineering-gate-w3-x8wr0__w\\code\\engineering-gate\\engineering_gate_windows_verification\\snapshot.py\", line 115, in verify_snapshot\n    raise SnapshotError('snapshot tree digest mismatch')\nengineering_gate_windows_verification.snapshot.SnapshotError: snapshot tree digest mismatch\n",
       "client_exit": 1
     },
     "cleanup_snapshot_digests": {
@@ -394,6 +394,6 @@
   },
   "assigned_sids": {
     "controller": "S-1-5-21-1326781838-1725453237-3268527573-500",
-    "verifier": "S-1-15-2-1976678329-34031534-1806889759-4136844291-3569502416-1747107706-2659768971"
+    "verifier": "S-1-15-2-2696811110-1727425746-1522942863-1011436989-510124476-2241264842-832141927"
   }
 }

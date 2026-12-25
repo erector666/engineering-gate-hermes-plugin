@@ -10,7 +10,7 @@
       "tasks": 0,
       "telemetry": 0
     },
-    "path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\audit-export.json",
+    "path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\audit-export.json",
     "result": {
       "counts": {
         "approval_audit": 0,
@@ -24,30 +24,30 @@
       },
       "mode": "audit-export",
       "ok": true,
-      "output": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\audit-export.json"
+      "output": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\audit-export.json"
     }
   },
   "backup": {
     "exists": true,
-    "path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042826Z.sqlite3",
+    "path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045549Z.sqlite3",
     "result": {
       "health": {
         "code": "ok",
         "data": {
-          "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+          "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
           "protocol_version": 1,
           "release_version": "5.0.0",
           "schema_version": 5
         },
         "error": null,
         "ok": true,
-        "request_id": "55fbb94d4bf84dc9986da2b3ec75d9ff",
+        "request_id": "e07accedac4942d9965498ec77638b9f",
         "version": 1
       },
       "ok": true,
       "result": {
         "backup_exists": true,
-        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042826Z.sqlite3",
+        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045549Z.sqlite3",
         "mode": "backup",
         "ok": true
       }
@@ -61,14 +61,14 @@
       "ipc_health": {
         "code": "ok",
         "data": {
-          "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+          "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
           "protocol_version": 1,
           "release_version": "5.0.0",
           "schema_version": 5
         },
         "error": null,
         "ok": true,
-        "request_id": "5fc8d234c6834b75a056344938c0fd1d",
+        "request_id": "757589dd331b4338bca5f41633e149bd",
         "version": 1
       },
       "manifest": {
@@ -715,13 +715,13 @@
     "errors": [],
     "ok": true,
     "state": {
-      "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+      "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
       "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
-      "release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.0",
-      "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5fc77424876dc.pth",
-      "service_name": "EngineeringGateW5fc77424876dc",
+      "release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.0",
+      "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW571d15e61ae62.pth",
+      "service_name": "EngineeringGateW571d15e61ae62",
       "service_sid": "S-1-5-18",
-      "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run",
+      "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run",
       "staged_file_count": 126,
       "version": "5.0.0"
     }
@@ -730,25 +730,25 @@
     "health": {
       "code": "ok",
       "data": {
-        "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+        "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
         "protocol_version": 1,
         "release_version": "5.0.0",
         "schema_version": 5
       },
       "error": null,
       "ok": true,
-      "request_id": "407c9bd078334d0784578d7503f0688d",
+      "request_id": "33b3150536dd4b33a67202b3cb2b6d68",
       "version": 1
     },
     "ok": true,
     "state": {
-      "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+      "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
       "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
-      "release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.0",
-      "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5fc77424876dc.pth",
-      "service_name": "EngineeringGateW5fc77424876dc",
+      "release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.0",
+      "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW571d15e61ae62.pth",
+      "service_name": "EngineeringGateW571d15e61ae62",
       "service_sid": "S-1-5-18",
-      "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run",
+      "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run",
       "staged_file_count": 126,
       "version": "5.0.0"
     }
@@ -756,8 +756,8 @@
   "overall_status": "verified_w5_install",
   "preserved": {
     "exists": {
-      "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data": true,
-      "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\daemon-config.json": true
+      "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data": true,
+      "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\daemon-config.json": true
     },
     "mode": "check",
     "ok": true
@@ -766,14 +766,14 @@
     "health": {
       "code": "ok",
       "data": {
-        "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+        "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
         "protocol_version": 1,
         "release_version": "5.0.0",
         "schema_version": 5
       },
       "error": null,
       "ok": true,
-      "request_id": "e58bcbd496bb429083a11ed3d6d4c483",
+      "request_id": "efac7084c2954a58803d0860ed7e8a95",
       "version": 1
     },
     "ok": true,
@@ -799,14 +799,14 @@
         "ipc_health": {
           "code": "ok",
           "data": {
-            "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+            "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
             "protocol_version": 1,
             "release_version": "5.0.0",
             "schema_version": 5
           },
           "error": null,
           "ok": true,
-          "request_id": "a1d6f19aaf614bd6a603b629ad4518ad",
+          "request_id": "db9e48c7056d4baa9ea45ad50f5faf3c",
           "version": 1
         },
         "manifest": {
@@ -1453,16 +1453,16 @@
       "errors": [],
       "ok": true,
       "state": {
-        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042823Z.sqlite3",
-        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045546Z.sqlite3",
+        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
         "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
-        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.1",
+        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.1",
         "previous_version": "5.0.1",
-        "release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.0",
-        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5fc77424876dc.pth",
-        "service_name": "EngineeringGateW5fc77424876dc",
+        "release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.0",
+        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW571d15e61ae62.pth",
+        "service_name": "EngineeringGateW571d15e61ae62",
         "service_sid": "S-1-5-18",
-        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run",
+        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run",
         "staged_file_count": 126,
         "version": "5.0.0"
       }
@@ -1472,41 +1472,41 @@
       "health": {
         "code": "ok",
         "data": {
-          "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+          "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
           "protocol_version": 1,
           "release_version": "5.0.0",
           "schema_version": 5
         },
         "error": null,
         "ok": true,
-        "request_id": "4a1606a2b3004af68038fe2176372a28",
+        "request_id": "7111b5c454c346e1925816e4a3d0d926",
         "version": 1
       },
       "ok": true,
       "state": {
-        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042823Z.sqlite3",
-        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045546Z.sqlite3",
+        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
         "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
-        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.1",
+        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.1",
         "previous_version": "5.0.1",
-        "release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.0",
-        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5fc77424876dc.pth",
-        "service_name": "EngineeringGateW5fc77424876dc",
+        "release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.0",
+        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW571d15e61ae62.pth",
+        "service_name": "EngineeringGateW571d15e61ae62",
         "service_sid": "S-1-5-18",
-        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run",
+        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run",
         "staged_file_count": 126,
         "version": "5.0.0"
       }
     }
   },
   "schema": "engineering-gate.windows-w5-install-proof.v1",
-  "service_name": "EngineeringGateW5fc77424876dc",
+  "service_name": "EngineeringGateW571d15e61ae62",
   "service_token_sid": "S-1-5-18",
   "uninstall": {
-    "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+    "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
     "data_preserved": true,
     "ok": true,
-    "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run"
+    "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run"
   },
   "upgrade": {
     "health": {
@@ -1514,14 +1514,14 @@
         "ipc_health": {
           "code": "ok",
           "data": {
-            "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+            "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
             "protocol_version": 1,
             "release_version": "5.0.1",
             "schema_version": 5
           },
           "error": null,
           "ok": true,
-          "request_id": "5bc340a322684e37830c46a598e754db",
+          "request_id": "14bfb8dc02cb4e728e862e89660dd6a8",
           "version": 1
         },
         "manifest": {
@@ -2168,48 +2168,48 @@
       "errors": [],
       "ok": true,
       "state": {
-        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042823Z.sqlite3",
-        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045546Z.sqlite3",
+        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
         "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
-        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.0",
+        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.0",
         "previous_version": "5.0.0",
-        "release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.1",
-        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5fc77424876dc.pth",
-        "service_name": "EngineeringGateW5fc77424876dc",
+        "release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.1",
+        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW571d15e61ae62.pth",
+        "service_name": "EngineeringGateW571d15e61ae62",
         "service_sid": "S-1-5-18",
-        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run",
+        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run",
         "staged_file_count": 126,
         "version": "5.0.1"
       }
     },
     "protected_data_unchanged": true,
     "result": {
-      "backup_path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042823Z.sqlite3",
+      "backup_path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045546Z.sqlite3",
       "health": {
         "code": "ok",
         "data": {
-          "daemon_key_fingerprint": "7a0a80487f1d2e3836bf062fc658f0d2f3e70a0186e379c60eb35ce34b9c63d0",
+          "daemon_key_fingerprint": "0803a513efbd79c8320f622a5b6cbc33784521392b12a586d9c3c1b28c004bcd",
           "protocol_version": 1,
           "release_version": "5.0.1",
           "schema_version": 5
         },
         "error": null,
         "ok": true,
-        "request_id": "f2fc82c6e15e42c7b5db076653b3b44b",
+        "request_id": "87cf5bb9e6664690a62b717937cabda2",
         "version": 1
       },
       "ok": true,
       "state": {
-        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data\\backups\\state-20261225T042823Z.sqlite3",
-        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\data",
+        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data\\backups\\state-20261225T045546Z.sqlite3",
+        "data_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\data",
         "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
-        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.0",
+        "previous_release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.0",
         "previous_version": "5.0.0",
-        "release": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\install\\releases\\5.0.1",
-        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5fc77424876dc.pth",
-        "service_name": "EngineeringGateW5fc77424876dc",
+        "release": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\install\\releases\\5.0.1",
+        "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW571d15e61ae62.pth",
+        "service_name": "EngineeringGateW571d15e61ae62",
         "service_sid": "S-1-5-18",
-        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-06358ddb53314e0e9084729bdea9138a\\run",
+        "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-ebba9174003948ff9b6cf947ec127ba6\\run",
         "staged_file_count": 126,
         "version": "5.0.1"
       }
