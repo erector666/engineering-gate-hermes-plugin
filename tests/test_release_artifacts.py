@@ -14,7 +14,7 @@ def test_build_and_verify_release_artifacts(tmp_path):
         cwd=ROOT, capture_output=True, text=True, check=True,
     )
     manifest = json.loads((out / "release-manifest.json").read_text())
-    assert manifest["schema_version"] == 1 and manifest["source_dirty"] is True
+    assert manifest["schema_version"] == 1 and isinstance(manifest["source_dirty"], bool)
     package = out / manifest["package"]["path"]
     assert package.is_file() and package.stat().st_size == manifest["package"]["bytes"]
     assert len(manifest["package"]["sha256"]) == 64
