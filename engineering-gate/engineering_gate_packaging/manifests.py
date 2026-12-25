@@ -1,5 +1,5 @@
+import ast
 import json
-import importlib
 from pathlib import Path
 
 REQUIRED = {"daemon", "gate-cli", "execution-worker", "verification-worker",
@@ -13,9 +13,11 @@ EXPECTED_OPERATION_TYPES = {
     "claude-code-adapter": ["authorized_file_write"],
 }
 
+
 def _version(value):
     try: return tuple(int(part) for part in value.split("."))
     except Exception as e: raise ValueError("invalid semantic version") from e
+
 
 def _satisfies(version, expression):
     actual=_version(version)
@@ -26,6 +28,79 @@ def _satisfies(version, expression):
         target=_version(clause[len(op):])
         if not {">=":actual>=target,"<=":actual<=target,">":actual>target,"<":actual<target,"==":actual==target}[op]: return False
     return True
+
+
+def _package_roots(directory):
+    roots = []
+    for candidate in ((Path(__file__).resolve().parents[2] / "engineering-gate"),
+                      (Path(directory).resolve().parent.parent / "engineering-gate")):
+        if candidate.is_dir() and candidate not in roots:
+            roots.append(candidate)
+    return roots
+
+
+def _module_file(roots, module_name):
+    parts = module_name.split(".")
+    for root in roots:
+        path = root.joinpath(*parts)
+        if path.with_suffix(".py").is_file():
+            return path.with_suffix(".py"), module_name
+        init = path / "__init__.py"
+        if init.is_file():
+            return init, module_name
+    return None, None
+
+
+def _callable_attribute(roots, module_name, attribute, seen=None):
+    """Validate entrypoints by source AST so platform-specific imports cannot break packaging."""
+    seen = set() if seen is None else seen
+    key = (module_name, attribute)
+    if key in seen:
+        return False
+    seen.add(key)
+    path, resolved_name = _module_file(roots, module_name)
+    if path is None:
+        return False
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return False
+    current_package = resolved_name if path.name == "__init__.py" else resolved_name.rpartition(".")[0]
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == attribute:
+            return True
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(target, ast.Name) and target.id == attribute for target in targets):
+                return True
+        if isinstance(node, ast.ImportFrom):
+            target = node.module or ""
+            if node.level:
+                parts = current_package.split(".")
+                keep = len(parts) - (node.level - 1)
+                if keep < 1:
+                    continue
+                target = ".".join(parts[:keep] + ([target] if target else []))
+            for alias in node.names:
+                if (alias.asname or alias.name) == attribute:
+                    if alias.name == "*":
+                        continue
+                    if _callable_attribute(roots, target, alias.name, seen):
+                        return True
+    return False
+
+
+def _validate_entrypoint(directory, entrypoint):
+    if type(entrypoint) is not str or entrypoint.count(":") != 1:
+        raise ValueError("entrypoint must be module:attribute")
+    module_name, attribute = entrypoint.split(":")
+    if not module_name or not attribute or any(not part.isidentifier() for part in module_name.split(".")) or any(not part.isidentifier() for part in attribute.split(".")):
+        raise ValueError("entrypoint must be module:attribute")
+    roots = _package_roots(directory)
+    if not roots:
+        raise ValueError("entrypoint package root unavailable")
+    if not _callable_attribute(roots, module_name, attribute.split(".")[0]):
+        raise ValueError(f"entrypoint cannot be resolved to a callable: {entrypoint}")
 
 def load_manifests(directory):
     directory = Path(directory)
@@ -38,19 +113,7 @@ def load_manifests(directory):
             if not all(item.get(k) for k in ("version", "protocol_versions", "entrypoint", "python", "dependencies", "compatibility", "capabilities")):
                 raise ValueError("manifest missing required fields")
             entrypoint = item["entrypoint"]
-            if type(entrypoint) is not str or entrypoint.count(":") != 1:
-                raise ValueError("entrypoint must be module:attribute")
-            module_name, attribute = entrypoint.split(":")
-            if not module_name or not attribute:
-                raise ValueError("entrypoint must be module:attribute")
-            try:
-                target = importlib.import_module(module_name)
-                for part in attribute.split("."):
-                    target = getattr(target, part)
-            except Exception as e:
-                raise ValueError(f"entrypoint cannot be resolved: {entrypoint}") from e
-            if not callable(target):
-                raise ValueError(f"entrypoint is not callable: {entrypoint}")
+            _validate_entrypoint(directory, entrypoint)
             if PROTOCOL not in item["protocol_versions"] or item["compatibility"].get("daemon_protocol") != PROTOCOL:
                 raise ValueError("incompatible protocol")
             if item["capabilities"].get("model_escalation") not in ("supported", "unsupported") or item["capabilities"].get("inference_cancellation") not in ("supported", "unsupported"):
