@@ -39,9 +39,13 @@ def main():
         if sid != SYSTEM: raise RuntimeError("service process is not LocalSystem")
         report["install"] = installed; report["health"] = h; report["service_token_sid"] = sid
         removed = uninstall(prefix)
-        if not removed.get("data_preserved") or not data.exists() or not (data / "daemon-config.json").exists(): raise RuntimeError("uninstall did not preserve data/config")
+        if not removed.get("data_preserved"): raise RuntimeError("uninstall did not report preserved data")
+        from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+        preserved = run_bootstrap(root, "check", cleanup=(data, data / "daemon-config.json"))
+        if not preserved.get("exists") or not all(preserved["exists"].values()): raise RuntimeError("uninstall did not preserve data/config")
         if Path(installed["state"]["release"]).exists() or (prefix / "install-state.json").exists() or Path(installed["state"]["release_pth"]).exists(): raise RuntimeError("release or .pth remains after uninstall")
         report["uninstall"] = removed
+        report["preserved"] = preserved
     except Exception as exc: report["error"] = type(exc).__name__ + ": " + str(exc)
     finally:
         try:

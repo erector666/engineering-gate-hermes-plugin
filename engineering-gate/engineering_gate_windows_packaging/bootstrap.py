@@ -8,14 +8,17 @@ HELPER = r'''import json, sys, traceback
 from pathlib import Path
 root=Path(sys.argv[1]); marker=Path(sys.argv[2]); mode=sys.argv[3]
 result={"ok":False,"mode":mode}
-if mode == "cleanup":
+if mode in ("cleanup", "check"):
  try:
-  import shutil
   targets=[Path(x) for x in sys.argv[4:]]
-  for d in targets:
-   if d.exists():
-    shutil.rmtree(d)
-  result.update(ok=all(not d.exists() for d in targets),removed=[str(x) for x in targets])
+  if mode == "cleanup":
+   import shutil
+   for d in targets:
+    if d.exists():
+     shutil.rmtree(d)
+   result.update(ok=all(not d.exists() for d in targets),removed=[str(x) for x in targets])
+  else:
+   result.update(ok=True,exists={str(x): x.exists() for x in targets})
  except Exception as e:
   result.update(error=type(e).__name__+": "+str(e),trace=traceback.format_exc()[-3000:])
  marker.write_text(json.dumps(result,sort_keys=True),encoding="utf-8")
@@ -63,7 +66,7 @@ def run_bootstrap(root, mode, *, data_dir=None, socket_dir=None, approvers=(), b
     args = [str(root), str(marker), mode]
     if mode in ("provision", "inspect"):
         args = [str(root), str(marker), mode, str(data_dir), str(socket_dir), json.dumps(list(approvers)), json.dumps(list(builders)), json.dumps(list(oversight)), "1" if preserve else "0"]
-    elif mode == "cleanup": args += [str(x) for x in cleanup]
+    elif mode in ("cleanup", "check"): args += [str(x) for x in cleanup]
     command = subprocess.list2cmdline([sys.executable, str(helper), *args])
     cmd.write_text("@echo off\r\n" + command + "\r\n", encoding="utf-8")
     try:
