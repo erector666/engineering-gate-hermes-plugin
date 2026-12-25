@@ -68,3 +68,9 @@ for native service hosting without changing CLI behavior. A Windows SCM
 service wrapper (`SharedAuthorityService`) can host the same `Daemon` with
 configured `data_dir`, `socket_dir`, and service SID; graceful stop exits the
 shared loop, closes the listener, and removes runtime metadata.
+
+Execution dispatch is behind the same platform interface. POSIX keeps the
+existing peer-UID-authenticated Unix-socket worker request. Windows speaks the
+existing W2 signed worker handshake over a SID-restricted local named pipe,
+verifies the worker's kernel AppContainer identity, and returns the same
+`{ok, digest, uncertain}` result contract to the shared governance code.

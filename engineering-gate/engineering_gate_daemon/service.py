@@ -747,39 +747,11 @@ class Daemon:
                 "policy_version":self.config.policy.policy_version,"issued_at":now.strftime("%Y-%m-%dT%H:%M:%SZ"),"expires_at":expires.strftime("%Y-%m-%dT%H:%M:%SZ"),"nonce":uuid4().hex}
             signed=sign_execution_permit(fields,secret)
             marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
-            request={"permit":signed.canonical_payload.hex(),"signature":signed.signature.hex(),"target":target,"content":payload["content"],"cancellation_marker":str(marker)}
             self.operations.mark_in_flight(str(task.task_id),'execution.apply')
-            conn=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); conn.settimeout(2.0)
-            try:
-                conn.connect(str(self.paths.worker_socket))
-                if not hasattr(socket,"SO_PEERCRED"): raise PermissionError("worker peer authentication unavailable")
-                _, worker_uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
-                try: expected_worker_uid = __import__("pwd").getpwnam("engineering-gate-worker").pw_uid
-                except KeyError: raise PermissionError("execution worker identity is not provisioned")
-                if worker_uid != expected_worker_uid: raise PermissionError("execution worker peer UID mismatch")
-                deadline=time.monotonic()+2.0
-                body=json.dumps(request,separators=(",",":" )).encode(); conn.sendall(struct.pack("!I",len(body))+body)
-                def recv_worker(size):
-                    chunks=[]
-                    while size:
-                        left=deadline-time.monotonic()
-                        if left<=0: raise TimeoutError("worker deadline exceeded")
-                        conn.settimeout(left); chunk=conn.recv(size)
-                        if not chunk: raise OSError("worker response truncated")
-                        chunks.append(chunk); size-=len(chunk)
-                    return b"".join(chunks)
-                header=recv_worker(4)
-                size=struct.unpack("!I",header)[0]
-                if size<2 or size>4096: raise ValueError("worker response size invalid")
-                raw=recv_worker(size)
-                def strict_pairs(pairs):
-                    result={}
-                    for key,value in pairs:
-                        if key in result: raise ValueError("duplicate worker response field")
-                        result[key]=value
-                    return result
-                result=json.loads(raw.decode("utf-8",errors="strict"), object_pairs_hook=strict_pairs)
-            finally: conn.close()
+            result=_host_platform().dispatch_execution(
+                self.paths, permit_id=permit_id, permit=signed.canonical_payload.hex(),
+                signature=signed.signature.hex(), target=target, content=payload["content"],
+                cancellation_marker=str(marker), authority_private_key=secret, timeout=2.0)
             if type(result) is not dict or set(result)!={"ok","digest","uncertain"} or type(result["uncertain"]) is not bool:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="malformed worker response")
                 raise PermissionError("worker response malformed; outcome uncertain")

@@ -32,12 +32,15 @@ else:
             state_dir = None
             try:
                 read = lambda key: win32serviceutil.GetServiceCustomOption(self._svc_name_, key, None)
-                data_dir, socket_dir, service_sid = (
-                    read("data_dir"), read("socket_dir"), read("service_sid") or read("authority_sid"))
+                data_dir, socket_dir, service_sid, worker_sid = (
+                    read("data_dir"), read("socket_dir"), read("service_sid") or read("authority_sid"),
+                    read("worker_sid"))
                 if not data_dir or not service_sid:
                     raise RuntimeError("service custom options data_dir and service_sid are required")
                 state_dir = data_dir
                 os.environ["EG_AUTHORITY_SERVICE_SID"] = str(service_sid)
+                if worker_sid:
+                    os.environ["EG_EXECUTION_WORKER_SID"] = str(worker_sid)
                 self.ReportServiceStatus(win32service.SERVICE_START_PENDING)
                 from engineering_gate_daemon.paths import DaemonPaths
                 from engineering_gate_daemon.service import Daemon

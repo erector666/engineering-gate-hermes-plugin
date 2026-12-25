@@ -90,3 +90,79 @@ def test_shared_daemon_graceful_stop_removes_runtime(tmp_path, monkeypatch):
     finally:
         stop.set()
         worker.join(timeout=2.0)
+
+
+def test_windows_execution_dispatch_handshake_and_result(tmp_path, monkeypatch):
+    import hashlib
+    import secrets
+    import threading
+    import time
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
+    from engineering_gate_daemon.paths import DaemonPaths
+    from engineering_gate_platform.windows import WindowsAuthorityPlatform
+    from engineering_gate_windows import windows_ipc, ipc_protocol
+    from engineering_gate_windows.windows_ipc import PipeClient, send_json, recv_json
+
+    platform = WindowsAuthorityPlatform()
+    identity = platform.current_identity()
+    platform = WindowsAuthorityPlatform(expected_worker_sid=identity.sid)
+    key = Ed25519PrivateKey.generate()
+    private = key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
+    public = key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    paths = DaemonPaths(data_dir=tmp_path / "d", socket_dir=tmp_path / "run")
+    pipe = platform.endpoint(paths.worker_socket)
+    content = "hello from shared daemon\n"
+    permit_id = "a" * 32
+    target = "out.txt"
+    observed = {}
+    def fake_authenticate(handle):
+        return windows_ipc.PeerIdentity(identity.sid, identity.sid, True, 1234)
+    monkeypatch.setattr(windows_ipc, "authenticate_client", fake_authenticate)
+
+    def fake_worker():
+        handle = None
+        for _ in range(100):
+            try:
+                handle = PipeClient(pipe, timeout_ms=500).connect()
+                break
+            except Exception:
+                time.sleep(0.05)
+        if handle is None:
+            observed["error"] = "connect failed"
+            return
+        try:
+            nonce = secrets.token_hex(32)
+            send_json(handle, {"type": "worker.hello", "version": 1, "client_nonce": nonce})
+            response = recv_json(handle, timeout=5)
+            challenge = response["challenge"]
+            ipc_protocol.verify(public, challenge, response["signature"])
+            expected = ipc_protocol.challenge_payload(
+                pipe, nonce, challenge["authority_nonce"], identity.sid, identity.sid)
+            assert challenge == expected
+            send_json(handle, {"type": "worker.ready", "version": 1,
+                               "client_nonce": nonce, "authority_nonce": challenge["authority_nonce"]})
+            packet = recv_json(handle, timeout=5)
+            ipc_protocol.verify(public, packet["envelope"], packet["dispatch_signature"])
+            envelope = packet["envelope"]
+            assert envelope["target"] == target and envelope["content"] == content
+            observed["result"] = {
+                "type": "worker.result", "version": 1, "client_nonce": nonce,
+                "authority_nonce": challenge["authority_nonce"], "permit_id": permit_id,
+                "digest": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                "ok": True, "uncertain": False,
+            }
+            send_json(handle, observed["result"])
+        finally:
+            handle.Close()
+
+    worker = threading.Thread(target=fake_worker, daemon=True)
+    worker.start()
+    result = platform.dispatch_execution(
+        paths, permit_id=permit_id, permit="00" * 8, signature="00" * 8,
+        target=target, content=content, cancellation_marker=str(tmp_path / "cancel"),
+        authority_private_key=private, timeout=5.0)
+    worker.join(timeout=5)
+    assert result == {"ok": True, "digest": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                      "uncertain": False}
+    assert observed.get("error") is None

@@ -124,8 +124,9 @@ class _WindowsPipeListener:
 class WindowsAuthorityPlatform:
     name = "windows"
 
-    def __init__(self, expected_service_sid=None):
+    def __init__(self, expected_service_sid=None, expected_worker_sid=None):
         self._expected_service_sid = expected_service_sid
+        self._expected_worker_sid = expected_worker_sid
 
     def _process_handle(self, pid):
         import win32api, win32con
@@ -191,6 +192,58 @@ class WindowsAuthorityPlatform:
     def material_workspace_digest(self, path):
         from engineering_gate_windows_verification.snapshot import tree_digest
         return tree_digest(path)
+
+    def _configured_execution_worker_sid(self):
+        sid = self._expected_worker_sid or os.environ.get("EG_EXECUTION_WORKER_SID")
+        if not sid:
+            raise PermissionError("execution worker identity is not provisioned")
+        try:
+            return self._validated_sid(sid)
+        except PlatformUnavailable as exc:
+            raise PermissionError("execution worker identity is not valid") from exc
+
+    def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
+                           cancellation_marker, authority_private_key, timeout=2.0):
+        import secrets
+        from engineering_gate_windows.windows_ipc import PipeServer, authenticate_client, recv_json, send_json
+        from engineering_gate_windows.ipc_protocol import (
+            VERSION, exact, challenge_payload, dispatch_payload, sign as protocol_sign, validate_result,
+        )
+        authority_sid = self.current_identity().sid
+        if not authority_sid:
+            raise PermissionError("authority identity is unavailable")
+        worker_sid = self._configured_execution_worker_sid()
+        pipe = self.endpoint(paths.worker_socket)
+        server = PipeServer(pipe, sorted({authority_sid, SYSTEM_SID, worker_sid}),
+                            timeout_ms=max(100, int(timeout * 1000)))
+        handle = server.accept()
+        try:
+            hello = recv_json(handle, timeout=timeout)
+            if (not exact(hello, {"type", "version", "client_nonce"}) or hello.get("type") != "worker.hello"
+                    or hello.get("version") != VERSION or type(hello.get("client_nonce")) is not str
+                    or len(hello["client_nonce"]) != 64):
+                raise PermissionError("invalid worker hello")
+            peer = authenticate_client(handle)
+            peer_sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
+            if not peer.is_appcontainer or peer_sid != worker_sid:
+                raise PermissionError("unauthorized worker identity")
+            authority_nonce = secrets.token_hex(32)
+            challenge = challenge_payload(pipe, hello["client_nonce"], authority_nonce, authority_sid, worker_sid)
+            send_json(handle, {"challenge": challenge, "signature": protocol_sign(authority_private_key, challenge)})
+            ready = recv_json(handle, timeout=timeout)
+            if (not exact(ready, {"type", "version", "client_nonce", "authority_nonce"})
+                    or ready.get("type") != "worker.ready" or ready.get("version") != VERSION
+                    or ready.get("client_nonce") != hello["client_nonce"]
+                    or ready.get("authority_nonce") != authority_nonce):
+                raise PermissionError("invalid worker ready")
+            envelope = dispatch_payload(hello["client_nonce"], authority_nonce, permit, signature, target, content)
+            send_json(handle, {"envelope": envelope, "dispatch_signature": protocol_sign(authority_private_key, envelope)})
+            reply = recv_json(handle, timeout=timeout)
+            validate_result(reply, hello["client_nonce"], authority_nonce, permit_id, content)
+            return {"ok": bool(reply["ok"]), "digest": reply["digest"], "uncertain": bool(reply["uncertain"])}
+        finally:
+            try: handle.Close()
+            except Exception: pass
 
     def _validated_sid(self, sid):
         if type(sid) is not str or not sid.startswith("S-1-"):

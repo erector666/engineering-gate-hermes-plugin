@@ -50,6 +50,56 @@ class PosixAuthorityPlatform:
         from engineering_gate_verification.snapshot import material_workspace_digest
         return material_workspace_digest(path)
 
+    def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
+                           cancellation_marker, authority_private_key, timeout=2.0):
+        import json, pwd, socket, struct, time
+        request = {"permit": permit, "signature": signature, "target": target,
+                   "content": content, "cancellation_marker": str(cancellation_marker)}
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        connection.settimeout(timeout)
+        try:
+            connection.connect(str(paths.worker_socket))
+            if not hasattr(socket, "SO_PEERCRED"):
+                raise PermissionError("worker peer authentication unavailable")
+            _, worker_uid, _ = struct.unpack("3i", connection.getsockopt(
+                socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+            try:
+                expected_worker_uid = pwd.getpwnam("engineering-gate-worker").pw_uid
+            except KeyError:
+                raise PermissionError("execution worker identity is not provisioned")
+            if worker_uid != expected_worker_uid:
+                raise PermissionError("execution worker peer UID mismatch")
+            deadline = time.monotonic() + timeout
+            body = json.dumps(request, separators=(",", ":")).encode()
+            connection.sendall(struct.pack("!I", len(body)) + body)
+            def recv_worker(size):
+                chunks = []
+                while size:
+                    left = deadline - time.monotonic()
+                    if left <= 0: raise TimeoutError("worker deadline exceeded")
+                    connection.settimeout(left)
+                    chunk = connection.recv(size)
+                    if not chunk: raise OSError("worker response truncated")
+                    chunks.append(chunk); size -= len(chunk)
+                return b"".join(chunks)
+            header = recv_worker(4)
+            size = struct.unpack("!I", header)[0]
+            if size < 2 or size > 4096:
+                raise ValueError("worker response size invalid")
+            raw = recv_worker(size)
+            def strict_pairs(pairs):
+                result = {}
+                for key, value in pairs:
+                    if key in result: raise ValueError("duplicate worker response field")
+                    result[key] = value
+                return result
+            result = json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=strict_pairs)
+            if type(result) is not dict or set(result) != {"ok", "digest", "uncertain"} or type(result["uncertain"]) is not bool:
+                raise ValueError("worker response malformed")
+            return result
+        finally:
+            connection.close()
+
     def current_identity(self):
         return PlatformIdentity(os.geteuid(), os.getegid(), name=None)
 
