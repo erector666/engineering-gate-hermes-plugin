@@ -31,12 +31,14 @@ the dashboard is not ready.
 
 The dashboard remains optional and read-only: these helpers never touch
 governance stores, never start a daemon dependency in the dashboard units, and
-do not provide any approval/mutation IPC.
+do not provide any approval/mutation IPC. `uninstall` removes the optional
+dashboard systemd units alongside the governance units while preserving the
+dashboard state directory and operator registry.
 
 ## Remaining release work
 
-- Connect helper calls to `engineering_gate_packaging` install/upgrade/
-  rollback/uninstall and CLI options.
+- Connect remaining helper calls to `engineering_gate_packaging`
+  install/upgrade/rollback options (uninstall unit cleanup is implemented).
 - Provision/validate a dedicated dashboard OS identity and oversight UID in
   daemon configuration.
 - Add installer tests and a disposable installation smoke test.

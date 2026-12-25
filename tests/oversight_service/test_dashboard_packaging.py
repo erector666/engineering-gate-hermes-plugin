@@ -89,3 +89,28 @@ def test_dashboard_cli_provisions_registry_and_checks_health(tmp_path, capsys):
                  "--dashboard-registry", str(registry)])
     health = json.loads(capsys.readouterr().out)
     assert code == 0 and health["ok"] is True
+
+
+def test_uninstall_removes_dashboard_units_but_preserves_registry(tmp_path):
+    import os, stat
+    from engineering_gate_packaging.installer import install, uninstall
+    root = Path(__file__).resolve().parents[2]
+    prefix = tmp_path / "prefix"
+    install(prefix, "1.0.0", manifests=root / "packaging/manifests")
+    systemd = tmp_path / "systemd"
+    systemd.mkdir(mode=0o755)
+    os.chmod(systemd, 0o755)
+    state = tmp_path / "dashboard-state"
+    registry = tmp_path / "operators.json"
+    create_operator_registry(state, registry, token="u" * 40)
+    units = dashboard_units(prefix / "current", data_dir=tmp_path / "data",
+                            socket_dir=tmp_path / "run", state_dir=state, registry_path=registry,
+                            user="engineering-gate-dashboard")
+    for name, content in units.items():
+        (systemd / name).write_text(content)
+        os.chmod(systemd / name, 0o644)
+    uninstall(prefix, systemd_dir=systemd)
+    assert not (systemd / "engineering-gate-dashboard-indexer.service").exists()
+    assert not (systemd / "engineering-gate-dashboard-server.service").exists()
+    assert registry.exists() and (state / "read-model.json").exists() is False
+    assert stat.S_IMODE(registry.stat().st_mode) == 0o600

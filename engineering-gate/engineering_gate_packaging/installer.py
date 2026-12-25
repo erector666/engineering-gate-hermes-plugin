@@ -280,7 +280,7 @@ def uninstall(prefix,*,purge=False,systemd_dir="/etc/systemd/system",unit_prefix
     sd=Path(systemd_dir)
     if sd.exists():
         _check_path(sd,directory=True,owner={0})
-        for kind in ("daemon","worker","verifier","reviewer"):
+        for kind in ("daemon","worker","verifier","reviewer","dashboard-indexer","dashboard-server"):
             unit=sd/f"{unit_prefix}-{kind}.service"
             if unit.exists() or unit.is_symlink():
                 _check_path(unit,directory=False,owner={0})
