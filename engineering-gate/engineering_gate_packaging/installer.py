@@ -232,7 +232,11 @@ def upgrade(prefix,version,*,manifests=None,apply_system=False,systemd_dir="/etc
         if apply_system:
             h=_wait_health(socket_dir,version)
             if h.get("data",{}).get("release_version")!=version: raise RuntimeError("upgraded service health version mismatch")
-        return {**result,"previous":str(old),"state_preserved":True,"state_backup":backup}
+        dashboard={"present":False}
+        if apply_system:
+            from .dashboard import refresh_dashboard_units
+            dashboard=refresh_dashboard_units(prefix,new,systemd_dir=systemd_dir,apply_system=True,runner=_sc)
+        return {**result,"previous":str(old),"state_preserved":True,"state_backup":backup,"dashboard":dashboard}
     except BaseException:
         if apply_system:
             try:
@@ -254,13 +258,16 @@ def rollback(prefix,version=None,*,restore_backup=False,apply_system=False,syste
     units={p.stem:p.read_text() for p in target.glob("*.service")}
     if apply_system: _system_apply(units,systemd_dir,"try-restart",systemctl)
     _atomic_symlink(target,prefix/"current")
+    dashboard={"present":False}
     if apply_system:
         try:
             h=_wait_health(socket_dir,target.name)
             if h.get("data",{}).get("release_version")!=target.name: raise RuntimeError("rollback health version mismatch")
+            from .dashboard import refresh_dashboard_units
+            dashboard=refresh_dashboard_units(prefix,target,systemd_dir=systemd_dir,apply_system=True,runner=systemctl)
         except BaseException:
             _atomic_symlink(old,prefix/"current"); _system_apply({p.stem:p.read_text() for p in old.glob("*.service")},systemd_dir,"try-restart",systemctl); raise
-    return {"current":str(target),"state_preserved":True,"backup_restore":None}
+    return {"current":str(target),"state_preserved":True,"backup_restore":None,"dashboard":dashboard}
 def uninstall(prefix,*,purge=False,systemd_dir="/etc/systemd/system",unit_prefix="engineering-gate"):
     prefix=_canonical_prefix(prefix); releases=prefix/"releases"; removed=[]
     cur=prefix/"current"; current_target=None

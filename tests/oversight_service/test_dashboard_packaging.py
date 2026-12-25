@@ -79,6 +79,10 @@ def test_dashboard_cli_provisions_registry_and_checks_health(tmp_path, capsys):
     raw = json.loads(registry.read_text())
     assert raw["operators"][0]["task_scopes"] == ["team-*"]
     assert "t" * 40 not in registry.read_text()
+    config = json.loads((prefix / "dashboard-config.json").read_text())
+    assert config["state_dir"] == str(state) and config["registry_path"] == str(registry)
+    assert "token" not in config and "t" * 40 not in (prefix / "dashboard-config.json").read_text()
+    assert stat.S_IMODE((prefix / "dashboard-config.json").stat().st_mode) == 0o600
 
     code = main(["dashboard-health", "--dashboard-state-dir", str(state),
                  "--dashboard-registry", str(registry)])
@@ -114,3 +118,31 @@ def test_uninstall_removes_dashboard_units_but_preserves_registry(tmp_path):
     assert not (systemd / "engineering-gate-dashboard-server.service").exists()
     assert registry.exists() and (state / "read-model.json").exists() is False
     assert stat.S_IMODE(registry.stat().st_mode) == 0o600
+
+
+def test_dashboard_refresh_regenerates_units_for_active_release(tmp_path):
+    import os
+    from engineering_gate_packaging.cli import dashboard_provision
+    from engineering_gate_packaging.dashboard import refresh_dashboard_units
+    from engineering_gate_packaging.installer import install, upgrade
+    root = Path(__file__).resolve().parents[2]
+    prefix = tmp_path / "prefix"
+    install(prefix, "1.0.0", manifests=root / "packaging/manifests")
+    state = tmp_path / "dashboard-state"
+    registry = tmp_path / "operators.json"
+    dashboard_provision(prefix, data_dir=tmp_path / "data", socket_dir=tmp_path / "run",
+                        state_dir=state, registry_path=registry, token="v" * 40)
+    upgrade(prefix, "1.0.1", manifests=root / "packaging/manifests")
+    systemd = tmp_path / "systemd"
+    systemd.mkdir(mode=0o755)
+    os.chmod(systemd, 0o755)
+    calls = []
+    release = prefix / "releases" / "1.0.1"
+    result = refresh_dashboard_units(prefix, release, systemd_dir=systemd,
+                                     apply_system=True, runner=lambda args: calls.append(args))
+    assert result["present"] is True and result["applied"] is True
+    assert calls == [["systemctl", "daemon-reload"]]
+    indexer = (systemd / "engineering-gate-dashboard-indexer.service").read_text()
+    assert "WorkingDirectory=" + str(release) in indexer
+    assert "EG_RELEASE_VERSION=1.0.1" in indexer
+    assert "127.0.0.1" in (systemd / "engineering-gate-dashboard-server.service").read_text()

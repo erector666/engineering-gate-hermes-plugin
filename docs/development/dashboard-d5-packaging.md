@@ -24,10 +24,13 @@ tests remain pending.
 The packaging CLI now exposes `dashboard-provision` and `dashboard-health`.
 `dashboard-provision` resolves `prefix/current`, creates the local operator
 registry (one plaintext token returned once, only its SHA-256 digest stored),
-generates the two loopback units, and with `--apply-system` installs those
-units and reloads systemd without starting them or touching governance stores.
-`dashboard-health` performs the same read-only checks and exits non-zero when
-the dashboard is not ready.
+generates the two loopback units, records non-secret provisioning metadata in
+`prefix/dashboard-config.json` (mode 0600), and with `--apply-system` installs
+those units and reloads systemd without starting them or touching governance
+stores. Subsequent `upgrade` and successful `rollback` operations regenerate
+the dashboard units for the newly active release (and reload systemd when
+`--apply-system` is used). `dashboard-health` performs the same read-only
+checks and exits non-zero when the dashboard is not ready.
 
 The dashboard remains optional and read-only: these helpers never touch
 governance stores, never start a daemon dependency in the dashboard units, and
@@ -37,9 +40,8 @@ dashboard state directory and operator registry.
 
 ## Remaining release work
 
-- Connect remaining helper calls to `engineering_gate_packaging`
-  install/upgrade/rollback options (uninstall unit cleanup is implemented).
 - Provision/validate a dedicated dashboard OS identity and oversight UID in
   daemon configuration.
-- Add installer tests and a disposable installation smoke test.
+- Add disposable installation smoke test covering optional dashboard units and
+  systemd reload/start behavior.
 - Document browser access and token delivery in the unified install guide.

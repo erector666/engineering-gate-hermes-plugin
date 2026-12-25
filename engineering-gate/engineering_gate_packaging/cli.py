@@ -72,6 +72,7 @@ def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_pat
                         unit_prefix="engineering-gate", apply_system=False,
                         systemd_dir="/etc/systemd/system"):
     from engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units
+    from .dashboard import write_dashboard_config
     from .installer import _current, _system_apply
     release=_current(prefix)
     created=create_operator_registry(state_dir,registry_path,operator_id=operator_id,
@@ -83,6 +84,8 @@ def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_pat
         if os.geteuid()!=0: raise PermissionError("--apply-system requires root")
         _system_apply({name.removesuffix(".service"):content for name,content in units.items()},
                       systemd_dir,"reload-only")
+    write_dashboard_config(prefix,data_dir=data_dir,socket_dir=socket_dir,state_dir=state_dir,
+        registry_path=registry_path,user=user,group=group,host=host,port=port,unit_prefix=unit_prefix)
     return {"ok":True,"registry":created["registry"],"operator_id":created["operator_id"],
             "token":created["token"],"units":sorted(units),"applied":bool(apply_system)}
 
