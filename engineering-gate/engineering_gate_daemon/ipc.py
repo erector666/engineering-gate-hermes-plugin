@@ -151,7 +151,10 @@ def validate_request(value):
 
 def validate_payload(operation, payload):
     if operation == "oversight.read":
-        from engineering_gate_oversight.contract import VIEW_FIELDS, validate_filter
+        try:
+            from engineering_gate_oversight.contract import VIEW_FIELDS, validate_filter
+        except ImportError:
+            from ..engineering_gate_oversight.contract import VIEW_FIELDS, validate_filter
         allowed={"view","task_id","limit","offset","filter"}
         if not {"view"} <= set(payload) or set(payload)-allowed: raise ProtocolError("oversight.read payload schema is invalid")
         if type(payload["view"]) is not str or payload["view"] not in VIEW_FIELDS: raise ProtocolError("oversight.read view is invalid")
@@ -292,7 +295,10 @@ def error_response(request_id, code, error):
 def request(socket_path, *, operation, payload, request_id, platform=None):
     """Send one versioned request to a running daemon and return its response frame."""
     if platform is None:
-        from engineering_gate_platform import current_platform
+        try:
+            from engineering_gate_platform import current_platform
+        except ImportError:
+            from ..engineering_gate_platform import current_platform
         platform = current_platform()
     endpoint = (socket_path if isinstance(socket_path, str) and socket_path.startswith("\\\\.\\pipe\\")
                 else Path(socket_path))
@@ -331,7 +337,10 @@ class IpcServer:
         self.max_frame_bytes = max_frame_bytes
         self._socket = None
         if platform is None:
-            from engineering_gate_platform import current_platform
+            try:
+                from engineering_gate_platform import current_platform
+            except ImportError:
+                from ..engineering_gate_platform import current_platform
             platform = current_platform()
         self.platform = platform
         self.allowed_identities = tuple(allowed_identities if allowed_identities is not None else (platform.current_identity(),))

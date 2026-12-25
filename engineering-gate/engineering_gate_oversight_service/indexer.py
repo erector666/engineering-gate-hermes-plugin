@@ -9,8 +9,14 @@ import time
 import uuid
 
 from . import VIEWS
-from engineering_gate_oversight.contract import CONTRACT_VERSION, MAX_LIMIT
-from engineering_gate_daemon.ipc import request
+try:
+    from engineering_gate_oversight.contract import CONTRACT_VERSION, MAX_LIMIT
+except ImportError:
+    from ..engineering_gate_oversight.contract import CONTRACT_VERSION, MAX_LIMIT
+try:
+    from engineering_gate_daemon.ipc import request
+except ImportError:
+    from ..engineering_gate_daemon.ipc import request
 
 
 def fetch_view(socket_path, view, *, task_id=None, limit=MAX_LIMIT, offset=0):

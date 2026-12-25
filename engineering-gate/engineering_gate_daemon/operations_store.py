@@ -4,7 +4,10 @@ from pathlib import Path
 from datetime import datetime, timezone
 from .paths import ensure_private_file
 from .actor_identity import is_actor_id
-from engineering_gate_core.operations_policy import TaskBudget
+try:
+    from engineering_gate_core.operations_policy import TaskBudget
+except ImportError:
+    from ..engineering_gate_core.operations_policy import TaskBudget
 
 class OperationsStore:
     VERSION='2'

@@ -3,8 +3,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from engineering_gate_core import models
-from engineering_gate_core.workflow import canonical_plan_digest
+try:
+    from engineering_gate_core import models
+except ImportError:
+    from ..engineering_gate_core import models
+try:
+    from engineering_gate_core.workflow import canonical_plan_digest
+except ImportError:
+    from ..engineering_gate_core.workflow import canonical_plan_digest
 
 ACTIVE_AUTHORITY_STATES = frozenset({
     models.TaskState.BLAST_RADIUS,

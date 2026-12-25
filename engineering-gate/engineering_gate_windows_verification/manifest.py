@@ -2,7 +2,10 @@
 import hashlib
 import json
 from pathlib import Path
-from engineering_gate_verification.manifest import validate_required_tests
+try:
+    from engineering_gate_verification.manifest import validate_required_tests
+except ImportError:
+    from ..engineering_gate_verification.manifest import validate_required_tests
 from .adapters import selectors
 from .snapshot import verify_snapshot
 

@@ -7,8 +7,14 @@ import socket
 import struct
 import time
 
-from engineering_gate_core.review_provider import AIReviewerProvider, ReviewerProviderIdentity, ReviewerUnavailable
-from engineering_gate_core.review_evidence import SignedMilestoneReview
+try:
+    from engineering_gate_core.review_provider import AIReviewerProvider, ReviewerProviderIdentity, ReviewerUnavailable
+except ImportError:
+    from ..engineering_gate_core.review_provider import AIReviewerProvider, ReviewerProviderIdentity, ReviewerUnavailable
+try:
+    from engineering_gate_core.review_evidence import SignedMilestoneReview
+except ImportError:
+    from ..engineering_gate_core.review_evidence import SignedMilestoneReview
 from .actor_identity import is_valid_sid
 
 MAX_FRAME = 2 * 1024 * 1024

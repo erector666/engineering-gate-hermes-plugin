@@ -5,10 +5,22 @@ from pathlib import Path
 
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
-from engineering_gate_core.models import *  # noqa: F401,F403
-from engineering_gate_core.state_store import StateStore
-from engineering_gate_core.mutation_authority import ReviewerKeyRegistry
-from engineering_gate_core.signed_authorization import ReviewerPublicKey
+try:
+    from engineering_gate_core.models import *  # noqa: F401,F403
+except ImportError:
+    from ..engineering_gate_core.models import *  # noqa: F401,F403
+try:
+    from engineering_gate_core.state_store import StateStore
+except ImportError:
+    from ..engineering_gate_core.state_store import StateStore
+try:
+    from engineering_gate_core.mutation_authority import ReviewerKeyRegistry
+except ImportError:
+    from ..engineering_gate_core.mutation_authority import ReviewerKeyRegistry
+try:
+    from engineering_gate_core.signed_authorization import ReviewerPublicKey
+except ImportError:
+    from ..engineering_gate_core.signed_authorization import ReviewerPublicKey
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -26,7 +38,10 @@ def keygen(path):
     return {"public_key_b64":__import__('base64').b64encode(pub).decode(),"fingerprint_sha256":hashlib.sha256(pub).hexdigest()}
 
 def export_public_key(private_path, public_path):
-    from reviewer_service.service import load_private_key
+    try:
+        from reviewer_service.service import load_private_key
+    except ImportError:
+        from ..reviewer_service.service import load_private_key
     raw=load_private_key(private_path)
     public=Ed25519PrivateKey.from_private_bytes(raw).public_key().public_bytes(Encoding.Raw,PublicFormat.Raw)
     target=Path(public_path)

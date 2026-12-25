@@ -44,8 +44,14 @@ class Authority:
         if req['op']=='execution.apply' and role=='builder': return self.apply(req.get('payload'))
         return {'ok':False,'error':'unauthorized or invalid operation'}
     def issue(self,p):
-        from engineering_gate_core.execution_permit import sign_execution_permit
-        from engineering_gate_core.workflow import mutation_argument_digest
+        try:
+            from engineering_gate_core.execution_permit import sign_execution_permit
+        except ImportError:
+            from ..engineering_gate_core.execution_permit import sign_execution_permit
+        try:
+            from engineering_gate_core.workflow import mutation_argument_digest
+        except ImportError:
+            from ..engineering_gate_core.workflow import mutation_argument_digest
         try:
             validate_issue_payload(p)
             if p['workspace_identity']!=self.workspace: raise ValueError('workspace identity mismatch')
@@ -59,8 +65,14 @@ class Authority:
             return {'ok':True,'permit_id':fields['permit_id'],'permit':signed.canonical_payload.hex(),'signature':signed.signature.hex(),'expires_at':fields['expires_at']}
         except Exception as e: return {'ok':False,'error':str(e)[:160]}
     def apply(self,p):
-        from engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
-        from engineering_gate_core.workflow import mutation_argument_digest
+        try:
+            from engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
+        except ImportError:
+            from ..engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
+        try:
+            from engineering_gate_core.workflow import mutation_argument_digest
+        except ImportError:
+            from ..engineering_gate_core.workflow import mutation_argument_digest
         def log(message):
             try:
                 with (self.state/'service.log').open('a',encoding='utf-8') as f: f.write(message+'\n')

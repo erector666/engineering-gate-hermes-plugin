@@ -178,7 +178,10 @@ def provision(paths, unit_path=None, *, install_unit=False, approver_uids=(), bu
         os.fchmod(fd, 0o644)
     finally: os.close(fd)
     from .config import config_payload
-    from engineering_gate_core.governance_policy import RiskLevel
+    try:
+        from engineering_gate_core.governance_policy import RiskLevel
+    except ImportError:
+        from ..engineering_gate_core.governance_policy import RiskLevel
     payload = json.dumps(config_payload(
         approver_uids=approver_uids, builder_uids=builder_uids, oversight_uids=oversight_uids, policy_version=policy_version,
         required_for=tuple(level.value for level in RiskLevel) if required_for is None else required_for,

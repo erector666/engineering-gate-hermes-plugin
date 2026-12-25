@@ -2,7 +2,10 @@ import os
 from pathlib import Path
 import sqlite3
 
-from engineering_gate_core.state_store import StateStore, StateStoreError
+try:
+    from engineering_gate_core.state_store import StateStore, StateStoreError
+except ImportError:
+    from ..engineering_gate_core.state_store import StateStore, StateStoreError
 
 from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file, ensure_private_file
 

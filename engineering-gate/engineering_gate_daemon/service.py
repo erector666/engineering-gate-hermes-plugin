@@ -11,10 +11,22 @@ import re
 import signal
 import time
 
-from engineering_gate_core.models import ApprovalConsumption, ApprovalReceipt, TaskState
-from engineering_gate_core.governance_policy import RiskLevel, normalize_plan_risk
-from engineering_gate_core.workflow import canonical_plan_digest
-from engineering_gate_core.state_store import _record_from_json
+try:
+    from engineering_gate_core.models import ApprovalConsumption, ApprovalReceipt, TaskState
+except ImportError:
+    from ..engineering_gate_core.models import ApprovalConsumption, ApprovalReceipt, TaskState
+try:
+    from engineering_gate_core.governance_policy import RiskLevel, normalize_plan_risk
+except ImportError:
+    from ..engineering_gate_core.governance_policy import RiskLevel, normalize_plan_risk
+try:
+    from engineering_gate_core.workflow import canonical_plan_digest
+except ImportError:
+    from ..engineering_gate_core.workflow import canonical_plan_digest
+try:
+    from engineering_gate_core.state_store import _record_from_json
+except ImportError:
+    from ..engineering_gate_core.state_store import _record_from_json
 
 from .approval_store import ApprovalStore, _receipt_digest
 from .config import load_config
@@ -26,9 +38,18 @@ from .paths import current_identity, current_uid, current_gid, validate_owned_di
 from .state import open_state, schema_version
 from .permit_ledger import PermitLedger, PermitLedgerError
 from .keys import _read_owned
-from engineering_gate_core.execution_permit import sign_execution_permit, canonical_operation_digest
-from engineering_gate_core.models import OperationKind
-from engineering_gate_core.workflow import capture_workspace_identity
+try:
+    from engineering_gate_core.execution_permit import sign_execution_permit, canonical_operation_digest
+except ImportError:
+    from ..engineering_gate_core.execution_permit import sign_execution_permit, canonical_operation_digest
+try:
+    from engineering_gate_core.models import OperationKind
+except ImportError:
+    from ..engineering_gate_core.models import OperationKind
+try:
+    from engineering_gate_core.workflow import capture_workspace_identity
+except ImportError:
+    from ..engineering_gate_core.workflow import capture_workspace_identity
 import hashlib, socket, struct
 from uuid import uuid4
 
@@ -54,17 +75,26 @@ def _utcnow():
 
 
 def _host_platform():
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     return current_platform()
 
 
 def _process_start_ticks(pid):
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     return current_platform().process_start_token(pid)
 
 
 def _pid_matches(pid, start_ticks):
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     return current_platform().process_is_alive(pid, start_ticks)
 
 
@@ -72,7 +102,10 @@ def _write_runtime(path, payload):
     if path.exists() or path.is_symlink():
         validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="runtime metadata file")
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     current_platform().replace_private_file(
         path, (json.dumps(payload, sort_keys=True) + "\n").encode("utf-8"),
         identity=current_identity(), mode=0o600,
@@ -103,7 +136,10 @@ class Daemon:
 
     def _ensure_protected_dirs(self):
         if os.name == "nt":
-            from engineering_gate_platform import current_platform
+            try:
+                from engineering_gate_platform import current_platform
+            except ImportError:
+                from ..engineering_gate_platform import current_platform
             platform = current_platform(); identity = current_identity()
             for directory, mode in ((self.paths.keys, 0o700), (self.paths.runtime, 0o700),
                                     (self.paths.backups, 0o700), (self.paths.socket_dir, 0o710)):
@@ -135,7 +171,10 @@ class Daemon:
         store, report = open_state(self.paths)
         self.approvals = ApprovalStore(self.paths)
         self.permits = PermitLedger(self.paths.permits)
-        from engineering_gate_verification.frozen import FrozenStore
+        try:
+            from engineering_gate_verification.frozen import FrozenStore
+        except ImportError:
+            from ..engineering_gate_verification.frozen import FrozenStore
         from .paths import ensure_private_file
         ensure_private_file(self.paths.verification, mode=0o600)
         self.verification = FrozenStore(self.paths.verification)
@@ -166,7 +205,10 @@ class Daemon:
             raw=json.loads(path.read_text(encoding="utf-8"),object_pairs_hook=pairs)
             fields={"version","socket","expected_uid","key_id","reviewer_id","reviewer_provider","timeout_seconds"}
             if type(raw) is not dict or set(raw)!=fields or raw["version"]!=1: raise ValueError("invalid reviewer config schema")
-            from engineering_gate_core.review_provider import ReviewerProviderIdentity
+            try:
+                from engineering_gate_core.review_provider import ReviewerProviderIdentity
+            except ImportError:
+                from ..engineering_gate_core.review_provider import ReviewerProviderIdentity
             from .review_provider import SocketReviewProvider
             from .actor_identity import is_valid_sid
             ident=ReviewerProviderIdentity(raw["key_id"],raw["reviewer_id"],raw["reviewer_provider"])
@@ -183,8 +225,14 @@ class Daemon:
 
     def _reconcile_verification_artifacts(self):
         """Fail closed on a journal/lifecycle mismatch; finish accepted crash windows."""
-        from engineering_gate_core.models import _issue_observed_evidence, _ISSUER
-        from engineering_gate_core.models import TaskState
+        try:
+            from engineering_gate_core.models import _issue_observed_evidence, _ISSUER
+        except ImportError:
+            from ..engineering_gate_core.models import _issue_observed_evidence, _ISSUER
+        try:
+            from engineering_gate_core.models import TaskState
+        except ImportError:
+            from ..engineering_gate_core.models import TaskState
         connection=self.verification.connect()
         try: rows=connection.execute('SELECT task_id,revision,plan_digest,snapshot,manifest,accepted,payload FROM evidence ORDER BY id').fetchall()
         finally: connection.close()
@@ -343,8 +391,14 @@ class Daemon:
             return self._initialize_unlocked()
 
     def status(self):
-        from engineering_gate_platform import current_platform
-        from engineering_gate_platform.authority import PlatformUnavailable
+        try:
+            from engineering_gate_platform import current_platform
+        except ImportError:
+            from ..engineering_gate_platform import current_platform
+        try:
+            from engineering_gate_platform.authority import PlatformUnavailable
+        except ImportError:
+            from ..engineering_gate_platform.authority import PlatformUnavailable
         platform = current_platform()
         if os.name == "nt":
             try:
@@ -478,7 +532,10 @@ class Daemon:
             raise PermissionError("current plan risk cannot be classified") from exc
 
     def _require_semantic_plan_review(self, task):
-        from engineering_gate_core.governance_policy import ReviewMilestone
+        try:
+            from engineering_gate_core.governance_policy import ReviewMilestone
+        except ImportError:
+            from ..engineering_gate_core.governance_policy import ReviewMilestone
         risk=self._current_risk(task)
         if self.config.review_policy.semantic_review_required(ReviewMilestone.PLAN_REVIEW,risk):
             reviewed=self.review_store.has_binding(str(task.task_id),int(task.revision),str(task.plan_digest),'plan_review',key_lookup=self.store.get_reviewer_key,policy_version=self.config.review_policy.policy_version,now=_utcnow(),return_snapshot=True)
@@ -492,10 +549,22 @@ class Daemon:
                 if current!=reviewed: raise PermissionError('stale plan review: workspace material changed after review')
 
     def _milestone_review(self, operation, payload):
-        from engineering_gate_core.governance_policy import ReviewMilestone
-        from engineering_gate_core.review_producers import produce_plan_review, produce_result_review
-        from engineering_gate_core.review_tools import SnapshotInspector
-        from engineering_gate_core.workflow import Event
+        try:
+            from engineering_gate_core.governance_policy import ReviewMilestone
+        except ImportError:
+            from ..engineering_gate_core.governance_policy import ReviewMilestone
+        try:
+            from engineering_gate_core.review_producers import produce_plan_review, produce_result_review
+        except ImportError:
+            from ..engineering_gate_core.review_producers import produce_plan_review, produce_result_review
+        try:
+            from engineering_gate_core.review_tools import SnapshotInspector
+        except ImportError:
+            from ..engineering_gate_core.review_tools import SnapshotInspector
+        try:
+            from engineering_gate_core.workflow import Event
+        except ImportError:
+            from ..engineering_gate_core.workflow import Event
         task=self.store.load(payload['task_id'])
         expected=TaskState.PLAN_REVIEW if operation=='review.plan' else TaskState.VERIFYING
         if task.state is not expected or int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest'] or task.plan is None or canonical_plan_digest(task.plan)!=task.plan_digest:
@@ -529,7 +598,10 @@ class Daemon:
             if raw:
                 try:
                     from engineering_gate_core.usage_evidence import SignedUsageReport,verify_signed_usage_report
-                    from engineering_gate_core.review_evidence import _pairs
+                    try:
+                        from engineering_gate_core.review_evidence import _pairs
+                    except ImportError:
+                        from ..engineering_gate_core.review_evidence import _pairs
                     report=SignedUsageReport(raw['payload'],raw['signature']); rp=__import__('json').loads(raw['payload'].decode(),object_pairs_hook=_pairs)
                     verified=verify_signed_usage_report(report,self.store.get_reviewer_key(rp['key_id']),now=_utcnow(),task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),review_id=result.verified_evidence.review_id if result and result.verified_evidence else None)
                     if ops_state['escalation_required'] and (verified['provider_id'],verified['model_id'])!=(ops_state['escalation_target_provider'],ops_state['escalation_target_model']): raise ValueError('escalation target mismatch')
@@ -559,7 +631,10 @@ class Daemon:
             artifact=result.artifact
             self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
             if artifact.verdict.value!='approved':
-                from engineering_gate_core.operations_policy import plan_review_failure_fingerprint
+                try:
+                    from engineering_gate_core.operations_policy import plan_review_failure_fingerprint
+                except ImportError:
+                    from ..engineering_gate_core.operations_policy import plan_review_failure_fingerprint
                 fp=plan_review_failure_fingerprint((str(task.task_id),int(task.revision),str(task.plan_digest)),_jsonable(artifact.findings))
                 if not self.operations.record_correction(str(task.task_id),fp,'review_failure'): raise PermissionError('operational review failure limit reached; task suspended')
                 if self.operations.state(str(task.task_id))['review_failures'] >= self.config.escalation_policy.failure_threshold:
@@ -579,10 +654,16 @@ class Daemon:
             reconcile(result)
             artifact=result.artifact
             self.review_store.record(result.evidence_digest,result.signed_evidence,result.verified_evidence,deterministic=result.deterministic)
-            from engineering_gate_core.models import ReviewVerdict
+            try:
+                from engineering_gate_core.models import ReviewVerdict
+            except ImportError:
+                from ..engineering_gate_core.models import ReviewVerdict
             event={ReviewVerdict.PASS:Event.RESULT_REVIEW_PASSED,ReviewVerdict.IMPLEMENT_FIX:Event.IMPLEMENTATION_FIX_REQUIRED,ReviewVerdict.REPLAN:Event.REPLAN_REQUIRED}[artifact.verdict]
             if artifact.verdict is not ReviewVerdict.PASS:
-                from engineering_gate_core.operations_policy import result_review_correction_fingerprint
+                try:
+                    from engineering_gate_core.operations_policy import result_review_correction_fingerprint
+                except ImportError:
+                    from ..engineering_gate_core.operations_policy import result_review_correction_fingerprint
                 fp=result_review_correction_fingerprint((str(task.task_id),int(task.revision),str(task.plan_digest)),artifact.verdict.value,_jsonable(artifact.findings),_jsonable(task.verification))
                 if not self.operations.record_correction(str(task.task_id),fp,'correction'): raise PermissionError('operational correction limit reached; task suspended')
                 if self.operations.state(str(task.task_id))['corrections'] >= self.config.escalation_policy.failure_threshold:
@@ -714,7 +795,10 @@ class Daemon:
         frozen_ready=bool(task.plan.verification_commands and task.plan.acceptance_criteria)
         if frozen_ready:
             frozen=self.verification.freeze(task)
-            from engineering_gate_verification.frozen import digest_file
+            try:
+                from engineering_gate_verification.frozen import digest_file
+            except ImportError:
+                from ..engineering_gate_verification.frozen import digest_file
             for test in frozen["required_tests"]:
                 for name, expected in test["test_file_digests"]:
                     test_path=Path(task.plan.workspace_root)/name
@@ -765,21 +849,36 @@ class Daemon:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="worker artifact digest mismatch")
                 raise PermissionError("worker artifact digest mismatch; outcome uncertain")
             self.permits.finish(permit_id,"CONSUMED",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="write completed")
-            from engineering_gate_core.models import ExecutionPermit, MutationScope, NormalizedOperation
-            from engineering_gate_core.models import OperationKind as CoreOperationKind
-            from engineering_gate_core.workflow import Event
+            try:
+                from engineering_gate_core.models import ExecutionPermit, MutationScope, NormalizedOperation
+            except ImportError:
+                from ..engineering_gate_core.models import ExecutionPermit, MutationScope, NormalizedOperation
+            try:
+                from engineering_gate_core.models import OperationKind as CoreOperationKind
+            except ImportError:
+                from ..engineering_gate_core.models import OperationKind as CoreOperationKind
+            try:
+                from engineering_gate_core.workflow import Event
+            except ImportError:
+                from ..engineering_gate_core.workflow import Event
             all_writes_done=self.permits.consumed_count(task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),workspace=task.plan.workspace_identity.canonical_path)==budget
             if frozen_ready and all_writes_done:
                 frozen, old_snapshot, _ = self.verification.get(str(task.task_id), int(task.revision), str(task.plan_digest))
                 if old_snapshot is None:
-                    from engineering_gate_verification.frozen import digest_file
+                    try:
+                        from engineering_gate_verification.frozen import digest_file
+                    except ImportError:
+                        from ..engineering_gate_verification.frozen import digest_file
                     for test in frozen["required_tests"]:
                         for name, expected in test["test_file_digests"]:
                             test_path = Path(task.plan.workspace_root) / name
                             if not test_path.is_file() or digest_file(test_path) != expected:
                                 raise PermissionError("acceptance test changed since freeze")
                     snapshot=_host_platform().create_verification_snapshot(self.paths, task.plan.workspace_root)
-                    from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+                    try:
+                        from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+                    except ImportError:
+                        from ..engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
                     tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
                     tree=_host_platform().verify_snapshot(snapshot)
                     body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
@@ -824,7 +923,10 @@ class Daemon:
             raise PermissionError("role is not permitted to invoke this operation")
         if operation == "oversight.read":
             if role != "oversight": raise PermissionError("only oversight role may read projections")
-            from engineering_gate_oversight.projection import OversightProjection
+            try:
+                from engineering_gate_oversight.projection import OversightProjection
+            except ImportError:
+                from ..engineering_gate_oversight.projection import OversightProjection
             return OversightProjection(self.paths).read(payload["view"], task_id=payload.get("task_id"), limit=payload.get("limit",50), offset=payload.get("offset",0), filter=payload.get("filter"))
         if operation == 'task.assign_owner':
             if role != 'approver': raise PermissionError('only an approver may assign task ownership')
@@ -855,7 +957,10 @@ class Daemon:
             if int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest']: raise PermissionError('cancellation binding is stale')
             self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),self._current_risk(task),self.config.operations_policy.budget_for(self._current_risk(task)))
             self.operations.request_cancel(str(task.task_id),f'actor:{actor_id}',payload['reason'])
-            from engineering_gate_core.cancellation import build_cancellation_payload, write_cancellation_marker
+            try:
+                from engineering_gate_core.cancellation import build_cancellation_payload, write_cancellation_marker
+            except ImportError:
+                from ..engineering_gate_core.cancellation import build_cancellation_payload, write_cancellation_marker
             marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
             payload=build_cancellation_payload(str(task.task_id),int(task.revision),str(task.plan_digest),actor_id,payload['reason'])
             secret=_read_owned(self.paths.daemon_private_key,owner=current_uid(),group=current_gid(),mode=0o600,length=32)
@@ -866,7 +971,10 @@ class Daemon:
             return {'cancelled':True,'status':self.operations.state(str(task.task_id))['status']}
         if operation == 'operations.attest_escalation':
             task=self.store.load(payload['task_id']);self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),self._current_risk(task),self.config.operations_policy.budget_for(self._current_risk(task)))
-            from engineering_gate_core.operations_policy import verify_model_attestation
+            try:
+                from engineering_gate_core.operations_policy import verify_model_attestation
+            except ImportError:
+                from ..engineering_gate_core.operations_policy import verify_model_attestation
             if not verify_model_attestation(payload['attestation'],payload['signature'],self.store.get_reviewer_key,task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),required_capability=self.config.escalation_policy.required_capability):
                 self.operations.suspend(str(task.task_id),'model escalation attestation invalid or unverifiable');raise PermissionError('model escalation attestation is invalid or unverifiable')
             self.operations.accept_verified_escalation(str(task.task_id),payload['attestation']);return {'verified':True}
@@ -891,8 +999,14 @@ class Daemon:
                     or str(task.plan_digest) != payload["plan_digest"]
                     or canonical_plan_digest(task.plan) != task.plan_digest):
                 raise PermissionError("task is not awaiting this exact current plan")
-            from engineering_gate_core.models import ApprovalRequest
-            from engineering_gate_core.workflow import Event
+            try:
+                from engineering_gate_core.models import ApprovalRequest
+            except ImportError:
+                from ..engineering_gate_core.models import ApprovalRequest
+            try:
+                from engineering_gate_core.workflow import Event
+            except ImportError:
+                from ..engineering_gate_core.workflow import Event
             if task.approval_request is not None:
                 return {"request_id": task.approval_request.request_id}
             request = ApprovalRequest(task.task_id, task.revision, task.plan_digest, uuid4().hex)
@@ -922,8 +1036,14 @@ class Daemon:
         raise PermissionError("operation is not permitted")
 
     def _record_handoff(self,payload):
-        from engineering_gate_core.models import Evidence,Handoff,TaskState
-        from engineering_gate_core.workflow import Event
+        try:
+            from engineering_gate_core.models import Evidence,Handoff,TaskState
+        except ImportError:
+            from ..engineering_gate_core.models import Evidence,Handoff,TaskState
+        try:
+            from engineering_gate_core.workflow import Event
+        except ImportError:
+            from ..engineering_gate_core.workflow import Event
         task=self.store.load(payload['task_id'])
         if task.state is not TaskState.HANDOFF or task.plan is None or task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest'] or canonical_plan_digest(task.plan)!=task.plan_digest:
             raise PermissionError('handoff binding is stale or task is not awaiting handoff')
@@ -945,12 +1065,18 @@ class Daemon:
         if task.state is not TaskState.IMPLEMENTING or task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest']: raise PermissionError('verification task binding is stale')
         frozen,snapshot,bound=self.verification.get(payload['task_id'],payload['plan_revision'],payload['plan_digest'])
         if snapshot is None: raise PermissionError('daemon snapshot missing')
-        from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+        try:
+            from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
+        except ImportError:
+            from ..engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
         tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
         for t in tests:
             for name,digest in t.test_file_digests:
                 p=Path(snapshot['path'])/name
-                from engineering_gate_verification.frozen import digest_file
+                try:
+                    from engineering_gate_verification.frozen import digest_file
+                except ImportError:
+                    from ..engineering_gate_verification.frozen import digest_file
                 if not p.is_file() or digest_file(p)!=digest: raise PermissionError('acceptance test changed since freeze')
         tree=_host_platform().verify_snapshot(snapshot)
         base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
@@ -963,7 +1089,10 @@ class Daemon:
                 cancellation_marker=str(self.paths.worker_socket_dir/('cancel-'+str(task.task_id))),
                 cancellation_public_key=str(self.paths.worker_socket_dir/'daemon-authorization.pub'))
             evidence=[]
-            from engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER
+            try:
+                from engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER
+            except ImportError:
+                from ..engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER
             for result in report['observations']:
                 test=next((t for t in tests if t.test_id==result.get('test_id')),None)
                 if test is None: continue
@@ -993,8 +1122,14 @@ class Daemon:
             }
             if runtime["pid_start_ticks"] is None:
                 raise RuntimeError("unable to determine daemon process start time")
-            from engineering_gate_platform import current_platform
-            from engineering_gate_platform.authority import PlatformUnavailable
+            try:
+                from engineering_gate_platform import current_platform
+            except ImportError:
+                from ..engineering_gate_platform import current_platform
+            try:
+                from engineering_gate_platform.authority import PlatformUnavailable
+            except ImportError:
+                from ..engineering_gate_platform.authority import PlatformUnavailable
             platform = current_platform()
             allowed_identities = [platform.current_identity()]
             for actor_id in (self.config.approver_uids | self.config.builder_uids | self.config.oversight_uids):

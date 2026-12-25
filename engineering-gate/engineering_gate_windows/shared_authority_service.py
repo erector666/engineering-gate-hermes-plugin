@@ -51,8 +51,14 @@ else:
                 if release_version:
                     os.environ["EG_RELEASE_VERSION"] = str(release_version)
                 self.ReportServiceStatus(win32service.SERVICE_START_PENDING)
-                from engineering_gate_daemon.paths import DaemonPaths
-                from engineering_gate_daemon.service import Daemon
+                try:
+                    from engineering_gate_daemon.paths import DaemonPaths
+                except ImportError:
+                    from ..engineering_gate_daemon.paths import DaemonPaths
+                try:
+                    from engineering_gate_daemon.service import Daemon
+                except ImportError:
+                    from ..engineering_gate_daemon.service import Daemon
                 paths = DaemonPaths(Path(data_dir), Path(socket_dir) if socket_dir else None)
                 Daemon(paths).run(
                     stop_event=self.stop_event,

@@ -2,7 +2,10 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import stat
-from engineering_gate_platform import current_platform
+try:
+    from engineering_gate_platform import current_platform
+except ImportError:
+    from ..engineering_gate_platform import current_platform
 
 
 def current_identity():

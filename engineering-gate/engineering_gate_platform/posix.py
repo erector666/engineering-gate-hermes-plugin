@@ -40,20 +40,32 @@ class PosixAuthorityPlatform:
         return PlatformIdentity(actor_id, 0)
 
     def create_snapshot(self, source_workspace, destination_root):
-        from engineering_gate_verification.snapshot import create_snapshot
+        try:
+            from engineering_gate_verification.snapshot import create_snapshot
+        except ImportError:
+            from ..engineering_gate_verification.snapshot import create_snapshot
         return create_snapshot(source_workspace, destination_root)
 
     def verify_snapshot(self, snapshot):
-        from engineering_gate_verification.snapshot import verify_snapshot
+        try:
+            from engineering_gate_verification.snapshot import verify_snapshot
+        except ImportError:
+            from ..engineering_gate_verification.snapshot import verify_snapshot
         return verify_snapshot(snapshot)
 
     def material_workspace_digest(self, path):
-        from engineering_gate_verification.snapshot import material_workspace_digest
+        try:
+            from engineering_gate_verification.snapshot import material_workspace_digest
+        except ImportError:
+            from ..engineering_gate_verification.snapshot import material_workspace_digest
         return material_workspace_digest(path)
 
     def create_verification_snapshot(self, paths, source_workspace):
         import grp, os, pwd, stat
-        from engineering_gate_verification.snapshot import create_snapshot
+        try:
+            from engineering_gate_verification.snapshot import create_snapshot
+        except ImportError:
+            from ..engineering_gate_verification.snapshot import create_snapshot
         snapshots = Path(paths.snapshots)
         # Preserve the daemon's POSIX snapshot-root validation before creation.
         absolute = Path(os.path.abspath(snapshots))
@@ -88,7 +100,10 @@ class PosixAuthorityPlatform:
         return snapshot
 
     def unittest_selectors(self, argv):
-        from engineering_gate_verification.adapters import selectors
+        try:
+            from engineering_gate_verification.adapters import selectors
+        except ImportError:
+            from ..engineering_gate_verification.adapters import selectors
         return selectors(list(argv))
 
     def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
@@ -144,7 +159,10 @@ class PosixAuthorityPlatform:
     def dispatch_verification(self, paths, manifest, snapshot_path, output_path, *, timeout=120,
                               cancellation_marker=None, cancellation_public_key=None):
         import pwd
-        from engineering_gate_verification.supervisor import dispatch, validate_observations
+        try:
+            from engineering_gate_verification.supervisor import dispatch, validate_observations
+        except ImportError:
+            from ..engineering_gate_verification.supervisor import dispatch, validate_observations
         uid = pwd.getpwnam("engineering-gate-verifier").pw_uid
         observed = dispatch(paths.verifier_socket, manifest, snapshot_path, output_path,
                             timeout=timeout, expected_worker_uid=uid,

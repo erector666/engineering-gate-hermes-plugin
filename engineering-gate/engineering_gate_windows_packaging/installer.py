@@ -148,7 +148,10 @@ def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringG
         raise ValueError("at least one approver SID is required for installer health access")
     prefix = Path(prefix).absolute()
     manifests = Path(manifests) if manifests else ROOT / "packaging" / "manifests"
-    from engineering_gate_packaging.manifests import load_manifests
+    try:
+        from engineering_gate_packaging.manifests import load_manifests
+    except ImportError:
+        from ..engineering_gate_packaging.manifests import load_manifests
     load_manifests(manifests)
     for ancestor in [prefix, *prefix.parents]:
         if ancestor.exists(): _no_reparse(ancestor)
@@ -169,8 +172,14 @@ def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringG
             win32serviceutil.SetServiceCustomOption(service_name, key, str(value))
         _task(prefix, "provision", data_dir, socket_dir, approver_sids, builder_sids, oversight_sids, allow_existing_config, service_sid)
         win32serviceutil.StartService(service_name)
-        from engineering_gate_daemon.ipc import request
-        from engineering_gate_platform.windows import WindowsAuthorityPlatform
+        try:
+            from engineering_gate_daemon.ipc import request
+        except ImportError:
+            from ..engineering_gate_daemon.ipc import request
+        try:
+            from engineering_gate_platform.windows import WindowsAuthorityPlatform
+        except ImportError:
+            from ..engineering_gate_platform.windows import WindowsAuthorityPlatform
         authority = WindowsAuthorityPlatform(expected_service_sid=service_sid)
         deadline, last = time.monotonic() + 60, None
         while time.monotonic() < deadline:
@@ -250,7 +259,10 @@ def diagnose(prefix):
     except Exception as exc: errors.append("SCM: " + str(exc))
     try:
         from engineering_gate_daemon.ipc import request
-        from engineering_gate_platform.windows import WindowsAuthorityPlatform
+        try:
+            from engineering_gate_platform.windows import WindowsAuthorityPlatform
+        except ImportError:
+            from ..engineering_gate_platform.windows import WindowsAuthorityPlatform
         h = request(str(Path(state["socket_dir"]) / "gate.sock"), operation="health", payload={}, request_id=uuid.uuid4().hex,
                     platform=WindowsAuthorityPlatform(expected_service_sid=state["service_sid"]))
         results["ipc_health"] = h
@@ -283,8 +295,14 @@ def uninstall(prefix):
 
 
 def _health_version(state, expected, timeout=60):
-    from engineering_gate_daemon.ipc import request
-    from engineering_gate_platform.windows import WindowsAuthorityPlatform
+    try:
+        from engineering_gate_daemon.ipc import request
+    except ImportError:
+        from ..engineering_gate_daemon.ipc import request
+    try:
+        from engineering_gate_platform.windows import WindowsAuthorityPlatform
+    except ImportError:
+        from ..engineering_gate_platform.windows import WindowsAuthorityPlatform
     deadline, last = time.monotonic()+timeout, None
     while time.monotonic()<deadline:
         try:
@@ -310,11 +328,17 @@ def _lifecycle_state(prefix, state):
 
 def upgrade(prefix, version):
     _windows_admin(); version=_version(version); prefix=Path(prefix).absolute(); old=_read_state(prefix)
-    from engineering_gate_packaging.manifests import load_manifests
+    try:
+        from engineering_gate_packaging.manifests import load_manifests
+    except ImportError:
+        from ..engineering_gate_packaging.manifests import load_manifests
     manifests=Path(old.get("manifests", ROOT/"packaging"/"manifests")); load_manifests(manifests)
     new_release,mf=_stage_release(prefix,version,manifests)
     state=_lifecycle_state(prefix,old); service=old["service_name"]; previous=old["version"]
-    from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    try:
+        from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    except ImportError:
+        from ..engineering_gate_windows_packaging.bootstrap import run_bootstrap
     backup_path=None
     try:
         run_bootstrap(prefix,"inspect",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]),service_sid=old["service_sid"])
@@ -361,7 +385,10 @@ def rollback(prefix, version=None):
 
 def _protected_operation(prefix, mode, **kwargs):
     _windows_admin(); state=_read_state(prefix); service=state["service_name"]
-    from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    try:
+        from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    except ImportError:
+        from ..engineering_gate_windows_packaging.bootstrap import run_bootstrap
     if not _stop_service(service): raise RuntimeError("service did not stop")
     try:
         result=run_bootstrap(Path(prefix),mode,data_dir=Path(state["data_dir"]),socket_dir=Path(state["socket_dir"]),service_sid=state["service_sid"],**kwargs)
@@ -375,6 +402,9 @@ def backup(prefix): return _protected_operation(prefix,"backup")
 def restore(prefix,source): return _protected_operation(prefix,"restore",source=source)
 def audit_export(prefix,output):
     _windows_admin(); state=_read_state(prefix)
-    from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    try:
+        from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    except ImportError:
+        from ..engineering_gate_windows_packaging.bootstrap import run_bootstrap
     return run_bootstrap(Path(prefix),"audit-export",data_dir=Path(state["data_dir"]),output=Path(output),service_sid=state["service_sid"])
 
