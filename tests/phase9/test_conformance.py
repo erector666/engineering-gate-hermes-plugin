@@ -1,4 +1,4 @@
-"""Same black-box conformance suite for Hermes and Claude Code adapters."""
+"""Thin IPC and Claude Code adapter conformance; Hermes native proof lives under hermes_v103."""
 from __future__ import annotations
 import json, os, pwd, subprocess, sys
 from pathlib import Path
@@ -11,38 +11,6 @@ from tests.phase9.conformance_support import DaemonStack, SERVICE, NOBODY, PYTHO
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = ROOT / "packaging/manifests"
-
-
-def _hermes_hook_tools():
-    from adapters.hermes.hooks import pre_tool_call, register_hooks
-    class Ctx:
-        _manager = object()
-        def __init__(self): self.hooks = {}; self.unload = []
-        def register_hook(self, name, fn): self.hooks[name] = fn
-        def on_unload(self, fn): self.unload.append(fn)
-    ctx = Ctx(); set_ready, make_binding = register_hooks(ctx); callback = ctx.hooks["pre_tool_call"]
-    def allow_gate_write():
-        set_ready(True, make_binding("default", "/home", "/state", "/side"))
-        return callback("write_file", {"path": "src/out.txt", "content": "x"}) is None
-    return pre_tool_call, callback, allow_gate_write
-
-
-class HermesProfile:
-    id = "hermes"
-    manifest = "hermes-adapter"
-    shell_tool = ("terminal", {"command": "echo bypass"})
-    native_write = ("write_file", {"path": "src/out.txt", "content": "bypass"})
-    unknown = ("mcp__unknown__tool", {"x": 1})
-    read = ("read_file", {"path": "README.md"})
-    def __init__(self):
-        self.pre_tool_call, self.callback, self._allow_gate = _hermes_hook_tools()
-    def shell_allowed(self): return self.pre_tool_call(*self.shell_tool) is None
-    def native_write_allowed(self): return self.pre_tool_call(*self.native_write) is None
-    def unknown_allowed(self): return self.pre_tool_call(*self.unknown) is None
-    def read_allowed(self): return self.pre_tool_call(*self.read) is None
-    def gate_write_allowed(self):
-        assert self.callback(*self.native_write) is not None
-        return self._allow_gate()
 
 
 class ClaudeCodeProfile:
@@ -63,7 +31,7 @@ class ClaudeCodeProfile:
         return self.decide("mcp__engineering_gate__gate_write_file", {"path": "src/out.txt", "content": "x"}) is None
 
 
-PROFILES = [HermesProfile, ClaudeCodeProfile]
+PROFILES = [ClaudeCodeProfile]
 
 
 @pytest.fixture(scope="module")
@@ -140,3 +108,14 @@ def test_daemon_unavailability_and_os_boundary_without_adapter(stack, profile_cl
                        capture_output=True, text=True, timeout=10)
     assert p.returncode != 0, p.stdout
     assert (stack.workspace / "src/out.txt").read_text() == "old"
+
+
+def test_hermes_hook_is_exact_and_fail_closed():
+    from adapters.hermes.hooks import pre_tool_call
+    assert pre_tool_call("read_file", {"path": "README.md"}) is None
+    assert pre_tool_call("gate_write_file", {"path": "src/out.txt", "content": "x"}) is None
+    for name, args in (("write_file", {"path": "src/out.txt", "content": "x"}),
+                       ("patch", {}), ("terminal", {"command": "echo x"}),
+                       ("skill_manage", {}), ("unknown", {}),
+                       ("read_file", {"path": "x", "extra": True})):
+        assert pre_tool_call(name, args)["action"] == "block"

@@ -1,28 +1,24 @@
-# Hermes compatibility classification
+# Hermes 1.0.3 compatibility
 
-## Supported and tested harnesses
+The supported Hermes plugin is loaded through Hermes 1.0.3 native plugin discovery as `hermes_plugins.engineering_gate` and registers `pre_tool_call`, the `engineering_gate.gate_write_file` tool, and `tool_execution` middleware. `gate_write_file` middleware and its handler both call `adapters.thin.ThinHarnessAdapter`; the adapter verifies daemon health fingerprint and submits `execution.apply`. Native `write_file`, `patch`, `terminal`, `skill_manage`, malformed calls, and unknown tools are blocked by the hook. Hermes has no Telegram import, Telegram package dependency, profile-local governance DB, approval sidecar, or native approval UI.
 
-Only the following harness versions are claimed as tested by the release
-candidate:
+## Profile task configuration
 
-- Hermes **1.0.3** reference source (`0d1146454c1f98757ec420f14ab480c29dc8367e`)
-- Claude Code **2.1.143** with the daemon-backed MCP adapter
+Create `engineering-gate-daemon.json` in the active profile home (the absolute profile home reported by Hermes, not the plugin directory). It must be a regular file owned by the Hermes builder UID with mode `0600`, not a symlink, and contain exactly these fields:
 
-All supported suites are under `tests/` (including `tests/hermes_v103`,
-`tests/phase4`–`tests/phase9`, and `tests/release_validation`).
+```json
+{
+  "socket_path": "/run/engineering-gate/daemon.sock",
+  "daemon_key_fingerprint": "<64 lowercase hex characters>",
+  "task_id": "<daemon task id>",
+  "plan_revision": 1,
+  "plan_digest": "<64 lowercase hex characters>",
+  "approval_request_id": "<daemon approval request id>"
+}
+```
 
-## Hermes 0.21.4 — formally unsupported
+The task binding is operator/task configuration, never model arguments or an environment secret. The daemon validates the approval, scope, revision, replay status and worker execution. Missing, malformed, duplicate-key, unsafe-mode, stale or forged values fail closed. The handler returns an error when the daemon is unavailable or its health fingerprint differs. Human approval uses the daemon's trusted approval CLI/fallback protocol; the plugin does not collect or create receipts.
 
-**Hermes 0.21.4 is formally unsupported for this release.** Its historical
-v0.21.4 compatibility tests have been separated from the supported regression
-suite and now live under `legacy/hermes_v0214/`.
+## Verification
 
-They are retained only as historical reference material. They:
-
-- hardcode the unavailable external checkout path `/home/uss/.hermes/...`;
-- require a separate legacy Hermes v0.21.4 source/interpreter that is not part
-  of the supported deployment;
-- are not collected by `pytest tests`;
-- are not a release gate and must not be used for compatibility claims.
-
-No new Hermes instance was installed to make the legacy tests execute.
+`tests/hermes_v103/test_daemon_plugin_e2e.py` exercises the real 1.0.3 plugin manager and `model_tools.handle_function_call` when `HERMES_SOURCE_ROOT` points to the reference checkout. `tests/phase9/test_conformance.py` retains direct `ThinHarnessAdapter` checks for protocol conformance; these are not counted as native Hermes plugin proof.

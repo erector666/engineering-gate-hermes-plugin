@@ -5,7 +5,14 @@ import re
 from pathlib import PurePosixPath, PureWindowsPath
 from uuid import uuid4
 
-from engineering_gate_daemon.ipc import request as ipc_request
+try:
+    from engineering_gate_daemon.ipc import request as ipc_request
+except ImportError:
+    # Hermes imports plugins under hermes_plugins.<plugin>; resolve its packaged daemon sibling.
+    if __package__ and __package__.startswith("hermes_plugins."):
+        from ...engineering_gate_daemon.ipc import request as ipc_request
+    else:
+        raise
 
 CAPABILITY_MANIFEST = {
     "version": 1,

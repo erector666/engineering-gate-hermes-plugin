@@ -1,186 +1,127 @@
-"""Hermes v0.21.4 Stage 1 approval-only adapter."""
+"""Hermes plugin that delegates every protected mutation to the Gate daemon."""
 from __future__ import annotations
 
-import asyncio
 import json
 import os
-import sqlite3
+import re
 import stat
 from pathlib import Path
 
-from ._core_import import import_core
-from .approval import GateApprovalService
-from .context import TrustedTelegramContext
-from .hooks import register_hooks
-from .execution import GateExecutionAdapter
+from .hooks import _fallback, register_hooks
+
+_CONFIG = "engineering-gate-daemon.json"
+_KEYS = {"socket_path", "daemon_key_fingerprint", "task_id", "plan_revision",
+         "plan_digest", "approval_request_id"}
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 
 
-def _profile_identity():
-    """Resolve the active profile against the current Hermes home on every call."""
-    from hermes_constants import get_hermes_home
-    from hermes_cli.profiles import get_active_profile
-    home = Path(get_hermes_home()).expanduser().resolve()
-    profile = get_active_profile(home)
-    if profile == "default":
-        return home, profile, home
-    return home, profile, (home / "profiles" / profile).resolve()
+def _pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate configuration field")
+        result[key] = value
+    return result
 
 
-def _render_plan(plan):
-    from dataclasses import asdict
-    return json.dumps(asdict(plan), sort_keys=True, separators=(",", ":"))
+def _profile_home(ctx):
+    home = Path(ctx._manager.home_path).expanduser().resolve(strict=True)
+    if not home.is_dir():
+        raise PermissionError("invalid Hermes profile home")
+    return home
 
 
-def _approval_packet(state, profile_id):
-    from .approval import canonical_approval_packet
-    return canonical_approval_packet(state, profile_id)
+def _load_config(home):
+    path = home / _CONFIG
+    if path.is_symlink() or not path.is_file():
+        raise PermissionError("daemon task config is missing or unsafe")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise PermissionError("daemon task config is missing or unsafe") from exc
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 16384):
+            raise PermissionError("daemon task config has unsafe ownership or mode")
+        raw = os.read(fd, 16385).decode("utf-8", errors="strict")
+    finally:
+        os.close(fd)
+    if len(raw.encode("utf-8")) > 16384:
+        raise PermissionError("daemon task config is too large")
+    data = json.loads(raw, object_pairs_hook=_pairs)
+    if type(data) is not dict or set(data) != _KEYS:
+        raise PermissionError("daemon task config has invalid fields")
+    socket = data["socket_path"]
+    if type(socket) is not str or not socket.startswith("/") or "\x00" in socket or len(socket) > 4096:
+        raise PermissionError("invalid daemon endpoint")
+    if type(data["daemon_key_fingerprint"]) is not str or not _DIGEST.fullmatch(data["daemon_key_fingerprint"]):
+        raise PermissionError("invalid daemon fingerprint")
+    for key in ("task_id", "approval_request_id"):
+        if type(data[key]) is not str or not _ID.fullmatch(data[key]):
+            raise PermissionError("invalid task binding")
+    if type(data["plan_revision"]) is not int or data["plan_revision"] < 0:
+        raise PermissionError("invalid plan revision")
+    if type(data["plan_digest"]) is not str or not _DIGEST.fullmatch(data["plan_digest"]):
+        raise PermissionError("invalid plan digest")
+    return data
+
+
+def _adapter(home):
+    config = _load_config(home)
+    from ..thin import ThinHarnessAdapter
+    adapter = ThinHarnessAdapter(config["socket_path"], expected_fingerprint=config["daemon_key_fingerprint"])
+    binding = {key: config[key] for key in ("task_id", "plan_revision", "plan_digest", "approval_request_id")}
+    return adapter, binding
+
+
+def _write(ctx, args, **kwargs):
+    try:
+        _fallback()
+        adapter, binding = _adapter(_profile_home(ctx))
+        result = adapter.write_file(args, **binding)
+        if not isinstance(result, dict) or not result.get("ok"):
+            failure = result if isinstance(result, dict) else {
+                "error": "Engineering Gate daemon authorization unavailable."}
+            try:
+                command = _fallback()
+                if command is not None:
+                    failure = {**failure, "fallback_command": command}
+            except Exception:
+                failure = {"error": "Engineering Gate fallback configuration is invalid."}
+            return json.dumps(failure, sort_keys=True, separators=(",", ":"))
+        return json.dumps(result, sort_keys=True, separators=(",", ":"))
+    except Exception:
+        result = {"error": "Engineering Gate daemon authorization unavailable."}
+        try:
+            command = _fallback()
+            if command is not None:
+                result["fallback_command"] = command
+        except Exception:
+            result["error"] = "Engineering Gate fallback configuration is invalid."
+        return json.dumps(result, sort_keys=True, separators=(",", ":"))
 
 
 def register(ctx) -> None:
-    """Register the approval tool and a per-context, fail-closed write readiness hook."""
-    set_write_ready, make_readiness_binding = register_hooks(ctx)
-    try:
-        StateStore = import_core("state_store").StateStore
+    """Register exact Gate write tool, pre-tool gate, and terminal middleware."""
+    register_hooks(ctx)
+    schema = {"type": "object", "properties": {
+        "path": {"type": "string"}, "content": {"type": "string"}},
+        "required": ["path", "content"], "additionalProperties": False}
+    ctx.register_tool(name="gate_write_file", toolset="engineering_gate", schema=schema,
+                      handler=lambda args, **kw: _write(ctx, args, **kw), is_async=False)
 
-        # Capture this manager's concrete, canonical profile/config binding. The value is
-        # deliberately independent of sessions, tasks, approvals, and reviewer data.
-        profile_home = Path(ctx._manager.home_path).expanduser().resolve(strict=True)
-        profile_id = profile_home.name if profile_home.parent.name == "profiles" else "default"
-        state_path = (profile_home / "engineering-gate-state.sqlite3").resolve()
-        sidecar_path = (profile_home / "engineering-gate-approvals.sqlite3").resolve()
-        if (not profile_id or profile_home.is_symlink()
-                or state_path.parent != profile_home or sidecar_path.parent != profile_home
-                or state_path.name != "engineering-gate-state.sqlite3"
-                or sidecar_path.name != "engineering-gate-approvals.sqlite3"):
-            return
-        mode = profile_home.stat().st_mode
-        if not stat.S_ISDIR(mode) or not os.access(profile_home, os.R_OK | os.W_OK | os.X_OK):
-            return
-        def validate_existing_db(path, tables, version=None):
-            if not path.exists():
-                return not path.is_symlink()
-            if path.is_symlink() or not path.is_file():
-                return False
-            uri = path.as_uri() + "?mode=ro"
-            try:
-                with sqlite3.connect(uri, uri=True) as db:
-                    names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-                    if names != tables:
-                        return False
-                    if version is not None:
-                        rows = db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchall()
-                        if rows != [(version,)]:
-                            return False
-                    check = db.execute("PRAGMA quick_check").fetchone()
-                    if check != ("ok",):
-                        return False
-                return True
-            except (sqlite3.Error, OSError, ValueError):
-                return False
-        if not validate_existing_db(state_path, {"metadata", "task_state", "execution_audit", "reviewer_keys", "signed_verdicts", "mutation_leases", "authorization_audit"}, "5"):
-            return
-        if not validate_existing_db(sidecar_path, {"approvals"}):
-            return
-        readiness_binding = make_readiness_binding(profile_id, str(profile_home), str(state_path), str(sidecar_path))
+    def middleware(tool_name, args, next_call, **kwargs):
+        if tool_name == "gate_write_file":
+            # Never delegate a Gate-owned mutation to Hermes' native tool executor.
+            return _write(ctx, args, **kwargs)
+        if tool_name == "read_file" and type(args) is dict and set(args) == {"path"} and type(args["path"]) is str and args["path"]:
+            return next_call(args)
+        return json.dumps({"error": "Engineering Gate blocked this tool."})
 
-        def store_for_active_profile(profile_id):
-            home, active, active_home = _profile_identity()
-            if profile_id != active:
-                raise PermissionError("profile changed during approval")
-            return StateStore(active_home / "engineering-gate-state.sqlite3")
-
-        service = GateApprovalService(
-            profile_home, bot=None, render_plan=_render_plan,
-            state_store_provider=store_for_active_profile,
-        )
-        service.profile_id = profile_id
-        service.register_telegram_handler(ctx)
-        from .approval_sidecar import ApprovalSidecar
-        execution_adapter = GateExecutionAdapter(profile_home=profile_home, profile_id=profile_id,
-            state_store_provider=store_for_active_profile, approval_sidecar=ApprovalSidecar(profile_home))
-        # The socket client is enabled only by an explicit nonsecret profile config.
-        try:
-            config_path = profile_home / "engineering-gate-reviewer-service.json"
-            config = json.loads(config_path.read_text(encoding="utf-8"))
-            if type(config) is dict and set(config) == {"socket_path", "key_id", "timeout_seconds"}:
-                from .reviewer_service import ReviewerServiceClient
-                client = ReviewerServiceClient(config["socket_path"], key_id=config["key_id"],
-                                               timeout=config["timeout_seconds"])
-                def review(task_id, proposal, **binding):
-                    return client.bind_store(store_for_active_profile(profile_id))(
-                        task_id, proposal, **binding)
-                review._reviewer_service_v1 = True
-                execution_adapter._reviewer_verdict_provider = review
-        except Exception:
-            # Invalid/missing config deliberately preserves the absent-provider block.
-            pass
-
-        async def gate_approve_plan(args, **kwargs):
-            if type(args) is not dict or set(args) != {"task_id"}:
-                return json.dumps({"approved": False, "error": "invalid arguments"})
-            trusted = TrustedTelegramContext.resolve(kwargs, plugin_profile=_profile_identity()[1])
-            if (trusted is None or not isinstance(trusted.task_id, str) or not trusted.task_id
-                    or trusted.task_id.strip() != trusted.task_id or args["task_id"] != trusted.task_id):
-                return json.dumps({"approved": False, "error": "untrusted or stale task context"})
-            home, active_profile, active_home = _profile_identity()
-            if trusted.profile != active_profile:
-                return json.dumps({"approved": False, "error": "profile mismatch"})
-            from .approval_sidecar import ApprovalSidecar
-            service.profile_id = active_profile
-            service.sidecar = ApprovalSidecar(active_home)
-            store = StateStore(active_home / "engineering-gate-state.sqlite3")
-            try:
-                current = store.load(trusted.task_id)
-                request = current.approval_request
-                plan = current.plan
-                if (request is None or plan is None or current.state.value != "awaiting_approval"
-                        or current.task.requester.subject != f"telegram:{trusted.requester_id}"):
-                    return json.dumps({"approved": False, "error": "task is not approvable"})
-                workspace = plan.workspace_identity
-                if workspace is None:
-                    return json.dumps({"approved": False, "error": "workspace identity missing"})
-                packet_body, packet_digest = _approval_packet(current, active_profile)
-                approved = await service.request(
-                    profile_id=active_profile, session_id=trusted.session_id,
-                    telegram_user_id=trusted.requester_id, telegram_chat_id=int(trusted.chat_id),
-                    task_id=str(current.task_id), plan_revision=int(current.revision),
-                    plan_payload=plan, plan_digest=str(current.plan_digest),
-                    workspace_identity={"canonical_path": workspace.canonical_path,
-                                        "device": workspace.device, "inode": workspace.inode},
-                    approval_request_id=request.request_id, timeout_seconds=300,
-                    approval_state=current,
-                    approval_packet_body=packet_body, approval_packet_digest=packet_digest,
-                )
-                return json.dumps({"approved": bool(approved)})
-            except Exception:
-                return json.dumps({"approved": False, "error": "approval unavailable"})
-
-        ctx.register_tool(
-            name="gate_approve_plan", toolset="engineering_gate",
-            schema={"type": "object", "properties": {"task_id": {"type": "string"}},
-                    "required": ["task_id"], "additionalProperties": False},
-            handler=gate_approve_plan, is_async=True,
-        )
-        register_interceptor = getattr(ctx, "register_tool_execution_interceptor", None)
-        registered = False
-        if callable(register_interceptor):
-            register_interceptor(execution_adapter.intercept_write, tool_names={"write_file"})
-            registered = True
-        else:
-            register_middleware = getattr(ctx, "register_middleware", None)
-            if callable(register_middleware):
-                register_middleware("tool_execution", execution_adapter.intercept_write_middleware)
-                registered = True
-        if not registered:
-            return
-        # The closure is exclusively owned by this context; binding remains captured for
-        # the lifetime of its registration and never becomes authorization.
-        if readiness_binding and profile_home == Path(ctx._manager.home_path).expanduser().resolve(strict=True):
-            set_write_ready(True, readiness_binding)
-    except Exception:
-        # Missing APIs, invalid paths, or failed registrations leave this instance denied.
-        set_write_ready(False)
-        return
+    ctx.register_middleware("tool_execution", middleware)
 
 
 __all__ = ["register"]

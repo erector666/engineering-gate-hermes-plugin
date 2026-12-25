@@ -132,9 +132,9 @@ class InterventionAdapter:
 
 
 class HermesInterventionAdapter(InterventionAdapter):
-    """Hermes approval path is native; clarification/blocked currently fallback."""
+    """Hermes uses the trusted daemon CLI fallback for every intervention."""
     harness_id = "hermes"
-    native_kinds = frozenset({"approval"})
+    native_kinds = frozenset()
 
 
 class ClaudeCodeInterventionAdapter(InterventionAdapter):

@@ -13,7 +13,7 @@ def test_adapter_manifests_declare_intervention_capabilities_matching_contract()
     manifests = load_manifests(MANIFESTS)
     hermes = manifests["hermes-adapter"]["capabilities"]["intervention"]
     claude = manifests["claude-code-adapter"]["capabilities"]["intervention"]
-    assert sorted(HermesInterventionAdapter.native_kinds) == hermes["native_kinds"] == ["approval"]
+    assert sorted(HermesInterventionAdapter.native_kinds) == hermes["native_kinds"] == []
     assert hermes["fallback_command"] is True
     assert set(hermes["display_fields"]) == {
         "task_id", "plan_revision", "plan_digest", "request_id", "expires_at"
