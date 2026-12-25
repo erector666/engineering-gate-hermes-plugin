@@ -28,9 +28,10 @@ def _is_reparse(path):
 
 
 class _WindowsPipeConnection:
-    def __init__(self, handle, peer):
+    def __init__(self, handle, peer, *, client=False):
         self.handle, self._peer = handle, peer
         self._timeout = None
+        self._client = client
 
     def sendall(self, data):
         _, con, _, file, _ = _win()
@@ -55,6 +56,28 @@ class _WindowsPipeConnection:
         self._timeout = seconds
 
     def peer_identity(self):
+        if self._client:
+            import ctypes
+            from ctypes import wintypes
+            api, con, sec, _, _ = _win()
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.GetNamedPipeServerProcessId.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.ULONG)]
+            kernel.GetNamedPipeServerProcessId.restype = wintypes.BOOL
+            pid = wintypes.ULONG()
+            if not kernel.GetNamedPipeServerProcessId(int(self.handle), ctypes.byref(pid)):
+                raise OSError("named pipe server process unavailable")
+            process = token = None
+            try:
+                process = api.OpenProcess(con.PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid.value))
+                token = sec.OpenProcessToken(process, sec.TOKEN_QUERY)
+                user = sec.GetTokenInformation(token, sec.TokenUser)[0]
+                sid = sec.ConvertSidToStringSid(user)
+                return int(pid.value), None, None, sid
+            finally:
+                for handle in (token, process):
+                    if handle is not None:
+                        try: handle.Close()
+                        except Exception: pass
         if self._peer is None:
             from engineering_gate_windows.windows_ipc import authenticate_client
             self._peer = authenticate_client(self.handle)
@@ -427,7 +450,7 @@ class WindowsAuthorityPlatform:
         while True:
             try:
                 handle = PipeClient(self.endpoint(endpoint), timeout_ms=max(100, int(timeout * 1000))).connect()
-                return _WindowsPipeConnection(handle, None)
+                return _WindowsPipeConnection(handle, None, client=True)
             except Exception as exc:
                 last = exc
                 if time.monotonic() >= deadline:

@@ -74,3 +74,9 @@ existing peer-UID-authenticated Unix-socket worker request. Windows speaks the
 existing W2 signed worker handshake over a SID-restricted local named pipe,
 verifies the worker's kernel AppContainer identity, and returns the same
 `{ok, digest, uncertain}` result contract to the shared governance code.
+
+Milestone reviewer transport is also platform-routed. POSIX retains its
+peer-UID-checked Unix socket, while Windows uses a SID-restricted named pipe
+and verifies the reviewer server process SID on the client side (and daemon
+SID on the server side). Review requests, tool loops, signed evidence, and
+failure handling remain shared.

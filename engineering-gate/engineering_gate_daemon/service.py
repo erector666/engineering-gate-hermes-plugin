@@ -177,9 +177,17 @@ class Daemon:
             if type(raw) is not dict or set(raw)!=fields or raw["version"]!=1: raise ValueError("invalid reviewer config schema")
             from engineering_gate_core.review_provider import ReviewerProviderIdentity
             from .review_provider import SocketReviewProvider
+            from .actor_identity import is_valid_sid
             ident=ReviewerProviderIdentity(raw["key_id"],raw["reviewer_id"],raw["reviewer_provider"])
-            if type(raw["socket"]) is not str or not raw["socket"].startswith("/") or type(raw["expected_uid"]) is not int or type(raw["timeout_seconds"]) not in (int,float): raise ValueError("invalid reviewer config values")
-            return SocketReviewProvider(raw["socket"],ident,expected_uid=raw["expected_uid"],timeout_seconds=raw["timeout_seconds"])
+            socket_path=raw["socket"]; expected=raw["expected_uid"]
+            valid_socket=(type(socket_path) is str and
+                (socket_path.startswith("/") or socket_path.startswith("\\\\.\\pipe\\")
+                 or Path(socket_path).is_absolute()))
+            valid_expected=((type(expected) is int and expected>=0)
+                            or (os.name=="nt" and is_valid_sid(expected)))
+            if not valid_socket or not valid_expected or type(raw["timeout_seconds"]) not in (int,float):
+                raise ValueError("invalid reviewer config values")
+            return SocketReviewProvider(socket_path,ident,expected_uid=expected,timeout_seconds=raw["timeout_seconds"])
         except Exception as exc: raise ValueError("reviewer config is malformed") from exc
 
     def _reconcile_verification_artifacts(self):

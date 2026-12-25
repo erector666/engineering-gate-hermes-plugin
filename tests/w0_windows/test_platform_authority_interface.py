@@ -2,11 +2,13 @@ import os
 from pathlib import Path
 import pytest
 
-from engineering_gate_platform.posix import PosixAuthorityPlatform
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX platform only")
+
 from engineering_gate_platform.authority import AuthorityPlatform
 
 
 def test_posix_backend_private_files_locks_and_transport(tmp_path):
+    from engineering_gate_platform.posix import PosixAuthorityPlatform
     platform = PosixAuthorityPlatform()
     identity = platform.current_identity()
     assert isinstance(platform, AuthorityPlatform) or hasattr(platform, "validate_private_dir")

@@ -214,15 +214,76 @@ class _RemoteInspector:
     def search(self,query,path=".",max_results=50): return self._call("search",{"query":query,"path":path,"max_results":max_results})
     def diff(self,path="."): return self._call("diff",{"path":path})
 
+def _serve_windows_reviews(target, service, authorized_daemon_sid, timeout_seconds, stop_event):
+    import base64, socket, time
+    from engineering_gate_core.review_provider import ReviewRequest
+    from engineering_gate_daemon.ipc import read_peer
+    from engineering_gate_daemon.review_provider import _recv, _send
+    from engineering_gate_platform import current_platform
+    platform = current_platform()
+    identity = platform.current_identity()
+    expected = platform.identity_from_actor(authorized_daemon_sid)
+    if not target.parent.exists():
+        platform.ensure_private_dir(target.parent, identity=identity, mode=0o700)
+    else:
+        platform.validate_private_dir(target.parent, identity=identity, mode=0o700)
+    listener = platform.open_listener(target, allowed_identities=(identity, expected))
+    try:
+        while stop_event is None or not stop_event.is_set():
+            listener.settimeout(0.5)
+            try:
+                conn, _ = listener.accept()
+            except (TimeoutError, socket.timeout):
+                continue
+            with conn:
+                try:
+                    deadline = time.monotonic() + timeout_seconds
+                    frame = _recv(conn, deadline)
+                    peer = read_peer(conn)
+                    if peer.actor_id != expected.sid:
+                        raise PermissionError("daemon peer sid mismatch")
+                    if (type(frame) is not dict or set(frame) != {"type", "request"}
+                            or frame["type"] != "review_request" or type(frame["request"]) is not dict):
+                        raise ValueError("malformed review request")
+                    request = ReviewRequest(**frame["request"])
+                    signed = service.review(request, _RemoteInspector(conn, deadline))
+                    usage = service.last_usage
+                    response = {"type": "signed_review",
+                                "payload": base64.b64encode(signed.canonical_payload).decode("ascii"),
+                                "signature": base64.b64encode(signed.signature).decode("ascii")}
+                    if usage is not None:
+                        response.update(usage_payload_b64=base64.b64encode(usage["payload"]).decode("ascii"),
+                                        usage_signature_b64=base64.b64encode(usage["signature"]).decode("ascii"))
+                    _send(conn, response)
+                except Exception:
+                    try:
+                        usage = service.last_usage
+                        frame = {"type": "error", "error": "review_failed"}
+                        if usage is not None:
+                            frame.update(usage_payload_b64=base64.b64encode(usage["payload"]).decode("ascii"),
+                                         usage_signature_b64=base64.b64encode(usage["signature"]).decode("ascii"))
+                        _send(conn, frame)
+                    except Exception:
+                        pass
+    finally:
+        listener.close()
+
+
 def serve_milestone_reviews(path, service, *, authorized_daemon_uid, socket_gid=None, socket_mode=0o660, timeout_seconds=120, stop_event=None):
     """Serve one bounded review per connection; caller owns key/backend lifecycle."""
     import base64, json, os, socket, stat, struct, time
     from pathlib import Path
     from engineering_gate_daemon.review_provider import MAX_FRAME, _recv, _send
-    if type(service) is not MilestoneReviewService or type(authorized_daemon_uid) is not int: raise ValueError("service and daemon uid required")
+    from engineering_gate_daemon.actor_identity import is_valid_sid
+    valid_identity = (is_valid_sid(authorized_daemon_uid) if os.name == "nt"
+                      else type(authorized_daemon_uid) is int and authorized_daemon_uid >= 0)
+    if type(service) is not MilestoneReviewService or not valid_identity:
+        raise ValueError("service and daemon identity required")
     if socket_mode!=0o660: raise ValueError("review socket mode must be 0660")
     target=Path(path)
     if not target.is_absolute(): raise ValueError("review socket path must be absolute")
+    if os.name == "nt":
+        return _serve_windows_reviews(target, service, authorized_daemon_uid, timeout_seconds, stop_event)
     target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     parent=target.parent.lstat()
     parent_mode=stat.S_IMODE(parent.st_mode)
