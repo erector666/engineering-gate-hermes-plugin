@@ -12,7 +12,7 @@ from engineering_gate_core.state_store import StateStore, _record_from_json, _re
 from engineering_gate_core.workflow import canonical_plan_digest
 
 from .backup import _backup_state_unlocked, _ensure_backup_dir
-from .paths import validate_no_symlink_path, validate_owned_file
+from .paths import current_uid, current_gid, validate_no_symlink_path, validate_owned_file
 from .sanitize import ACTIVE_AUTHORITY_STATES, TERMINAL_STATES, sanitize_record
 from .state import open_state, schema_version
 
@@ -21,7 +21,7 @@ CURRENT_SCHEMA = 5
 
 def _migrate_schema_unlocked(paths, *, dry_run=False):
     if paths.state.exists() or paths.state.is_symlink():
-        validate_owned_file(paths.state, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+        validate_owned_file(paths.state, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="daemon state file")
     before = schema_version(paths.state) if paths.state.exists() else None
     if dry_run:
@@ -45,7 +45,7 @@ def migrate_schema(paths, *, dry_run=False):
 
 def _read_legacy(path):
     path = validate_no_symlink_path(Path(path), allow_missing=False)
-    validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+    validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                         label="legacy state file")
     db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:

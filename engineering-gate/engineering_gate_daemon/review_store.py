@@ -1,18 +1,16 @@
 """Daemon-owned append-only semantic review evidence and non-authoritative cache."""
-import hashlib, json, os, sqlite3, stat
+import hashlib, json, os, sqlite3
 from dataclasses import fields, is_dataclass
 from enum import Enum
 from pathlib import Path
 from engineering_gate_core.review_evidence import SignedMilestoneReview
+from .paths import ensure_private_file
 
 class ReviewStore:
     def __init__(self, path):
         self.path=Path(path); self.path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-        try:
-            fd=os.open(self.path,os.O_CREAT|os.O_EXCL|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600); os.close(fd)
-        except FileExistsError:
-            s=self.path.lstat()
-            if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.geteuid() or s.st_gid!=os.getegid() or stat.S_IMODE(s.st_mode)!=0o600: raise PermissionError('review store must be daemon-owned mode 0600')
+        try: ensure_private_file(self.path, mode=0o600)
+        except PermissionError as exc: raise PermissionError('review store must be daemon-owned mode 0600') from exc
         with self._db() as db:
             db.executescript('''CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
             INSERT OR IGNORE INTO metadata VALUES('schema_version','1');

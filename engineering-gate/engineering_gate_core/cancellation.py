@@ -8,6 +8,11 @@ FIELDS = frozenset(("schema_version", "signature_algorithm", "task_id", "plan_re
                     "plan_digest", "actor_uid", "reason", "issued_at", "nonce", "signature"))
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+_SID = re.compile(r"S-1-(?:[0-9]+-){0,14}[0-9]+\Z", re.ASCII)
+
+
+def _valid_actor(value):
+    return (type(value) is int and value >= 0) or (type(value) is str and len(value) <= 184 and _SID.fullmatch(value) is not None)
 
 
 class CancellationError(PermissionError):
@@ -28,7 +33,7 @@ def build_cancellation_payload(task_id, plan_revision, plan_digest, actor_uid, r
     if type(task_id) is not str or not task_id or len(task_id) > 256: raise ValueError("invalid task_id")
     if type(plan_revision) is not int or plan_revision < 0: raise ValueError("invalid plan_revision")
     if type(plan_digest) is not str or not _DIGEST.fullmatch(plan_digest): raise ValueError("invalid plan_digest")
-    if type(actor_uid) is not int or actor_uid < 0: raise ValueError("invalid actor_uid")
+    if not _valid_actor(actor_uid): raise ValueError("invalid actor_uid")
     if type(reason) is not str or not reason.strip() or len(reason) > 512: raise ValueError("invalid reason")
     stamp = (now or datetime.now(timezone.utc)).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
     nonce = nonce or os.urandom(16).hex()
@@ -92,7 +97,7 @@ def verify_cancellation_marker(path, public_key, *, task_id, plan_revision, plan
         raise CancellationError("cancellation binding mismatch")
     if type(payload.get("reason")) is not str or not payload["reason"].strip() or len(payload["reason"]) > 512:
         raise CancellationError("invalid cancellation reason")
-    if type(payload.get("actor_uid")) is not int or payload["actor_uid"] < 0:
+    if not _valid_actor(payload.get("actor_uid")):
         raise CancellationError("invalid cancellation actor")
     if type(payload.get("issued_at")) is not str or not _STAMP.fullmatch(payload["issued_at"]):
         raise CancellationError("invalid cancellation timestamp")

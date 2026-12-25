@@ -6,21 +6,23 @@ import hashlib
 import stat
 
 def _safe_file(path, root):
+    from engineering_gate_platform import current_platform
     try: relative=path.relative_to(root)
     except ValueError: return False
     current=root
+    platform=current_platform()
     for part in relative.parts:
         current=current/part
-        try: mode=current.lstat().st_mode
+        try: st=current.lstat()
         except OSError: return False
-        if stat.S_ISLNK(mode): return False
+        if stat.S_ISLNK(st.st_mode) or platform.is_reparse(current): return False
     return stat.S_ISREG(path.lstat().st_mode)
 
 
 def resolve_bundle(workspace, argv, operation_targets=()):
-    from .adapters import selectors
+    from engineering_gate_platform import current_platform
     root = Path(workspace).resolve()
-    selected = selectors(list(argv))
+    selected = current_platform().unittest_selectors(list(argv))
     files = set()
     module_files = []
     for selector in selected:

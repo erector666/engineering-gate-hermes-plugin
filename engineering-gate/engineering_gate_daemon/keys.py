@@ -8,11 +8,11 @@ import json
 import os
 from pathlib import Path
 import secrets
-import stat
+from engineering_gate_platform import current_platform
 
 from engineering_gate_core.signed_authorization import ReviewerPublicKey
 
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_identity, validate_owned_dir, validate_owned_file
 
 REVIEWER_PUBLIC_KEY_SCHEMA = "engineering-gate-reviewer-public-key-v1"
 REVIEWER_PUBLIC_KEY_FIELDS = frozenset({
@@ -21,25 +21,20 @@ REVIEWER_PUBLIC_KEY_FIELDS = frozenset({
 
 
 def _read_owned(path, *, owner=None, group=None, mode=0o600, length=32):
-    owner = os.geteuid() if owner is None else owner
-    group = os.getegid() if group is None else group
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
+    identity = current_identity()
+    if owner is not None and identity.uid is not None: identity = type(identity)(owner, group, name=identity.name)
     try:
-        info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_gid != group
-                or stat.S_IMODE(info.st_mode) != mode):
-            raise PermissionError("key file must be regular, correctly owned, and have the required mode")
-        data = os.read(fd, length + 1)
-    finally:
-        os.close(fd)
+        data = current_platform().read_private_file(path, identity=identity, mode=mode, max_bytes=length)
+    except ValueError as exc:
+        raise ValueError(f"key file must contain exactly {length} bytes") from exc
     if len(data) != length:
         raise ValueError(f"key file must contain exactly {length} bytes")
     return data
 
 
 def ensure_daemon_key(paths):
-    validate_owned_dir(paths.keys, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+    identity = current_identity(); platform = current_platform()
+    validate_owned_dir(paths.keys, uid=identity.uid, gid=identity.gid, mode=0o700,
                        label="daemon key directory")
     private, public = paths.daemon_private_key, paths.daemon_public_key
     if private.exists() or private.is_symlink() or public.exists() or public.is_symlink():
@@ -57,12 +52,7 @@ def ensure_daemon_key(paths):
     secret = key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
     pub = key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     for path, data, mode in ((private, secret, 0o600), (public, pub, 0o644)):
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
-        try:
-            os.fchmod(fd, mode)
-            os.write(fd, data)
-        finally:
-            os.close(fd)
+        platform.create_private_file(path, data, identity=identity, mode=mode)
     return pub
 
 
@@ -115,17 +105,10 @@ def _parse_reviewer_public_key(raw, *, key_id, reviewer_id, reviewer_provider):
 
 def enroll_reviewer_public_key(store, key_id, reviewer_id, reviewer_provider, path):
     path = Path(path)
-    validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+    ident = current_identity()
+    validate_owned_file(path, uid=ident.uid, gid=ident.gid, mode=0o600,
                         label="reviewer public-key envelope")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags)
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > 16384:
-            raise ValueError("reviewer public-key envelope is invalid")
-        raw = os.read(fd, 16385)
-    finally:
-        os.close(fd)
+    raw = current_platform().read_private_file(path, identity=ident, mode=0o600, max_bytes=16384)
     public = _parse_reviewer_public_key(raw, key_id=key_id, reviewer_id=reviewer_id,
                                        reviewer_provider=reviewer_provider)
     record = ReviewerPublicKey(key_id, reviewer_id, reviewer_provider, public)

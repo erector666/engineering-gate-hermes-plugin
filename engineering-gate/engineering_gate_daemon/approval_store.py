@@ -10,7 +10,8 @@ import secrets
 import sqlite3
 import stat
 
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file
+from .actor_identity import is_actor_id
 
 
 class ApprovalStoreError(RuntimeError):
@@ -56,9 +57,8 @@ class ApprovalStore:
     def __init__(self, paths):
         self.paths = paths
         self._validate_file(allow_missing=True)
-        if not self.paths.approvals.exists() and not self.paths.approvals.is_symlink():
-            fd = os.open(self.paths.approvals, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-            os.close(fd)
+        from .paths import ensure_private_file
+        ensure_private_file(self.paths.approvals, mode=0o600)
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
@@ -134,10 +134,10 @@ class ApprovalStore:
         self._validate_file(allow_missing=False)
 
     def _validate_file(self, *, allow_missing):
-        validate_owned_dir(self.paths.data_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+        validate_owned_dir(self.paths.data_dir, uid=current_uid(), gid=current_gid(), mode=0o700,
                            label="daemon data directory")
         if self.paths.approvals.exists() or self.paths.approvals.is_symlink():
-            validate_owned_file(self.paths.approvals, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+            validate_owned_file(self.paths.approvals, uid=current_uid(), gid=current_gid(), mode=0o600,
                                 label="approval receipt database")
             return True
         if allow_missing:
@@ -180,7 +180,7 @@ class ApprovalStore:
             raise ApprovalStoreError("plan_revision is invalid")
         if not _digest(plan_digest) or type(approval_request_id) is not str or not approval_request_id:
             raise ApprovalStoreError("plan digest or approval request is invalid")
-        if type(approver_uid) is not int or approver_uid < 0 or type(approver_gid) is not int or approver_gid < 0:
+        if not is_actor_id(approver_uid) or type(approver_gid) is not int or approver_gid < 0:
             raise ApprovalStoreError("approver identity is invalid")
         if type(policy_version) is not str or not policy_version.strip() or len(policy_version) > 256:
             raise ApprovalStoreError("policy version is invalid")

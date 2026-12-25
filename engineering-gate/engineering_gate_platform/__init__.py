@@ -1,15 +1,15 @@
-"""Host-neutral platform capability contracts."""
+"""Select the host platform implementation for the shared authority."""
+from __future__ import annotations
 
-from .capabilities import (
-    REQUIRED_CAPABILITIES,
-    CapabilityEvidence,
-    CapabilityUnavailable,
-    PlatformSelectionError,
-    PlatformStatus,
-    select_enforcement,
-)
+import os
 
-__all__ = [
-    "REQUIRED_CAPABILITIES", "CapabilityEvidence", "CapabilityUnavailable",
-    "PlatformSelectionError", "PlatformStatus", "select_enforcement",
-]
+
+def current_platform():
+    if os.name == "nt":
+        from .windows import WindowsAuthorityPlatform
+        return WindowsAuthorityPlatform()
+    from .posix import PosixAuthorityPlatform
+    return PosixAuthorityPlatform()
+
+
+__all__ = ["current_platform"]

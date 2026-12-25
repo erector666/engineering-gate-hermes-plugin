@@ -46,11 +46,11 @@ class ChatCompletionsBackend(ModelBackend):
         self.input_cost_per_million=input_cost_per_million; self.output_cost_per_million=output_cost_per_million
         self.require_tools=require_tools; self.opener=opener; self.tool_calls=[]; self.usage=None; self.estimated_cost_usd=None
     def _key(self):
-        import os,stat
-        p=self.api_key_file; s=p.lstat()
-        if not stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode) or s.st_uid!=os.geteuid() or stat.S_IMODE(s.st_mode)!=0o600:
-            raise PermissionError("API key file must be regular, current-user-owned, and mode 0600")
-        key=p.read_text(encoding='utf-8').strip()
+        from engineering_gate_platform import current_platform
+        platform = current_platform()
+        data = platform.read_private_file(self.api_key_file, identity=platform.current_identity(), mode=0o600,
+                                          max_bytes=1_048_576)
+        key = data.decode("utf-8").strip()
         if not key: raise ValueError("empty API key")
         return key
     def review(self, request, inspector):
@@ -214,15 +214,76 @@ class _RemoteInspector:
     def search(self,query,path=".",max_results=50): return self._call("search",{"query":query,"path":path,"max_results":max_results})
     def diff(self,path="."): return self._call("diff",{"path":path})
 
+def _serve_windows_reviews(target, service, authorized_daemon_sid, timeout_seconds, stop_event):
+    import base64, socket, time
+    from engineering_gate_core.review_provider import ReviewRequest
+    from engineering_gate_daemon.ipc import read_peer
+    from engineering_gate_daemon.review_provider import _recv, _send
+    from engineering_gate_platform import current_platform
+    platform = current_platform()
+    identity = platform.current_identity()
+    expected = platform.identity_from_actor(authorized_daemon_sid)
+    if not target.parent.exists():
+        platform.ensure_private_dir(target.parent, identity=identity, mode=0o700)
+    else:
+        platform.validate_private_dir(target.parent, identity=identity, mode=0o700)
+    listener = platform.open_listener(target, allowed_identities=(identity, expected))
+    try:
+        while stop_event is None or not stop_event.is_set():
+            listener.settimeout(0.5)
+            try:
+                conn, _ = listener.accept()
+            except (TimeoutError, socket.timeout):
+                continue
+            with conn:
+                try:
+                    deadline = time.monotonic() + timeout_seconds
+                    frame = _recv(conn, deadline)
+                    peer = read_peer(conn)
+                    if peer.actor_id != expected.sid:
+                        raise PermissionError("daemon peer sid mismatch")
+                    if (type(frame) is not dict or set(frame) != {"type", "request"}
+                            or frame["type"] != "review_request" or type(frame["request"]) is not dict):
+                        raise ValueError("malformed review request")
+                    request = ReviewRequest(**frame["request"])
+                    signed = service.review(request, _RemoteInspector(conn, deadline))
+                    usage = service.last_usage
+                    response = {"type": "signed_review",
+                                "payload": base64.b64encode(signed.canonical_payload).decode("ascii"),
+                                "signature": base64.b64encode(signed.signature).decode("ascii")}
+                    if usage is not None:
+                        response.update(usage_payload_b64=base64.b64encode(usage["payload"]).decode("ascii"),
+                                        usage_signature_b64=base64.b64encode(usage["signature"]).decode("ascii"))
+                    _send(conn, response)
+                except Exception:
+                    try:
+                        usage = service.last_usage
+                        frame = {"type": "error", "error": "review_failed"}
+                        if usage is not None:
+                            frame.update(usage_payload_b64=base64.b64encode(usage["payload"]).decode("ascii"),
+                                         usage_signature_b64=base64.b64encode(usage["signature"]).decode("ascii"))
+                        _send(conn, frame)
+                    except Exception:
+                        pass
+    finally:
+        listener.close()
+
+
 def serve_milestone_reviews(path, service, *, authorized_daemon_uid, socket_gid=None, socket_mode=0o660, timeout_seconds=120, stop_event=None):
     """Serve one bounded review per connection; caller owns key/backend lifecycle."""
     import base64, json, os, socket, stat, struct, time
     from pathlib import Path
     from engineering_gate_daemon.review_provider import MAX_FRAME, _recv, _send
-    if type(service) is not MilestoneReviewService or type(authorized_daemon_uid) is not int: raise ValueError("service and daemon uid required")
+    from engineering_gate_daemon.actor_identity import is_valid_sid
+    valid_identity = (is_valid_sid(authorized_daemon_uid) if os.name == "nt"
+                      else type(authorized_daemon_uid) is int and authorized_daemon_uid >= 0)
+    if type(service) is not MilestoneReviewService or not valid_identity:
+        raise ValueError("service and daemon identity required")
     if socket_mode!=0o660: raise ValueError("review socket mode must be 0660")
     target=Path(path)
     if not target.is_absolute(): raise ValueError("review socket path must be absolute")
+    if os.name == "nt":
+        return _serve_windows_reviews(target, service, authorized_daemon_uid, timeout_seconds, stop_event)
     target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
     parent=target.parent.lstat()
     parent_mode=stat.S_IMODE(parent.st_mode)
@@ -271,18 +332,31 @@ def main(argv=None):
     from pathlib import Path
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from engineering_gate_core.review_provider import ReviewerProviderIdentity
-    p=argparse.ArgumentParser(); p.add_argument('--socket',required=True); p.add_argument('--daemon-uid',required=True,type=int); p.add_argument('--socket-gid',required=True,type=int); p.add_argument('--socket-mode',default='0660'); p.add_argument('--identity',required=True); p.add_argument('--private-key-file',required=True); p.add_argument('--backend-config',required=True)
+    p=argparse.ArgumentParser(); p.add_argument('--socket',required=True); p.add_argument('--daemon-uid',type=int); p.add_argument('--daemon-sid'); p.add_argument('--socket-gid',type=int); p.add_argument('--socket-mode',default='0660'); p.add_argument('--identity',required=True); p.add_argument('--private-key-file',required=True); p.add_argument('--backend-config',required=True)
     a=p.parse_args(argv)
-    def secure_file(path):
-        q=Path(path); s=q.lstat()
-        if not stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode) or s.st_uid!=os.geteuid() or stat.S_IMODE(s.st_mode)!=0o600: raise PermissionError('service files must be current-user-owned regular mode 0600')
-        return q
-    ident_data=json.loads(secure_file(a.identity).read_text()); cfg=json.loads(secure_file(a.backend_config).read_text())
+    if os.name == "nt":
+        if not a.daemon_sid: raise SystemExit("native Windows reviewer service requires --daemon-sid")
+        authorized_daemon = a.daemon_sid
+    else:
+        if a.daemon_uid is None or a.socket_gid is None:
+            raise SystemExit("reviewer service requires --daemon-uid and --socket-gid")
+        authorized_daemon = a.daemon_uid
+    from engineering_gate_platform import current_platform
+    platform = current_platform()
+    identity = platform.current_identity()
+    def secure_bytes(path):
+        q=Path(path)
+        if not q.is_absolute(): raise ValueError("service files must be absolute")
+        try:
+            return platform.read_private_file(q, identity=identity, mode=0o600, max_bytes=4_194_304)
+        except Exception as exc:
+            raise PermissionError("service files must be current-user-owned private regular files") from exc
+    ident_data=json.loads(secure_bytes(a.identity).decode("utf-8")); cfg=json.loads(secure_bytes(a.backend_config).decode("utf-8"))
     if set(ident_data)!={'key_id','reviewer_id','reviewer_provider'} or not {'base_url','model','api_key_file','provider_id','timeout','require_tools'} <= set(cfg) or set(cfg)-{'base_url','model','api_key_file','provider_id','timeout','require_tools','input_cost_per_million','output_cost_per_million'}: raise ValueError('invalid service configuration schema')
     if type(cfg['require_tools']) is not bool: raise ValueError('invalid require_tools configuration')
-    key_path=secure_file(a.private_key_file); key=Ed25519PrivateKey.from_private_bytes(key_path.read_bytes())
+    key=Ed25519PrivateKey.from_private_bytes(secure_bytes(a.private_key_file))
     backend=ChatCompletionsBackend(**cfg)
     backend._key()  # validate the credential file at startup without retaining or logging it
     service=MilestoneReviewService(identity=ReviewerProviderIdentity(**ident_data),private_key=key,backend=backend)
-    serve_milestone_reviews(a.socket,service,authorized_daemon_uid=a.daemon_uid,socket_gid=a.socket_gid,socket_mode=int(a.socket_mode,8),timeout_seconds=min(float(cfg['timeout']),600))
+    serve_milestone_reviews(a.socket,service,authorized_daemon_uid=authorized_daemon,socket_gid=a.socket_gid,socket_mode=int(a.socket_mode,8),timeout_seconds=min(float(cfg['timeout']),600))
 if __name__=='__main__': main()

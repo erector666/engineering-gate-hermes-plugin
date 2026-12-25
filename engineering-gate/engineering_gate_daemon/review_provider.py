@@ -2,12 +2,14 @@
 import base64
 import json
 import os
+from pathlib import Path
 import socket
 import struct
 import time
 
 from engineering_gate_core.review_provider import AIReviewerProvider, ReviewerProviderIdentity, ReviewerUnavailable
 from engineering_gate_core.review_evidence import SignedMilestoneReview
+from .actor_identity import is_valid_sid
 
 MAX_FRAME = 2 * 1024 * 1024
 
@@ -34,8 +36,12 @@ def _send(sock, value):
 
 class SocketReviewProvider(AIReviewerProvider):
     def __init__(self, path, identity, *, expected_uid=None, timeout_seconds=120):
-        if type(identity) is not ReviewerProviderIdentity or type(path) is not str or not path.startswith("/"): raise ValueError("invalid reviewer socket config")
-        if type(expected_uid) is not int or expected_uid<0: raise ValueError("expected reviewer uid is required")
+        if (type(identity) is not ReviewerProviderIdentity or type(path) is not str
+                or not (path.startswith("/") or path.startswith("\\\\.\\pipe\\") or Path(path).is_absolute())):
+            raise ValueError("invalid reviewer socket config")
+        expected_valid = ((type(expected_uid) is int and expected_uid >= 0)
+                          or (os.name == "nt" and is_valid_sid(expected_uid)))
+        if not expected_valid: raise ValueError("expected reviewer uid is required")
         if type(timeout_seconds) not in (int,float) or not 1<=timeout_seconds<=600: raise ValueError("invalid timeout")
         self.path,self._identity,self.expected_uid,self.timeout=path,identity,expected_uid,float(timeout_seconds)
         self.last_usage=None
@@ -44,11 +50,14 @@ class SocketReviewProvider(AIReviewerProvider):
     def review(self, request, inspector):
         self.last_usage=None
         deadline=time.monotonic()+self.timeout
+        s=None
         try:
-            s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(self.timeout); s.connect(self.path)
-            if not hasattr(socket,"SO_PEERCRED"): raise OSError("peer credentials unavailable")
-            _,uid,_=struct.unpack("3i",s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
-            if uid!=self.expected_uid: raise PermissionError("reviewer peer uid mismatch")
+            from engineering_gate_platform import current_platform
+            from .ipc import read_peer
+            platform=current_platform()
+            s=platform.connect(platform.endpoint(self.path),timeout=self.timeout)
+            peer=read_peer(s)
+            if peer.actor_id!=self.expected_uid: raise PermissionError("reviewer peer uid mismatch")
             _send(s,{"type":"review_request","request":request.__dict__})
             calls=0
             while True:
@@ -79,5 +88,6 @@ class SocketReviewProvider(AIReviewerProvider):
                 return SignedMilestoneReview(base64.b64decode(frame["payload"],validate=True),base64.b64decode(frame["signature"],validate=True))
         except Exception as e: raise ReviewerUnavailable("review provider transport failed") from e
         finally:
-            try: s.close()
-            except Exception: pass
+            if s is not None:
+                try: s.close()
+                except Exception: pass

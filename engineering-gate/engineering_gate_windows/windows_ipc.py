@@ -134,21 +134,37 @@ def authenticate_client(pipe_handle):
         except Exception: pass
 
 class PipeServer:
+    ERROR_PIPE_CONNECTED=535
+    ERROR_IO_PENDING=997
     def __init__(self,name,allowed_sids,timeout_ms=5000):
         self.name=name if name.startswith('\\\\.\\pipe\\') else '\\\\.\\pipe\\'+name; self.sddl=build_sddl(allowed_sids); self.timeout_ms=timeout_ms
     def accept(self):
-        import pywintypes
+        import pywintypes, win32event
         api,con,_,pipe,sec=_win(); sd=sec.ConvertStringSecurityDescriptorToSecurityDescriptor(self.sddl,1)
         sa=pywintypes.SECURITY_ATTRIBUTES(); sa.SECURITY_DESCRIPTOR=sd; sa.bInheritHandle=False
+        h=None; ev=None
         try:
             h=pipe.CreateNamedPipe(self.name,pipe.PIPE_ACCESS_DUPLEX,pipe.PIPE_TYPE_BYTE|pipe.PIPE_READMODE_BYTE|pipe.PIPE_WAIT|pipe.PIPE_REJECT_REMOTE_CLIENTS,1,65536,65536,self.timeout_ms,sa)
         except Exception as e:
             raise RuntimeError(f'CreateNamedPipe failed name={self.name} sddl={self.sddl}: {e}') from e
         try:
-            pipe.ConnectNamedPipe(h,None)
-        except Exception as e:
-            if getattr(e,'winerror',None)!=con.ERROR_PIPE_CONNECTED: h.Close(); raise
-        return h
+            ev=win32event.CreateEvent(None,True,False,None)
+            ov=pywintypes.OVERLAPPED(); ov.hEvent=ev
+            try:
+                result=pipe.ConnectNamedPipe(h,ov)
+            except pywintypes.error as e:
+                if e.winerror!=self.ERROR_PIPE_CONNECTED: raise
+                result=0
+            if result not in (0,None,self.ERROR_PIPE_CONNECTED,self.ERROR_IO_PENDING):
+                raise OSError(result,'ConnectNamedPipe failed')
+            if result==self.ERROR_IO_PENDING:
+                if win32event.WaitForSingleObject(ev,self.timeout_ms)!=win32event.WAIT_OBJECT_0:
+                    raise TimeoutError('named pipe connect timed out')
+            return h
+        except BaseException:
+            h.Close(); raise
+        finally:
+            if ev is not None: ev.Close()
 
 class PipeClient:
     def __init__(self,name,timeout_ms=5000): self.name=name if name.startswith('\\\\.\\pipe\\') else '\\\\.\\pipe\\'+name; self.timeout_ms=timeout_ms

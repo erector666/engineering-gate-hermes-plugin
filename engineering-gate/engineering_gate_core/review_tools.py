@@ -15,8 +15,8 @@ class SnapshotInspector:
         self.max_file_bytes=max_file_bytes; self.callback=audit_callback; self.audit_log=[]
         if type(max_file_bytes) is not int or max_file_bytes<1: raise ValueError("invalid cap")
         if expected_digest is not None:
-            from engineering_gate_verification.snapshot import verify_snapshot
-            self.tree_digest=verify_snapshot({"path":str(self.root),"tree_digest":expected_digest})
+            from engineering_gate_platform import current_platform
+            self.tree_digest=current_platform().verify_snapshot({"path":str(self.root),"tree_digest":expected_digest})
         else:
             self.tree_digest=None
     def _record(self,op,path,ok,reason,result):

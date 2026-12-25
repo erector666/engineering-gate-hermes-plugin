@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import signal
-import tempfile
 import time
 
 from engineering_gate_core.models import ApprovalConsumption, ApprovalReceipt, TaskState
@@ -19,11 +18,11 @@ from engineering_gate_core.state_store import _record_from_json
 
 from .approval_store import ApprovalStore, _receipt_digest
 from .config import load_config
-from .identity import configured_service_ids, require_service_identity
+from .identity import configured_service_identity, configured_service_ids, require_service_identity
 from .ipc import IpcServer, PROTOCOL_VERSION, ROLE_PERMISSIONS
 from .keys import ensure_daemon_key, daemon_fingerprint
 from .locking import daemon_lock
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_identity, current_uid, current_gid, validate_owned_dir, validate_owned_file
 from .state import open_state, schema_version
 from .permit_ledger import PermitLedger, PermitLedgerError
 from .keys import _read_owned
@@ -54,52 +53,35 @@ def _utcnow():
     return datetime.now(timezone.utc).replace(microsecond=0)
 
 
+def _host_platform():
+    from engineering_gate_platform import current_platform
+    return current_platform()
+
+
 def _process_start_ticks(pid):
-    try:
-        raw = Path(f"/proc/{int(pid)}/stat").read_text(encoding="utf-8", errors="strict")
-        rest = raw.rsplit(")", 1)[1].split()
-        return int(rest[19])
-    except (OSError, ValueError, IndexError):
-        return None
+    from engineering_gate_platform import current_platform
+    return current_platform().process_start_token(pid)
 
 
 def _pid_matches(pid, start_ticks):
-    if type(pid) is not int or pid <= 0 or type(start_ticks) is not int or start_ticks < 0:
-        return False
-    current = _process_start_ticks(pid)
-    if current is None or current != start_ticks:
-        return False
-    try:
-        os.kill(pid, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
+    from engineering_gate_platform import current_platform
+    return current_platform().process_is_alive(pid, start_ticks)
 
 
 def _write_runtime(path, payload):
-    parent = path.parent
     if path.exists() or path.is_symlink():
-        validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+        validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="runtime metadata file")
-    fd, temporary = tempfile.mkstemp(prefix=".runtime-", dir=parent)
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(json.dumps(payload, sort_keys=True) + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        os.chmod(path, 0o600)
-    finally:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
+    from engineering_gate_platform import current_platform
+    current_platform().replace_private_file(
+        path, (json.dumps(payload, sort_keys=True) + "\n").encode("utf-8"),
+        identity=current_identity(), mode=0o600,
+    )
 
 
 def _unlink_runtime(path):
     if path.exists() or path.is_symlink():
-        validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+        validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="runtime metadata file")
         path.unlink()
 
@@ -120,22 +102,29 @@ class Daemon:
         self.operations = None
 
     def _ensure_protected_dirs(self):
+        if os.name == "nt":
+            from engineering_gate_platform import current_platform
+            platform = current_platform(); identity = current_identity()
+            for directory, mode in ((self.paths.keys, 0o700), (self.paths.runtime, 0o700),
+                                    (self.paths.backups, 0o700), (self.paths.socket_dir, 0o710)):
+                platform.ensure_private_dir(directory, identity=identity, mode=mode)
+            return
         for directory, label in (
             (self.paths.keys, "daemon key directory"),
             (self.paths.runtime, "daemon runtime directory"),
             (self.paths.backups, "daemon backup directory"),
         ):
             if directory.exists() or directory.is_symlink():
-                validate_owned_dir(directory, uid=os.geteuid(), gid=os.getegid(), mode=0o700, label=label)
+                validate_owned_dir(directory, uid=current_uid(), gid=current_gid(), mode=0o700, label=label)
             else:
                 directory.mkdir(mode=0o700)
-                validate_owned_dir(directory, uid=os.geteuid(), gid=os.getegid(), mode=0o700, label=label)
+                validate_owned_dir(directory, uid=current_uid(), gid=current_gid(), mode=0o700, label=label)
         if self.paths.socket_dir.exists() or self.paths.socket_dir.is_symlink():
-            validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+            validate_owned_dir(self.paths.socket_dir, uid=current_uid(), gid=current_gid(), mode=0o710,
                                label="daemon socket directory")
         else:
             self.paths.socket_dir.mkdir(mode=0o710)
-            validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+            validate_owned_dir(self.paths.socket_dir, uid=current_uid(), gid=current_gid(), mode=0o710,
                                label="daemon socket directory")
 
     def _initialize_unlocked(self):
@@ -147,6 +136,8 @@ class Daemon:
         self.approvals = ApprovalStore(self.paths)
         self.permits = PermitLedger(self.paths.permits)
         from engineering_gate_verification.frozen import FrozenStore
+        from .paths import ensure_private_file
+        ensure_private_file(self.paths.verification, mode=0o600)
         self.verification = FrozenStore(self.paths.verification)
         from .review_store import ReviewStore
         self.review_store = ReviewStore(self.paths.reviews)
@@ -164,7 +155,7 @@ class Daemon:
     def _load_reviewer_provider(self):
         path=self.paths.reviewer_config
         if not path.exists() and not path.is_symlink(): return None
-        validate_owned_file(path,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label="reviewer config file")
+        validate_owned_file(path,uid=current_uid(),gid=current_gid(),mode=0o600,label="reviewer config file")
         try:
             def pairs(items):
                 out={}
@@ -177,9 +168,17 @@ class Daemon:
             if type(raw) is not dict or set(raw)!=fields or raw["version"]!=1: raise ValueError("invalid reviewer config schema")
             from engineering_gate_core.review_provider import ReviewerProviderIdentity
             from .review_provider import SocketReviewProvider
+            from .actor_identity import is_valid_sid
             ident=ReviewerProviderIdentity(raw["key_id"],raw["reviewer_id"],raw["reviewer_provider"])
-            if type(raw["socket"]) is not str or not raw["socket"].startswith("/") or type(raw["expected_uid"]) is not int or type(raw["timeout_seconds"]) not in (int,float): raise ValueError("invalid reviewer config values")
-            return SocketReviewProvider(raw["socket"],ident,expected_uid=raw["expected_uid"],timeout_seconds=raw["timeout_seconds"])
+            socket_path=raw["socket"]; expected=raw["expected_uid"]
+            valid_socket=(type(socket_path) is str and
+                (socket_path.startswith("/") or socket_path.startswith("\\\\.\\pipe\\")
+                 or Path(socket_path).is_absolute()))
+            valid_expected=((type(expected) is int and expected>=0)
+                            or (os.name=="nt" and is_valid_sid(expected)))
+            if not valid_socket or not valid_expected or type(raw["timeout_seconds"]) not in (int,float):
+                raise ValueError("invalid reviewer config values")
+            return SocketReviewProvider(socket_path,ident,expected_uid=expected,timeout_seconds=raw["timeout_seconds"])
         except Exception as exc: raise ValueError("reviewer config is malformed") from exc
 
     def _reconcile_verification_artifacts(self):
@@ -204,8 +203,7 @@ class Daemon:
                 if row is None: raise RuntimeError('verifying task has no accepted verification journal evidence')
                 snap,manifest,stored=row
                 frozen,snapshot,bound=self.verification.get(*binding)
-                from engineering_gate_verification.snapshot import verify_snapshot
-                if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest or verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'):
+                if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest or _host_platform().verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'):
                     raise RuntimeError('verification lifecycle/journal binding mismatch')
                 expected={c[0] for c in frozen['acceptance_criteria']}
                 matched=[result for result in (task.verification or ()) if any(getattr(x,'execution_id',None)==manifest for x in result.evidence)]
@@ -217,8 +215,7 @@ class Daemon:
                 snap,manifest,stored=row
                 frozen,snapshot,bound=self.verification.get(*binding)
                 if snapshot is None or snapshot.get('snapshot_id')!=snap or not bound or bound.get('digest')!=manifest: raise RuntimeError('accepted verification binding mismatch')
-                from engineering_gate_verification.snapshot import verify_snapshot
-                if verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'): raise RuntimeError('accepted verification snapshot mismatch')
+                if _host_platform().verify_snapshot(snapshot)!=bound.get('snapshot_tree_digest'): raise RuntimeError('accepted verification snapshot mismatch')
                 observations=stored.get('observations',[])
                 if (stored.get('reason')!='accepted' or type(stored.get('criteria')) is not dict
                         or any(value is not True for value in stored['criteria'].values())
@@ -346,12 +343,27 @@ class Daemon:
             return self._initialize_unlocked()
 
     def status(self):
-        uid, gid = configured_service_ids()
-        validate_owned_dir(self.paths.data_dir, uid=uid, gid=gid, mode=0o700,
-                           label="daemon data directory")
+        from engineering_gate_platform import current_platform
+        from engineering_gate_platform.authority import PlatformUnavailable
+        platform = current_platform()
+        if os.name == "nt":
+            try:
+                expected = configured_service_identity()
+            except PlatformUnavailable:
+                expected = platform.current_identity()
+            def check_dir(path, mode, label="daemon data directory"):
+                platform.validate_private_dir(path, identity=expected, mode=mode)
+            def check_file(path, mode, label="daemon file"):
+                platform.validate_private_file(path, identity=expected, mode=mode)
+        else:
+            uid, gid = configured_service_ids()
+            def check_dir(path, mode, label="daemon data directory"):
+                validate_owned_dir(path, uid=uid, gid=gid, mode=mode, label=label)
+            def check_file(path, mode, label="daemon file"):
+                validate_owned_file(path, uid=uid, gid=gid, mode=mode, label=label)
+        check_dir(self.paths.data_dir, 0o700)
         if self.paths.state.exists() or self.paths.state.is_symlink():
-            validate_owned_file(self.paths.state, uid=uid, gid=gid, mode=0o600,
-                                label="daemon state file")
+            check_file(self.paths.state, 0o600, "daemon state file")
         result = {
             "initialized": self.paths.state.exists(),
             "schema_version": schema_version(self.paths.state) if self.paths.state.exists() else None,
@@ -364,8 +376,7 @@ class Daemon:
         runtime_path = self.paths.runtime_json
         if runtime_path.exists() or runtime_path.is_symlink():
             try:
-                validate_owned_file(runtime_path, uid=uid, gid=gid, mode=0o600,
-                                    label="runtime metadata file")
+                check_file(runtime_path, 0o600, "runtime metadata file")
                 data = json.loads(runtime_path.read_text(encoding="utf-8"))
                 if type(data) is not dict or set(data) != {
                         "pid", "pid_start_ticks", "started_at", "schema_version", "daemon_key_fingerprint"}:
@@ -444,7 +455,7 @@ class Daemon:
                 raise PermissionError("current policy does not authorize human approval for this risk")
         receipt = self.approvals.create_receipt(
             task_id=str(task.task_id), plan_revision=int(task.revision), plan_digest=str(task.plan_digest),
-            approval_request_id=request.request_id, approver_uid=peer.uid, approver_gid=peer.gid,
+            approval_request_id=request.request_id, approver_uid=peer.actor_id, approver_gid=peer.gid if peer.gid is not None else 0,
             policy_version=self.config.policy.policy_version, decision=payload["decision"],
             ttl_seconds=self.config.policy.approval_ttl_seconds,
         )
@@ -476,8 +487,7 @@ class Daemon:
             # Once this task is implementing, the planned writes legitimately
             # change that workspace while the same review binding remains valid.
             if task.state is not TaskState.IMPLEMENTING:
-                from engineering_gate_verification.snapshot import material_workspace_digest
-                try: current=material_workspace_digest(task.plan.workspace_root)
+                try: current=_host_platform().material_workspace_digest(task.plan.workspace_root)
                 except Exception as exc: raise PermissionError('stale plan review: workspace cannot be verified') from exc
                 if current!=reviewed: raise PermissionError('stale plan review: workspace material changed after review')
 
@@ -539,10 +549,8 @@ class Daemon:
             self.operations.reconcile_model_call(usage_reservation,model_calls=getattr(self.reviewer_provider,'request_count',1),provider_id=getattr(getattr(self.reviewer_provider,'identity',None),'reviewer_provider',None),model_id=None)
         if operation=='review.plan':
             # Freeze an immutable content snapshot before semantic inspection.
-            from engineering_gate_verification.snapshot import create_snapshot
-            snap=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
-            from engineering_gate_verification.snapshot import verify_snapshot
-            tree=verify_snapshot(snap)
+            snap=_host_platform().create_snapshot(task.plan.workspace_root,self.paths.snapshots)
+            tree=_host_platform().verify_snapshot(snap)
             inspector=SnapshotInspector(snap['path'],expected_digest=tree,allowed_paths=review_paths)
             try: result=produce_plan_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector,usage_limits=usage_limits)
             except Exception:
@@ -562,8 +570,7 @@ class Daemon:
         else:
             frozen,snapshot,bound=self.verification.get(str(task.task_id),int(task.revision),str(task.plan_digest))
             if snapshot is None or bound is None: raise PermissionError('daemon-owned verification snapshot is missing')
-            from engineering_gate_verification.snapshot import verify_snapshot
-            tree=verify_snapshot(snapshot)
+            tree=_host_platform().verify_snapshot(snapshot)
             if tree!=bound.get('snapshot_tree_digest'): raise PermissionError('verification snapshot tree digest is invalid')
             inspector=SnapshotInspector(snapshot['path'],expected_digest=tree,allowed_paths=review_paths)
             try: result=produce_result_review(task,policy=self.config.review_policy,provider=self.reviewer_provider,cache=self.review_store,key_lookup=self.store.get_reviewer_key,inspector=inspector,usage_limits=usage_limits)
@@ -626,7 +633,7 @@ class Daemon:
             waiver_id=payload["waiver_id"], task_id=payload["task_id"],
             plan_revision=payload["plan_revision"], plan_digest=payload["plan_digest"],
             approval_request_id=payload["approval_request_id"], policy_version=policy.policy_version,
-            risk_level=risk.value, actor_uid=peer.uid)
+            risk_level=risk.value, actor_uid=peer.actor_id)
         self._record_consumption(task, "waiver", payload["waiver_id"])
         return {"consumed": True, "waiver": consumed}
 
@@ -653,7 +660,7 @@ class Daemon:
         receipt = self.approvals.consume_receipt(
             receipt_id=payload["receipt_id"], task_id=payload["task_id"],
             plan_revision=payload["plan_revision"], plan_digest=payload["plan_digest"],
-            approval_request_id=payload["approval_request_id"], actor_uid=peer.uid,
+            approval_request_id=payload["approval_request_id"], actor_uid=peer.actor_id,
         )
         self._record_consumption(task, "receipt", payload["receipt_id"])
         return {"consumed": True, "receipt": receipt}
@@ -684,13 +691,8 @@ class Daemon:
         return task, binding
 
     def _execution_apply(self, payload):
-        import fcntl
-        fd=os.open(self.paths.workspace_lock,os.O_CREAT|os.O_RDWR|getattr(os,'O_NOFOLLOW',0),0o600)
-        try:
-            fcntl.flock(fd,fcntl.LOCK_EX)
+        with _host_platform().workspace_lock(self.paths):
             return self._execution_apply_locked(payload)
-        finally:
-            fcntl.flock(fd,fcntl.LOCK_UN); os.close(fd)
 
     def _execution_apply_locked(self, payload):
         task, binding = self._require_execution_binding(payload)
@@ -730,7 +732,7 @@ class Daemon:
         try: permit_id=self.permits.reserve(task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),workspace=task.plan.workspace_identity.canonical_path,operation=operation,digest=digest,budget=budget,expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"),now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
         except PermitLedgerError as exc: raise PermissionError(str(exc)) from exc
         try:
-            secret=_read_owned(self.paths.daemon_private_key, owner=os.geteuid(), group=os.getegid(), mode=0o600, length=32)
+            secret=_read_owned(self.paths.daemon_private_key, owner=current_uid(), group=current_gid(), mode=0o600, length=32)
             fields={"schema_version":1,"signature_algorithm":"Ed25519","permit_id":permit_id,"authorization_id":permit_id,
                 "task_id":str(task.task_id),"plan_revision":int(task.revision),"plan_digest":str(task.plan_digest),
                 "operation_kind":"write","target":target,"argument_digest":digest,
@@ -739,39 +741,11 @@ class Daemon:
                 "policy_version":self.config.policy.policy_version,"issued_at":now.strftime("%Y-%m-%dT%H:%M:%SZ"),"expires_at":expires.strftime("%Y-%m-%dT%H:%M:%SZ"),"nonce":uuid4().hex}
             signed=sign_execution_permit(fields,secret)
             marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
-            request={"permit":signed.canonical_payload.hex(),"signature":signed.signature.hex(),"target":target,"content":payload["content"],"cancellation_marker":str(marker)}
             self.operations.mark_in_flight(str(task.task_id),'execution.apply')
-            conn=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); conn.settimeout(2.0)
-            try:
-                conn.connect(str(self.paths.worker_socket))
-                if not hasattr(socket,"SO_PEERCRED"): raise PermissionError("worker peer authentication unavailable")
-                _, worker_uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
-                try: expected_worker_uid = __import__("pwd").getpwnam("engineering-gate-worker").pw_uid
-                except KeyError: raise PermissionError("execution worker identity is not provisioned")
-                if worker_uid != expected_worker_uid: raise PermissionError("execution worker peer UID mismatch")
-                deadline=time.monotonic()+2.0
-                body=json.dumps(request,separators=(",",":" )).encode(); conn.sendall(struct.pack("!I",len(body))+body)
-                def recv_worker(size):
-                    chunks=[]
-                    while size:
-                        left=deadline-time.monotonic()
-                        if left<=0: raise TimeoutError("worker deadline exceeded")
-                        conn.settimeout(left); chunk=conn.recv(size)
-                        if not chunk: raise OSError("worker response truncated")
-                        chunks.append(chunk); size-=len(chunk)
-                    return b"".join(chunks)
-                header=recv_worker(4)
-                size=struct.unpack("!I",header)[0]
-                if size<2 or size>4096: raise ValueError("worker response size invalid")
-                raw=recv_worker(size)
-                def strict_pairs(pairs):
-                    result={}
-                    for key,value in pairs:
-                        if key in result: raise ValueError("duplicate worker response field")
-                        result[key]=value
-                    return result
-                result=json.loads(raw.decode("utf-8",errors="strict"), object_pairs_hook=strict_pairs)
-            finally: conn.close()
+            result=_host_platform().dispatch_execution(
+                self.paths, permit_id=permit_id, permit=signed.canonical_payload.hex(),
+                signature=signed.signature.hex(), target=target, content=payload["content"],
+                cancellation_marker=str(marker), authority_private_key=secret, timeout=2.0)
             if type(result) is not dict or set(result)!={"ok","digest","uncertain"} or type(result["uncertain"]) is not bool:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="malformed worker response")
                 raise PermissionError("worker response malformed; outcome uncertain")
@@ -794,28 +768,16 @@ class Daemon:
             if frozen_ready and all_writes_done:
                 frozen, old_snapshot, _ = self.verification.get(str(task.task_id), int(task.revision), str(task.plan_digest))
                 if old_snapshot is None:
-                    from engineering_gate_verification.snapshot import create_snapshot, verify_snapshot
                     from engineering_gate_verification.frozen import digest_file
                     for test in frozen["required_tests"]:
                         for name, expected in test["test_file_digests"]:
                             test_path = Path(task.plan.workspace_root) / name
                             if not test_path.is_file() or digest_file(test_path) != expected:
                                 raise PermissionError("acceptance test changed since freeze")
-                    from .paths import validate_no_symlink_path
-                    validate_no_symlink_path(self.paths.snapshots, allow_missing=False)
-                    verifier_group=__import__('grp').getgrnam('engineering-gate').gr_gid
-                    validate_owned_dir(self.paths.snapshots,uid=os.geteuid(),gid=verifier_group,mode=0o750,label='snapshot directory')
-                    snapshot=create_snapshot(task.plan.workspace_root,self.paths.snapshots)
-                    try:
-                        verifier=__import__('pwd').getpwnam('engineering-gate-verifier')
-                        for item in [Path(snapshot['path']),*Path(snapshot['path']).rglob('*')]:
-                            os.chown(item,-1,verifier.pw_gid,follow_symlinks=False)
-                            os.chmod(item,0o550 if item.is_dir() else (0o550 if item.stat().st_mode&0o111 else 0o440))
-                        os.chown(self.paths.snapshots,os.geteuid(),verifier.pw_gid); os.chmod(self.paths.snapshots,0o750)
-                    except KeyError: pass
+                    snapshot=_host_platform().create_verification_snapshot(self.paths, task.plan.workspace_root)
                     from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
                     tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
-                    tree=verify_snapshot(snapshot)
+                    tree=_host_platform().verify_snapshot(snapshot)
                     body={'task_id':str(task.task_id),'plan_revision':int(task.revision),'plan_digest':str(task.plan_digest),'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
                     manifest=VerificationManifest(**body,digest=_hash({'task_id':body['task_id'],'plan_revision':body['plan_revision'],'plan_digest':body['plan_digest'],'snapshot_id':body['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in body['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in body['bundle_files']],'bundle_digest':body['bundle_digest']}))
                     self.verification.bind_snapshot(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot,manifest.payload() | {'digest':manifest.digest})
@@ -850,7 +812,8 @@ class Daemon:
             raise PermissionError(str(exc)) from exc
 
     def _dispatch_request(self, peer, request_id, operation, payload):
-        role = self.config.role_for_uid(peer.uid)
+        actor_id = getattr(peer, "actor_id", peer.uid)
+        role = self.config.role_for_actor(actor_id)
         if role is None:
             raise PermissionError("peer UID is not an authorized daemon role")
         if operation not in ROLE_PERMISSIONS.get(role, frozenset()):
@@ -864,15 +827,15 @@ class Daemon:
             task=self.store.load(payload['task_id'])
             if payload['owner_uid'] not in self.config.builder_uids:
                 raise PermissionError('owner UID is not a configured builder')
-            self.operations.assign_builder_owner(str(task.task_id),payload['owner_uid'],authority_uid=peer.uid)
-            return {'task_id':str(task.task_id),'owner_uid':payload['owner_uid'],'authority_uid':peer.uid}
+            self.operations.assign_builder_owner(str(task.task_id),payload['owner_uid'],authority_uid=actor_id)
+            return {'task_id':str(task.task_id),'owner_uid':payload['owner_uid'],'authority_uid':actor_id}
         # Ownership comes from a trusted approver assignment, never from payload
         # or first-builder use. Approvers retain independent permissions.
         if role == 'builder' and operation not in ('health', 'approval.pending'):
             task_id=payload.get('task_id')
             if task_id:
                 task=self.store.load(task_id)
-                self.operations.require_builder_owner(str(task.task_id),peer.uid)
+                self.operations.require_builder_owner(str(task.task_id),actor_id)
         if operation not in ("health", "approval.pending", "task.status", "operations.status", "operations.cancel", "operations.attest_escalation"):
             task_id=payload.get('task_id')
             if task_id:
@@ -881,17 +844,17 @@ class Daemon:
                 risk=self._current_risk(task)
                 self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),risk,self.config.operations_policy.budget_for(risk))
                 self.operations.check_or_deny(str(task.task_id),operation,(int(payload.get('plan_revision',task.revision)),str(payload.get('plan_digest',task.plan_digest))))
-                self.operations.record_telemetry(str(task.task_id),operation,{'actor_uid':peer.uid})
+                self.operations.record_telemetry(str(task.task_id),operation,{'actor_uid':actor_id})
         if operation == 'operations.status': return self.operations.state(payload['task_id']) | {'telemetry':self.operations.telemetry(payload['task_id']),'billing_reconciliation':self.operations.billing_reconciliation(payload['task_id'])}
         if operation == 'operations.cancel':
             task=self.store.load(payload['task_id']);
             if int(task.revision)!=payload['plan_revision'] or str(task.plan_digest)!=payload['plan_digest']: raise PermissionError('cancellation binding is stale')
             self.operations.ensure_task(str(task.task_id),int(task.revision),str(task.plan_digest),self._current_risk(task),self.config.operations_policy.budget_for(self._current_risk(task)))
-            self.operations.request_cancel(str(task.task_id),f'uid:{peer.uid}',payload['reason'])
+            self.operations.request_cancel(str(task.task_id),f'actor:{actor_id}',payload['reason'])
             from engineering_gate_core.cancellation import build_cancellation_payload, write_cancellation_marker
             marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
-            payload=build_cancellation_payload(str(task.task_id),int(task.revision),str(task.plan_digest),peer.uid,payload['reason'])
-            secret=_read_owned(self.paths.daemon_private_key,owner=os.geteuid(),group=os.getegid(),mode=0o600,length=32)
+            payload=build_cancellation_payload(str(task.task_id),int(task.revision),str(task.plan_digest),actor_id,payload['reason'])
+            secret=_read_owned(self.paths.daemon_private_key,owner=current_uid(),group=current_gid(),mode=0o600,length=32)
             try:
                 write_cancellation_marker(marker,payload,secret)
             except FileExistsError:
@@ -978,44 +941,41 @@ class Daemon:
         if task.state is not TaskState.IMPLEMENTING or task.revision!=payload['plan_revision'] or task.plan_digest!=payload['plan_digest']: raise PermissionError('verification task binding is stale')
         frozen,snapshot,bound=self.verification.get(payload['task_id'],payload['plan_revision'],payload['plan_digest'])
         if snapshot is None: raise PermissionError('daemon snapshot missing')
-        from engineering_gate_verification.snapshot import verify_snapshot
         from engineering_gate_verification.manifest import RequiredTest, VerificationManifest, _hash
-        from engineering_gate_verification.supervisor import VerificationSupervisor, validate_observations
         tests=tuple(RequiredTest(t['test_id'],tuple(t['criterion_ids']),tuple(t['argv']),t['timeout_seconds'],t['output_cap_bytes'],tuple(tuple(x) for x in t['test_file_digests']),t['adapter'],tuple(t['required_test_ids'])) for t in frozen['required_tests'])
         for t in tests:
             for name,digest in t.test_file_digests:
                 p=Path(snapshot['path'])/name
                 from engineering_gate_verification.frozen import digest_file
                 if not p.is_file() or digest_file(p)!=digest: raise PermissionError('acceptance test changed since freeze')
-        tree=verify_snapshot(snapshot)
+        tree=_host_platform().verify_snapshot(snapshot)
         base={'task_id':frozen['task_id'],'plan_revision':frozen['plan_revision'],'plan_digest':frozen['plan_digest'],'snapshot_id':snapshot['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':tuple(tuple(x) for x in frozen['acceptance_criteria']),'required_tests':tests,'bundle_files':tuple(tuple(x) for x in frozen['bundle_files']),'bundle_digest':frozen['bundle_digest']}
         manifest=VerificationManifest(**base,digest=_hash({'task_id':base['task_id'],'plan_revision':base['plan_revision'],'plan_digest':base['plan_digest'],'snapshot_id':base['snapshot_id'],'snapshot_tree_digest':tree,'acceptance_criteria':[list(x) for x in base['acceptance_criteria']],'required_tests':[{'test_id':t.test_id,'criterion_ids':list(t.criterion_ids),'argv':list(t.argv),'timeout_seconds':t.timeout_seconds,'output_cap_bytes':t.output_cap_bytes,'test_file_digests':[list(x) for x in t.test_file_digests],'adapter':t.adapter,'required_test_ids':list(t.required_test_ids)} for t in tests],'bundle_files':[list(x) for x in base['bundle_files']],'bundle_digest':base['bundle_digest']}))
         if bound and bound.get('digest') != manifest.digest: raise PermissionError('stale manifest binding')
-        uid=__import__('pwd').getpwnam('engineering-gate-verifier').pw_uid
-        supervisor=VerificationSupervisor(self.paths.verifier_socket,expected_worker_uid=uid)
         try:
-            from engineering_gate_verification.supervisor import dispatch
             output=self.paths.runtime/'verification-result.json'
-            observed=dispatch(self.paths.verifier_socket,manifest,snapshot['path'],output,expected_worker_uid=uid,cancellation_marker=str(self.paths.worker_socket_dir/('cancel-'+str(task.task_id))),cancellation_public_key=str(self.paths.worker_socket_dir/'daemon-authorization.pub'))
-            report=validate_observations(manifest,snapshot['path'],observed)
+            report=_host_platform().dispatch_verification(
+                self.paths, manifest, snapshot['path'], output, timeout=120,
+                cancellation_marker=str(self.paths.worker_socket_dir/('cancel-'+str(task.task_id))),
+                cancellation_public_key=str(self.paths.worker_socket_dir/'daemon-authorization.pub'))
             evidence=[]
             from engineering_gate_core.models import _issue_observed_evidence, _ISSUER as _OBSERVED_EVIDENCE_ISSUER
-            for result in report.observations:
+            for result in report['observations']:
                 test=next((t for t in tests if t.test_id==result.get('test_id')),None)
                 if test is None: continue
                 for criterion in test.criterion_ids:
                     now=_utcnow().isoformat()
                     evidence.append(_issue_observed_evidence(_OBSERVED_EVIDENCE_ISSUER,task_id=task.task_id,plan_revision=int(task.revision),plan_digest=str(task.plan_digest),criterion_id=criterion,argv=test.argv,workspace_identity=task.plan.workspace_identity,started_at=result.get('started_at',now),completed_at=result.get('completed_at',now),exit_code=result.get('exit_code') if type(result.get('exit_code')) is int else 125,stdout_digest=result.get('stdout_digest','0'*64),stderr_digest=result.get('stderr_digest','0'*64),output_summary=result.get('summary','')[:512],timed_out=bool(result.get('timed_out')),execution_id=manifest.digest))
-            accepted=report.accepted and len(evidence)==sum(len(t.criterion_ids) for t in tests)
-            payload=json.dumps({'reason':report.reason,'criteria':report.criteria,'observations':report.observations},default=str,sort_keys=True)
+            accepted=report['accepted'] and len(evidence)==sum(len(t.criterion_ids) for t in tests)
+            payload=json.dumps({'reason':report['reason'],'criteria':report['criteria'],'observations':report['observations']},default=str,sort_keys=True)
             self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],manifest.digest,int(accepted),payload)
             if accepted: self.store._record_gate_verification(task.task_id,expected_revision=int(task.revision),expected_plan_digest=str(task.plan_digest),observations=tuple(evidence))
-            return {'accepted':accepted,'manifest_digest':manifest.digest,'snapshot_id':snapshot['snapshot_id'],'reason':report.reason}
+            return {'accepted':accepted,'manifest_digest':manifest.digest,'snapshot_id':snapshot['snapshot_id'],'reason':report['reason']}
         except Exception as exc:
             self.verification.record(str(task.task_id),int(task.revision),str(task.plan_digest),snapshot['snapshot_id'],'',0,json.dumps({'reason':type(exc).__name__},sort_keys=True))
             raise
 
-    def run(self):
+    def run(self, *, stop_event=None, ready_callback=None):
         require_service_identity()
         with daemon_lock(self.paths):
             # Lock acquired before any initialization, migration, recovery or state mutation.
@@ -1029,14 +989,37 @@ class Daemon:
             }
             if runtime["pid_start_ticks"] is None:
                 raise RuntimeError("unable to determine daemon process start time")
-            server = IpcServer(self.paths, self._dispatch_request)
+            from engineering_gate_platform import current_platform
+            from engineering_gate_platform.authority import PlatformUnavailable
+            platform = current_platform()
+            allowed_identities = [platform.current_identity()]
+            for actor_id in (self.config.approver_uids | self.config.builder_uids | self.config.oversight_uids):
+                try:
+                    mapped = platform.identity_from_actor(actor_id)
+                except (TypeError, ValueError, PlatformUnavailable) as exc:
+                    raise RuntimeError("configured daemon actor cannot be mapped to a platform identity") from exc
+                if mapped not in allowed_identities:
+                    allowed_identities.append(mapped)
+            server = IpcServer(self.paths, self._dispatch_request, platform=platform,
+                               allowed_identities=tuple(allowed_identities))
             server.start()
             _write_runtime(self.paths.runtime_json, runtime)
+            if ready_callback is not None:
+                ready_callback()
             previous = {}
-            for sig in (signal.SIGTERM, signal.SIGINT):
-                previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
+            if stop_event is None:
+                for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGINT", None)):
+                    if sig is None:
+                        continue
+                    if os.name == "nt":
+                        try:
+                            previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
+                        except (AttributeError, ValueError):
+                            continue
+                    else:
+                        previous[sig] = signal.signal(sig, lambda *_: setattr(self, "_stop", True))
             try:
-                while not self._stop:
+                while not self._stop and not (stop_event is not None and stop_event.is_set()):
                     server.poll(0.1)
             finally:
                 for sig, handler in previous.items():

@@ -1,0 +1,33 @@
+name: W3 Windows Verification Proof
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - w3-native-verification
+
+permissions:
+  contents: read
+
+jobs:
+  native-windows-w3:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Windows proof dependencies
+        run: python -m pip install --upgrade pip pywin32 cryptography
+      - name: Run W3 verification-worker proof
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path evidence/windows-w3 | Out-Null
+          python scripts/windows_w3_verification_proof.py --output evidence/windows-w3/native-proof-github-actions.json
+      - name: Upload raw proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: w3-native-proof
+          path: evidence/windows-w3/native-proof-github-actions.json
+          if-no-files-found: warn
