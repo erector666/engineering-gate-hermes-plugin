@@ -1,0 +1,87 @@
+{"i": 0, "elapsed": 9.529421883169562, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "bcdbcd7fe67b7e3d945045c1a42054b12958223a728fcfb01c7eece2fd9f0b7e", "permit_id": "439ead3cb20343d39346c1ef6cc9bb45"}, "error": null, "ok": true, "request_id": "b79717322eca4348bb40e1640e888782", "version": 1}}, "worker_poll": null, "content": "value-0"}
+{"i": 1, "elapsed": 9.481798402033746, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "eff9eb68b7eaa494bc421f36109b0c996249389c6926dd47c8ccd5bfb9067c3e", "permit_id": "79902f225b2d4b3eb0b393833e18a6a2"}, "error": null, "ok": true, "request_id": "f2fdb087f9b646599acb1506b60e8e19", "version": 1}}, "worker_poll": null, "content": "value-1"}
+{"i": 2, "elapsed": 9.937041224911809, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "50d8aa76c5b9dd3c1c41abade6b1a68272d55cd3a05c7eb1cf78d57d232f720a", "permit_id": "c7f4c2bf20d844fe87294e03aaea7af2"}, "error": null, "ok": true, "request_id": "48cb8d421133435786ab325adddaecef", "version": 1}}, "worker_poll": null, "content": "value-2"}
+{"i": 3, "elapsed": 5.879360526800156, "response": {"threw": false, "response": {"code": "forbidden", "data": null, "error": "worker outcome uncertain; operation cannot be retried", "ok": false, "request_id": "0425ea8b5a1c492086c8fb24108a6634", "version": 1}}, "worker_poll": null, "content": "value-3"}
+{
+  "runs": [
+    {
+      "i": 0,
+      "elapsed": 9.529421883169562,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "bcdbcd7fe67b7e3d945045c1a42054b12958223a728fcfb01c7eece2fd9f0b7e",
+            "permit_id": "439ead3cb20343d39346c1ef6cc9bb45"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "b79717322eca4348bb40e1640e888782",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "value-0"
+    },
+    {
+      "i": 1,
+      "elapsed": 9.481798402033746,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "eff9eb68b7eaa494bc421f36109b0c996249389c6926dd47c8ccd5bfb9067c3e",
+            "permit_id": "79902f225b2d4b3eb0b393833e18a6a2"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "f2fdb087f9b646599acb1506b60e8e19",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "value-1"
+    },
+    {
+      "i": 2,
+      "elapsed": 9.937041224911809,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "50d8aa76c5b9dd3c1c41abade6b1a68272d55cd3a05c7eb1cf78d57d232f720a",
+            "permit_id": "c7f4c2bf20d844fe87294e03aaea7af2"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "48cb8d421133435786ab325adddaecef",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "value-2"
+    },
+    {
+      "i": 3,
+      "elapsed": 5.879360526800156,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "forbidden",
+          "data": null,
+          "error": "worker outcome uncertain; operation cannot be retried",
+          "ok": false,
+          "request_id": "0425ea8b5a1c492086c8fb24108a6634",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "value-3"
+    }
+  ],
+  "worker_returncode": null,
+  "daemon_returncode": null
+}

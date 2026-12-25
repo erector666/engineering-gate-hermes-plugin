@@ -272,7 +272,7 @@ class WindowsAuthorityPlatform:
             raise PermissionError("execution worker identity is not valid") from exc
 
     def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
-                           cancellation_marker, authority_private_key, timeout=2.0):
+                           cancellation_marker, authority_private_key, timeout=10.0):
         import secrets
         from engineering_gate_windows.windows_ipc import PipeServer, authenticate_client, recv_json, send_json
         from engineering_gate_windows.ipc_protocol import (

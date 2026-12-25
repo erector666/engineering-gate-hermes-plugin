@@ -742,10 +742,14 @@ class Daemon:
             signed=sign_execution_permit(fields,secret)
             marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
             self.operations.mark_in_flight(str(task.task_id),'execution.apply')
+            # Durable worker work includes directory fsync and replay-ledger
+            # commit; under I/O contention that exceeded the old 2s deadline.
+            # Keep the bound below the 15s IPC client deadline so callers get a
+            # definitive result instead of an abandoned committed write.
             result=_host_platform().dispatch_execution(
                 self.paths, permit_id=permit_id, permit=signed.canonical_payload.hex(),
                 signature=signed.signature.hex(), target=target, content=payload["content"],
-                cancellation_marker=str(marker), authority_private_key=secret, timeout=2.0)
+                cancellation_marker=str(marker), authority_private_key=secret, timeout=10.0)
             if type(result) is not dict or set(result)!={"ok","digest","uncertain"} or type(result["uncertain"]) is not bool:
                 self.permits.finish(permit_id,"CONSUMED_UNCERTAIN",at=_utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),detail="malformed worker response")
                 raise PermissionError("worker response malformed; outcome uncertain")

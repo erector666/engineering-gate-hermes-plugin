@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.15, pytest-9.0.3, pluggy-1.6.0 -- /root/.hermes/hermes-agent/venv/bin/python
+cachedir: .pytest_cache
+rootdir: /root/engineering-gate-hermes-plugin-v5
+plugins: anyio-4.15.1
+collecting ... collected 1 item
+
+tests/test_execution_dispatch_timeout.py::test_dispatch_execution_waits_for_durable_worker_response_beyond_old_two_second_deadline PASSED [100%]
+
+============================== 1 passed in 2.65s ===============================

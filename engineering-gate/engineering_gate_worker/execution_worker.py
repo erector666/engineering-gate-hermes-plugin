@@ -139,7 +139,13 @@ def serve(socket_path, public_key_path, workspace, *, allowed_daemon_uid=None, r
                 if marker is not None and (type(marker)is not str or not marker.startswith(str(path.parent)+"/")): raise ValueError('cancellation marker path invalid')
                 result=apply_write(permit=req["permit"],signature=req["signature"],public_key=key,workspace=workspace,target=req["target"],content=req["content"],replay_ledger=replay,cancellation_marker=marker)
             except Exception as exc: result={"ok":False,"digest":"","uncertain":False}
-            out=json.dumps(result,separators=(",",":" )).encode(); conn.sendall(struct.pack("!I",len(out))+out)
+            out=json.dumps(result,separators=(",",":" )).encode()
+            try:
+                conn.sendall(struct.pack("!I",len(out))+out)
+            except OSError:
+                # Daemon closed a timed-out connection after commit; leave the
+                # outcome uncertain and keep serving future requests.
+                pass
 
 def main(argv=None):
     import argparse

@@ -1,0 +1,109 @@
+{"i": 0, "elapsed": 8.917262804228812, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "55133ace1b4312a09aaad99786d265d7561ed088433bcea19af3648137703f02", "permit_id": "92e38fc6a12b45cd9dbc90ddaea8e523"}, "error": null, "ok": true, "request_id": "155c6a1279754675821ee980dd21e94f", "version": 1}}, "worker_poll": null, "content": "moderate-0"}
+{"i": 1, "elapsed": 5.892165082041174, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "b3dd5d0054e36fe13c30d33f8bc945219d7efe01b3cce41040acfe2358ed16bf", "permit_id": "b55cb7df823f4805b6fbe47bd9b6ec09"}, "error": null, "ok": true, "request_id": "a5d17c665fc44707bcda3427ddf75a5f", "version": 1}}, "worker_poll": null, "content": "moderate-1"}
+{"i": 2, "elapsed": 5.284829790703952, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "83b1f9f67cebeeda54b93e5b1e045a5c802d915eb3e8ebf689a197cdbe3771fa", "permit_id": "0d484510645c4ebaa02463dc90dbded2"}, "error": null, "ok": true, "request_id": "69b57cf9b48e4be8b38fb3c218c6caf5", "version": 1}}, "worker_poll": null, "content": "moderate-2"}
+{"i": 3, "elapsed": 2.7782389279454947, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "ff00cbd8033a0c324a0a2b5240e9fcd96b45d72674b2768af2b7c7ce82f37161", "permit_id": "53df6940e6a947ca9b6b48cba93ac720"}, "error": null, "ok": true, "request_id": "51eeb27e53bb4a40a9e5f434ce0ccef1", "version": 1}}, "worker_poll": null, "content": "moderate-3"}
+{"i": 4, "elapsed": 3.2983000250533223, "response": {"threw": false, "response": {"code": "ok", "data": {"artifact_digest": "30e1d70aad07b8cec03a4a4833d0d2341bca19b8d815cf1b44488c66df7cbdb6", "permit_id": "42b47d7a021843e89031bce893f7486a"}, "error": null, "ok": true, "request_id": "d5e674b893724b67aa3d890a00b098be", "version": 1}}, "worker_poll": null, "content": "moderate-4"}
+{
+  "runs": [
+    {
+      "i": 0,
+      "elapsed": 8.917262804228812,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "55133ace1b4312a09aaad99786d265d7561ed088433bcea19af3648137703f02",
+            "permit_id": "92e38fc6a12b45cd9dbc90ddaea8e523"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "155c6a1279754675821ee980dd21e94f",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "moderate-0"
+    },
+    {
+      "i": 1,
+      "elapsed": 5.892165082041174,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "b3dd5d0054e36fe13c30d33f8bc945219d7efe01b3cce41040acfe2358ed16bf",
+            "permit_id": "b55cb7df823f4805b6fbe47bd9b6ec09"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "a5d17c665fc44707bcda3427ddf75a5f",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "moderate-1"
+    },
+    {
+      "i": 2,
+      "elapsed": 5.284829790703952,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "83b1f9f67cebeeda54b93e5b1e045a5c802d915eb3e8ebf689a197cdbe3771fa",
+            "permit_id": "0d484510645c4ebaa02463dc90dbded2"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "69b57cf9b48e4be8b38fb3c218c6caf5",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "moderate-2"
+    },
+    {
+      "i": 3,
+      "elapsed": 2.7782389279454947,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "ff00cbd8033a0c324a0a2b5240e9fcd96b45d72674b2768af2b7c7ce82f37161",
+            "permit_id": "53df6940e6a947ca9b6b48cba93ac720"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "51eeb27e53bb4a40a9e5f434ce0ccef1",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "moderate-3"
+    },
+    {
+      "i": 4,
+      "elapsed": 3.2983000250533223,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "ok",
+          "data": {
+            "artifact_digest": "30e1d70aad07b8cec03a4a4833d0d2341bca19b8d815cf1b44488c66df7cbdb6",
+            "permit_id": "42b47d7a021843e89031bce893f7486a"
+          },
+          "error": null,
+          "ok": true,
+          "request_id": "d5e674b893724b67aa3d890a00b098be",
+          "version": 1
+        }
+      },
+      "worker_poll": null,
+      "content": "moderate-4"
+    }
+  ]
+}

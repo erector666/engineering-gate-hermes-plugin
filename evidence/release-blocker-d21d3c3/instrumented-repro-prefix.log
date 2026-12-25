@@ -1,0 +1,31 @@
+{"i": 0, "elapsed": 8.204218559898436, "response": {"threw": false, "response": {"code": "forbidden", "data": null, "error": "worker outcome uncertain; operation cannot be retried", "ok": false, "request_id": "ea5392c237b84dd99971b70caf718a2b", "version": 1}}, "worker_poll": 1, "content": "inst-0"}
+DEBUGLOG:1798211936.276518 recv request
+1798211936.276565 start
+1798211937.186400 replaced
+1798211937.471471 fsynced_parent
+1798211937.471613 readback_ok
+1798211938.756567 ledger_done returning ok
+1798211938.756623 apply result {'ok': True, 'digest': 'c35a27635f4a549f77dc85e65ea568eddb966b8b0cc56842c4025a7588649f02', 'uncertain': False}
+
+{
+  "runs": [
+    {
+      "i": 0,
+      "elapsed": 8.204218559898436,
+      "response": {
+        "threw": false,
+        "response": {
+          "code": "forbidden",
+          "data": null,
+          "error": "worker outcome uncertain; operation cannot be retried",
+          "ok": false,
+          "request_id": "ea5392c237b84dd99971b70caf718a2b",
+          "version": 1
+        }
+      },
+      "worker_poll": 1,
+      "content": "inst-0"
+    }
+  ],
+  "worker_poll_after": 1
+}

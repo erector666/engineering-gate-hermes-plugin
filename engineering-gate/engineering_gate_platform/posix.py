@@ -92,7 +92,7 @@ class PosixAuthorityPlatform:
         return selectors(list(argv))
 
     def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
-                           cancellation_marker, authority_private_key, timeout=2.0):
+                           cancellation_marker, authority_private_key, timeout=10.0):
         import json, pwd, socket, struct, time
         request = {"permit": permit, "signature": signature, "target": target,
                    "content": content, "cancellation_marker": str(cancellation_marker)}
