@@ -10,13 +10,13 @@
     "verification-worker": "1.0.0"
   },
   "package": {
-    "bytes": 4109581,
+    "bytes": 4112609,
     "path": "engineering-gate-1.0.0-rc.4.tar.gz",
-    "sha256": "a460c17dc38d2b9ff8fc1aa8a4fb46a83980d213de9673b77f7a07693a3cbd3a"
+    "sha256": "60ca97ba63798bfcd0727511a09d29ca0bf716fddf4451f4373cbf34a8042c72"
   },
   "packaging_manifests_sha256": "7ea1e1666dfecfe40d83936943768858cce0797b138ac661960dcfda079042c1",
   "release_version": "1.0.0-rc.4",
   "schema_version": 1,
   "source_dirty": false,
-  "source_sha": "365d6bde2d18f7ae6b7e2e2ea5240ffdb360e7bf"
+  "source_sha": "ee62bda9bf038b38190289c74e5488fb17f68413"
 }
