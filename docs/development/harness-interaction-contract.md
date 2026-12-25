@@ -1,8 +1,10 @@
 # P2 harness-neutral human intervention contract
 
-Status: P2 contract and injectable Hermes delivery/resume hooks implemented on
-`p2-human-interaction`; concrete service wiring and real harness UI validation
-remain.
+Status: implemented on `p2-human-interaction`. Native Hermes approval delivery
+uses the production `GateApprovalService`/sidecar prompt flow and validates the
+exact post-decision task state before resuming. Clarification/blocked remain on
+the trusted daemon approval-CLI fallback by design for v1.0.0; live Telegram UI
+validation in a deployed bot remains an operational acceptance check.
 
 ## Implemented foundation
 
@@ -62,11 +64,15 @@ The broker never creates an approval receipt, permit or governance mutation;
 callbacks only report transport/resumption results and cannot authorize a
 request or change governance state.
 
-## Remaining P2 work
+## Remaining acceptance work
 
-- Hermes clarification/blocked UI beyond trusted fallback.
-- Add daemon clarification operation if required by final UX.
-- Run real Hermes 1.0.3 and Claude Code 2.1.143 intervention tests.
+- No remaining P2 code items on this branch: clarification/blocked intentionally
+  use the trusted fallback command, and approval delivery/resume are wired to
+  the production Gate service.
+- Live Telegram UI smoke on a deployed bot remains an operational acceptance
+  check (not automatable in this disposable test environment).
+- P6 final gate still requires cross-branch integration and explicit release
+  authorization.
 
 ## Claude Code fallback surface (implemented)
 
