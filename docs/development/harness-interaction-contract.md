@@ -31,6 +31,13 @@ remain.
   `native_kinds`, `fallback_command`, and exact `display_fields`. Manifest
   loading rejects unsupported native claims (Hermes only `approval`, Claude
   Code none) so adapter capabilities cannot drift from the contract.
+- `adapters.hermes.intervention.HermesGateApprovalBridge` adapts a task-specific
+  Gate approval binding to the contract delivery callback. It validates exact
+  task/revision/plan-digest binding, starts the existing
+  `GateApprovalService.request` Telegram/sidecar flow in a daemon thread, and
+  returns `delivered` only after the sidecar record confirms the prompt reached
+  the destination chat. It never records an approval or permit and rejects
+  non-approval requests or mismatched bindings.
 
 The broker never creates an approval receipt, permit or governance mutation;
 `approve` is an explicit caller-provided daemon boundary. Delivery and resume
@@ -39,9 +46,8 @@ request or change governance state.
 
 ## Remaining P2 work
 
-- Inject the production Hermes `GateApprovalService`/sidecar prompt flow and
-  task resume callable through the new adapter hooks; verify their exact
-  bindings end to end.
+- Inject production Hermes task resume callable through the new adapter hook
+  and verify end-to-end task continuation after a native decision.
 - Hermes clarification/blocked UI beyond trusted fallback.
 - Add daemon clarification operation if required by final UX.
 - Run real Hermes 1.0.3 and Claude Code 2.1.143 intervention tests.
