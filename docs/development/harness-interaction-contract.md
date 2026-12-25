@@ -27,6 +27,10 @@ remain.
   a mapping; failures do not resolve the broker request. With callbacks unset,
   the original native key and default resume behavior are preserved.
 - `ClaudeCodeInterventionAdapter`: trusted daemon approval CLI fallback.
+- Adapter capability manifests now declare `intervention`:
+  `native_kinds`, `fallback_command`, and exact `display_fields`. Manifest
+  loading rejects unsupported native claims (Hermes only `approval`, Claude
+  Code none) so adapter capabilities cannot drift from the contract.
 
 The broker never creates an approval receipt, permit or governance mutation;
 `approve` is an explicit caller-provided daemon boundary. Delivery and resume

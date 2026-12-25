@@ -1,6 +1,11 @@
 {
   "capabilities": {
     "human_approval_channels": [],
+    "intervention": {
+      "display_fields": [],
+      "fallback_command": true,
+      "native_kinds": []
+    },
     "inference_cancellation": "unsupported",
     "model_escalation": "unsupported",
     "mutation_surfaces": [

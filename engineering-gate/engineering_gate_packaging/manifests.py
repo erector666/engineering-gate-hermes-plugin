@@ -39,6 +39,22 @@ def load_manifests(directory):
             if not isinstance(unsupported,list) or set(surfaces)&set(unsupported): raise ValueError("supported and unsupported mutation claims conflict")
             if not isinstance(item["capabilities"].get("human_approval_channels"),list): raise ValueError("invalid human approval channel declaration")
             if type(item["capabilities"].get("inference_cancellation")) is not str: raise ValueError("invalid inference cancellation declaration")
+            if name in {"hermes-adapter","claude-code-adapter"}:
+                intervention=item["capabilities"].get("intervention")
+                if type(intervention) is not dict or set(intervention) != {"native_kinds","fallback_command","display_fields"}:
+                    raise ValueError("invalid intervention capability declaration")
+                native=intervention["native_kinds"]
+                if type(native) is not list or len(set(native)) != len(native) or any(k not in {"approval","clarification","blocked"} for k in native):
+                    raise ValueError("invalid intervention native kinds")
+                fields=intervention["display_fields"]
+                if type(fields) is not list or len(set(fields)) != len(fields) or any(field not in {"task_id","plan_revision","plan_digest","request_id","expires_at"} for field in fields):
+                    raise ValueError("invalid intervention display fields")
+                if type(intervention["fallback_command"]) is not bool:
+                    raise ValueError("invalid intervention fallback declaration")
+                if name == "hermes-adapter" and native != ["approval"]:
+                    raise ValueError("Hermes adapter intervention claim is unsupported")
+                if name == "claude-code-adapter" and native != []:
+                    raise ValueError("Claude Code adapter intervention claim is unsupported")
             if name == "hermes-adapter" and surfaces != ["write_file"]: raise ValueError("Hermes adapter mutation claim is unsupported")
             if name == "hermes-adapter" and not item["capabilities"]["human_approval_channels"]: raise ValueError("Hermes adapter approval support is missing")
             if name == "claude-code-adapter" and surfaces != ["write_file"]: raise ValueError("Claude Code adapter mutation claim is unsupported")

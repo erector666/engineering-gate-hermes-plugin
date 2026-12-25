@@ -4,6 +4,19 @@
       "terminal",
       "telegram"
     ],
+    "intervention": {
+      "display_fields": [
+        "task_id",
+        "plan_revision",
+        "plan_digest",
+        "request_id",
+        "expires_at"
+      ],
+      "fallback_command": true,
+      "native_kinds": [
+        "approval"
+      ]
+    },
     "inference_cancellation": "supported",
     "model_escalation": "supported",
     "mutation_surfaces": [
