@@ -129,6 +129,7 @@ def _stage_release(prefix, version, manifests):
     release = Path(prefix) / "releases" / version
     release.parent.mkdir(parents=True, exist_ok=True)
     if release.exists(): raise FileExistsError(release)
+    release.mkdir()
     _copy_tree(ROOT / "engineering-gate", release / "engineering-gate")
     _copy_tree(manifests, release / "manifests")
     mf = _manifest(release, version)
