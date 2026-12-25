@@ -44,8 +44,9 @@ remain.
   `make_hermes_intervention_adapter(service, binding_provider, **kwargs)` returns
   a `HermesInterventionAdapter` with the bridge's deliver/resume hooks wired.
   Interaction tests exercise the real `GateApprovalService.request` +
-  `ApprovalSidecar` prompt flow against a fake Telegram bot and verify the task
-  remains `awaiting_approval` with no receipt created by delivery.
+  `ApprovalSidecar` prompt flow against a fake Telegram bot, verify the task
+  remains `awaiting_approval` with no receipt created by delivery, and verify
+  resume against a real approved `StateStore` record.
 - Real Hermes 1.0.3 reference-source lifecycle regression was rerun on this
   branch: **4 passed / 0 failed** (`evidence/p2/hermes-v103-lifecycle.json`).
   This validates the existing approval/execution path; intervention-specific

@@ -256,3 +256,60 @@ def test_real_gate_approval_service_prompt_flow_through_bridge(tmp_path):
     # No receipt, permit or task-state mutation was created by bridge delivery.
     assert store.load(task_id).approval is None
     assert store.load(task_id).state.value == "awaiting_approval"
+
+
+def test_bridge_resume_checks_real_approved_state_store_record(tmp_path):
+    from adapters.hermes.approval import GateApprovalService
+    from engineering_gate_core.models import (
+        AcceptanceCriterion, ApprovalReceipt, ApprovalRequest, Evidence,
+        InspectionEvidenceRef, NormalizedOperation, OperationKind, Plan,
+        PlanReview, RequesterIdentity, ReviewVerdict,
+    )
+    from engineering_gate_core.state_store import StateStore
+    from engineering_gate_core.workflow import Event, capture_workspace_identity, new_task
+    profile_home = tmp_path / "profile"
+    profile_home.mkdir(mode=0o700)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    store = StateStore(profile_home / "engineering-gate-state.sqlite3")
+    task_id = "task-1"
+    store.create(new_task(task_id, "Approve real task", RequesterIdentity("telegram:42")))
+    store.transition(task_id, Event.INSPECTION_RECORDED, InspectionEvidenceRef("i", "ok"))
+    store.transition(task_id, Event.ANALYSIS_RECORDED, Evidence("a", "ok"))
+    identity = capture_workspace_identity(str(workspace))
+    plan = Plan(
+        "Approve real task",
+        (NormalizedOperation(OperationKind.WRITE, "A", "target"),),
+        (AcceptanceCriterion("c1", "task", "write accepted"),), ("verify",),
+        workspace_root=str(workspace), workspace_identity=identity,
+    )
+    store.transition(task_id, Event.PLAN_RECORDED, plan)
+    store.transition(task_id, Event.BLAST_RADIUS_RECORDED, Evidence("b", "one target"))
+    store.transition(task_id, Event.PLAN_REVIEW_PASSED, PlanReview(ReviewVerdict.APPROVED))
+    current = store.load(task_id)
+    store.transition(task_id, Event.APPROVAL_REQUESTED,
+                     ApprovalRequest(task_id, current.revision, current.plan_digest, "approval-1"))
+    current = store.load(task_id)
+    receipt = ApprovalReceipt("approval-1", task_id, current.revision, current.plan_digest,
+                              current.task.requester, True)
+    updated = store.record_approval(task_id, receipt)
+    assert updated.state.value == "approved" and updated.approval.approved is True
+
+    service = FakeGateService(profile_home)
+    bridge = HermesGateApprovalBridge(
+        service,
+        lambda request: {**_binding(str(current.plan_digest)),
+                         "task_id": task_id, "plan_revision": int(current.revision),
+                         "approval_request_id": "approval-1"},
+        poll_interval=0.01,
+        state_store_provider=lambda profile: store,
+    )
+    request = InterventionRequest(
+        request_id="req-real", task_id=task_id, plan_revision=int(current.revision),
+        plan_digest=str(current.plan_digest), kind="approval",
+        prompt="Approve exact task", expires_at=time.time() + 300,
+        fallback_command="engineering-gate approval-cli pending",
+    )
+    decision = HumanDecision("req-real", request.digest(), "human-1", "approve",
+                             decided_at=time.time())
+    assert bridge.resume(request, decision)["task_state"] == "approved"
