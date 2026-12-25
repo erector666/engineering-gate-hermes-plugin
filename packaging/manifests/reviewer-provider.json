@@ -10,7 +10,8 @@
       "mcp",
       "database",
       "deployment"
-    ]
+    ],
+    "supported_operation_types": []
   },
   "compatibility": {
     "daemon_protocol": "1",

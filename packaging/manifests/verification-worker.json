@@ -10,6 +10,9 @@
       "mcp",
       "database",
       "deployment"
+    ],
+    "supported_operation_types": [
+      "restricted_verification_command"
     ]
   },
   "compatibility": {
@@ -20,7 +23,7 @@
   "dependencies": [
     "cryptography>=41"
   ],
-  "entrypoint": "engineering_gate_verification.worker:main",
+  "entrypoint": "engineering_gate_verification.cli:main",
   "protocol_versions": [
     "1"
   ],

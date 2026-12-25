@@ -3,14 +3,16 @@
     "human_approval_channels": [],
     "inference_cancellation": "supported",
     "model_escalation": "supported",
-    "mutation_surfaces": [
-      "local_execution"
-    ],
+    "mutation_surfaces": [],
     "unsupported_surfaces": [
+      "local_execution",
       "remote_api",
       "mcp",
       "database",
       "deployment"
+    ],
+    "supported_operation_types": [
+      "authorized_file_write"
     ]
   },
   "compatibility": {

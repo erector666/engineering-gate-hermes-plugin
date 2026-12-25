@@ -4,7 +4,8 @@
     "inference_cancellation": "supported",
     "model_escalation": "supported",
     "mutation_surfaces": [],
-    "unsupported_surfaces": []
+    "unsupported_surfaces": [],
+    "supported_operation_types": []
   },
   "compatibility": {
     "daemon_protocol": "1",

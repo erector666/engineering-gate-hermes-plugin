@@ -10,7 +10,8 @@
       "mcp",
       "database",
       "deployment"
-    ]
+    ],
+    "supported_operation_types": []
   },
   "compatibility": {
     "daemon_protocol": "1",
@@ -20,7 +21,7 @@
   "dependencies": [
     "cryptography>=41"
   ],
-  "entrypoint": "engineering_gate_verification.supervisor:main",
+  "entrypoint": "engineering_gate_verification.supervisor:dispatch",
   "protocol_versions": [
     "1"
   ],

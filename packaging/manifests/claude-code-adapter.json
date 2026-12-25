@@ -17,6 +17,9 @@
       "mcp",
       "database",
       "deployment"
+    ],
+    "supported_operation_types": [
+      "authorized_file_write"
     ]
   },
   "compatibility": {

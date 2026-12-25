@@ -1,21 +1,51 @@
 {
   "capabilities": {
-    "human_approval_channels": ["trusted_daemon_cli_fallback"],
+    "human_approval_channels": [
+      "trusted_daemon_cli_fallback"
+    ],
     "intervention": {
-      "display_fields": ["task_id", "plan_revision", "plan_digest", "request_id", "expires_at"],
+      "display_fields": [
+        "task_id",
+        "plan_revision",
+        "plan_digest",
+        "request_id",
+        "expires_at"
+      ],
       "fallback_command": true,
       "native_kinds": []
     },
     "inference_cancellation": "unsupported",
     "model_escalation": "unsupported",
-    "mutation_surfaces": ["gate_write_file"],
-    "unsupported_surfaces": ["write_file", "patch", "terminal", "skill_manage", "local_execution", "remote_api", "mcp", "database", "deployment"]
+    "mutation_surfaces": [
+      "gate_write_file"
+    ],
+    "unsupported_surfaces": [
+      "write_file",
+      "patch",
+      "terminal",
+      "skill_manage",
+      "local_execution",
+      "remote_api",
+      "mcp",
+      "database",
+      "deployment"
+    ],
+    "supported_operation_types": [
+      "authorized_file_write"
+    ]
   },
-  "compatibility": {"daemon_protocol": "1", "daemon_version": ">=1.0.0,<2.0.0"},
+  "compatibility": {
+    "daemon_protocol": "1",
+    "daemon_version": ">=1.0.0,<2.0.0"
+  },
   "component": "hermes-adapter",
-  "dependencies": ["cryptography>=41"],
+  "dependencies": [
+    "cryptography>=41"
+  ],
   "entrypoint": "adapters.hermes:register",
-  "protocol_versions": ["1"],
+  "protocol_versions": [
+    "1"
+  ],
   "python": ">=3.11",
   "version": "1.0.0"
 }

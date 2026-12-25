@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"engineering-gate"))
 from engineering_gate_packaging.manifests import load_manifests
 from engineering_gate_packaging.installer import install,uninstall,upgrade,rollback,_owned,_system_apply
 from engineering_gate_packaging.cli import _health
+from engineering_gate_packaging.manifests import EXPECTED_OPERATION_TYPES
 
 ROOT=Path(__file__).resolve().parents[2]
 MAN=ROOT/"packaging/manifests"
@@ -21,6 +22,43 @@ def test_manifests_and_unsupported_claim_rejected(tmp_path):
         if d["component"]=="hermes-adapter": d["compatibility"]["daemon_version"]=">=3.0.0,<4.0.0"
         (incompatible/path.name).write_text(json.dumps(d))
     with pytest.raises(ValueError): load_manifests(incompatible)
+
+def test_manifest_entrypoints_and_operation_types(tmp_path):
+    manifests = load_manifests(MAN)
+    assert set(manifests) == EXPECTED_OPERATION_TYPES.keys()
+    for name, manifest in manifests.items():
+        assert manifest["capabilities"]["supported_operation_types"] == EXPECTED_OPERATION_TYPES[name]
+    assert manifests["verification-worker"]["entrypoint"] == "engineering_gate_verification.cli:main"
+    assert manifests["verification-supervisor"]["entrypoint"] == "engineering_gate_verification.supervisor:dispatch"
+    assert manifests["verification-worker"]["entrypoint"] != manifests["verification-supervisor"]["entrypoint"]
+    assert manifests["execution-worker"]["capabilities"]["mutation_surfaces"] == []
+    assert manifests["verification-worker"]["capabilities"]["mutation_surfaces"] == []
+    assert manifests["hermes-adapter"]["capabilities"]["mutation_surfaces"] == ["gate_write_file"]
+    assert manifests["claude-code-adapter"]["capabilities"]["mutation_surfaces"] == ["write_file"]
+
+@pytest.mark.parametrize("operations", [
+    ["unauthorized_operation"],
+    ["authorized_file_write", "authorized_file_write"],
+    ["restricted_verification_command"],
+])
+def test_manifest_rejects_invalid_operation_types(tmp_path, operations):
+    for path in MAN.glob("*.json"):
+        data = json.loads(path.read_text())
+        if data["component"] == "execution-worker":
+            data["capabilities"]["supported_operation_types"] = operations
+        (tmp_path / path.name).write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="operation"):
+        load_manifests(tmp_path)
+
+@pytest.mark.parametrize("entrypoint", ["missing_package.module:main", "engineering_gate_daemon.cli:missing"])
+def test_manifest_rejects_unresolvable_entrypoint(tmp_path, entrypoint):
+    for path in MAN.glob("*.json"):
+        data = json.loads(path.read_text())
+        if data["component"] == "daemon":
+            data["entrypoint"] = entrypoint
+        (tmp_path / path.name).write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="entrypoint"):
+        load_manifests(tmp_path)
 
 def test_install_upgrade_rollback_uninstall(tmp_path):
     prefix=tmp_path/"prefix"
