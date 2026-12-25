@@ -60,4 +60,3 @@ dashboard state directory and operator registry.
 
 - Add disposable installation smoke test covering optional dashboard units and
   systemd reload/start behavior.
-- Document browser access and token delivery in the unified install guide.

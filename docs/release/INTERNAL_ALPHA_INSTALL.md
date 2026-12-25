@@ -161,6 +161,64 @@ recorded fingerprint for endpoint pin verification. Do not approve an arbitrary
 plan non-interactively; approval is for the exact displayed revision/digest/
 request and requires the authenticated approver UID.
 
+## 4a. Optional read-only dashboard
+
+The dashboard is optional, read-only, and outside the authorization path. It
+uses a dedicated non-login OS identity and an oversight-role socket credential;
+do not reuse the approver or builder identity. Provision the identity once as
+root:
+
+```bash
+groupadd --system engineering-gate-dashboard
+useradd --system --gid engineering-gate-dashboard --home-dir /nonexistent \
+  --shell /usr/sbin/nologin engineering-gate-dashboard
+```
+
+Include that UID in daemon provisioning, for example by passing
+`oversight_uids=[<dashboard-uid>]` to `install(...)` or `upgrade(...)` (the
+packaging CLI accepts repeatable `--oversight-uid <uid>`). The dashboard UID
+must only have the daemon `oversight` role.
+
+Provision the dashboard registry and optional units after the release exists:
+
+```bash
+export EG_DASHBOARD_STATE=/var/lib/engineering-gate-dashboard
+export EG_DASHBOARD_REGISTRY=/etc/engineering-gate/dashboard-operators.json
+PYTHONPATH=engineering-gate:packaging python3 -m engineering_gate_packaging.cli \
+  dashboard-provision --prefix "$EG_PREFIX" --data-dir "$EG_DATA" \
+  --socket-dir "$EG_SOCKET_DIR" --dashboard-state-dir "$EG_DASHBOARD_STATE" \
+  --dashboard-registry "$EG_DASHBOARD_REGISTRY" \
+  --dashboard-user engineering-gate-dashboard \
+  --dashboard-group engineering-gate-dashboard --apply-system
+```
+
+The command validates the dedicated identity, writes a 0600 operator registry
+containing only a SHA-256 token digest, records non-secret metadata in
+`$EG_PREFIX/dashboard-config.json`, and installs the loopback units without
+starting them. It prints the plaintext operator token **once**; store it in the
+operator's password manager/secure channel and never paste it into tickets,
+logs, Git, or documentation. It also reports `dashboard_uid`/`dashboard_gid`.
+Use `--dashboard-host 127.0.0.1` (the default); public binding is refused.
+
+Start the optional units and verify:
+
+```bash
+systemctl start engineering-gate-dashboard-indexer.service \
+  engineering-gate-dashboard-server.service
+PYTHONPATH=engineering-gate:packaging python3 -m engineering_gate_packaging.cli \
+  dashboard-health --dashboard-state-dir "$EG_DASHBOARD_STATE" \
+  --dashboard-registry "$EG_DASHBOARD_REGISTRY"
+```
+
+Open `http://127.0.0.1:8765/` locally and enter the operator token; the browser
+stores it in `sessionStorage` only. From a remote workstation use SSH local
+forwarding (`ssh -L 8765:127.0.0.1:8765 <host>`) rather than exposing the
+dashboard port. The indexer reads projections through the daemon oversight
+socket; `dashboard-health` reports non-zero until a valid read model exists.
+Stopping the dashboard never affects governed work. `upgrade` and successful
+`rollback` regenerate its units for the active release; `uninstall` removes the
+optional units while retaining the dashboard registry and state.
+
 ## 5. Stop, rollback, uninstall and evidence retention
 
 Before stopping, preserve evidence (daemon/unit journal, health JSON, approval
