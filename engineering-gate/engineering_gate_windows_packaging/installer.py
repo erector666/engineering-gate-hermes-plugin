@@ -95,8 +95,9 @@ def verify_release(release):
     actual = set()
     for p in release.rglob("*"):
         st = _no_reparse(p)
-        if stat.S_ISREG(st.st_mode) and p.name != "install-manifest.json":
-            actual.add(p.relative_to(release).as_posix())
+        if stat.S_ISREG(st.st_mode):
+            if p.name != "install-manifest.json":
+                actual.add(p.relative_to(release).as_posix())
         elif not stat.S_ISDIR(st.st_mode):
             raise ValueError(f"special release object: {p}")
     if actual != set(expected):
