@@ -8,6 +8,7 @@ fail-closed fallback semantics for thin adapters.
 from __future__ import annotations
 import hashlib, json, re, time
 from dataclasses import dataclass, field
+from collections.abc import Mapping
 from typing import Callable
 
 KINDS = ("approval", "clarification", "blocked")
@@ -84,18 +85,48 @@ class InterventionAdapter:
     harness_id = "abstract"
     native_kinds = frozenset()
 
+    def __init__(self, deliver: Callable | None = None, resume: Callable | None = None):
+        if deliver is not None and not callable(deliver):
+            raise TypeError("deliver must be callable")
+        if resume is not None and not callable(resume):
+            raise TypeError("resume must be callable")
+        self.deliver_callback = deliver
+        self.resume_callback = resume
+
     def native_supports(self, kind):
         return kind in self.native_kinds
 
     def present(self, request):
         if not self.native_supports(request.kind):
             raise NotImplementedError("native intervention unsupported; use trusted fallback")
-        return {"channel": "native", "key": self.harness_id + ":" + request.request_id}
+        if self.deliver_callback is None:
+            return {"channel": "native", "key": self.harness_id + ":" + request.request_id}
+        try:
+            result = self.deliver_callback(request)
+        except Exception as exc:
+            raise PermissionError("native intervention delivery failed") from exc
+        if not isinstance(result, Mapping) or not result.get("delivered"):
+            raise PermissionError("native intervention delivery was not confirmed")
+        delivery = {"channel": "native", "delivered": True}
+        # Only opaque, bounded references cross this contract boundary.
+        for name in ("reference", "delivery_id", "prompt_message_id"):
+            value = result.get(name)
+            if type(value) is str and value.strip() and len(value) <= 256 and "\x00" not in value:
+                delivery[name] = value
+        return delivery
 
     def fallback(self, request):
         return {"channel": "fallback", "command": request.fallback_command}
 
     def resume(self, request, decision):
+        if self.resume_callback is not None:
+            try:
+                result = self.resume_callback(request, decision)
+            except Exception as exc:
+                raise PermissionError("intervention resume failed") from exc
+            if not isinstance(result, Mapping):
+                raise PermissionError("intervention resume result must be a mapping")
+            return dict(result)
         return {"request_id": request.request_id, "task_id": request.task_id,
                 "resumed": True}
 
@@ -154,8 +185,9 @@ class InterventionBroker:
             if self.approve is not None:
                 self.approve(request, decision)
         self._resolved[request.request_id] = decision
+        resumed = self.adapter.resume(request, decision)
         return {"duplicate": False, "applied": True,
-                "resumed": self.adapter.resume(request, decision)}
+                "resumed": resumed}
 
 
 __all__ = ["InterventionRequest", "HumanDecision", "InterventionAdapter",

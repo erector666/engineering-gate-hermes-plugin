@@ -59,3 +59,91 @@ def test_approval_callback_is_daemon_boundary_and_rejection_does_not_mutate():
     result = broker.decide(request, HumanDecision("reject-1", request.digest(), "human-1", "reject", decided_at=time.time()))
     assert result["applied"] is True
     assert calls == [("reject-1", "reject")]
+
+
+def test_native_delivery_callback_requires_confirmation_and_tracks_only_success():
+    attempts = []
+
+    def deliver(request):
+        attempts.append(request.request_id)
+        if len(attempts) == 1:
+            return {"delivered": False}
+        return {"delivered": True, "prompt_message_id": "tg-message-42", "secret": "drop-me"}
+
+    broker = InterventionBroker(HermesInterventionAdapter(deliver=deliver))
+    request = req()
+    with pytest.raises(PermissionError):
+        broker.present(request)
+    presented = broker.present(request)
+    assert presented["duplicate"] is False
+    assert presented["delivery"] == {
+        "channel": "native", "delivered": True, "prompt_message_id": "tg-message-42"
+    }
+    assert broker.present(request)["duplicate"] is True
+    assert attempts == ["req-1", "req-1"]
+
+
+@pytest.mark.parametrize("deliver", [lambda request: None, lambda request: [],
+                                      lambda request: {"delivered": 0}])
+def test_native_delivery_invalid_result_fails_closed_without_tracking(deliver):
+    broker = InterventionBroker(HermesInterventionAdapter(deliver=deliver))
+    request = req()
+    with pytest.raises(PermissionError):
+        broker.present(request)
+    with pytest.raises(PermissionError):
+        broker.present(request)
+
+
+def test_native_delivery_callback_exception_fails_closed_without_tracking():
+    def deliver(request):
+        raise RuntimeError("transport detail")
+
+    broker = InterventionBroker(HermesInterventionAdapter(deliver=deliver))
+    with pytest.raises(PermissionError, match="delivery"):
+        broker.present(req())
+    with pytest.raises(PermissionError, match="delivery"):
+        broker.present(req())
+
+
+def test_resume_callback_overrides_default_and_must_return_mapping():
+    request = req(kind="blocked", request_id="resume-1")
+    calls = []
+
+    def resume(got_request, decision):
+        calls.append((got_request.request_id, decision.decision))
+        return {"resumed": "queued", "reference": "resume-ref-1"}
+
+    broker = InterventionBroker(HermesInterventionAdapter(resume=resume))
+    result = broker.decide(request, HumanDecision(
+        "resume-1", request.digest(), "human-1", "acknowledge", decided_at=time.time()
+    ))
+    assert result["resumed"] == {"resumed": "queued", "reference": "resume-ref-1"}
+    assert calls == [("resume-1", "acknowledge")]
+
+    resume_attempts = []
+
+    def flaky_resume(request, decision):
+        resume_attempts.append(request.request_id)
+        return None if len(resume_attempts) == 1 else {"resumed": True}
+
+    bad = InterventionBroker(HermesInterventionAdapter(resume=flaky_resume))
+    with pytest.raises(PermissionError, match="mapping"):
+        bad.decide(request, HumanDecision(
+            "resume-1", request.digest(), "human-1", "acknowledge", decided_at=time.time()
+        ))
+    # A failed resume stays fail-closed and cannot re-run a governance callback.
+    assert bad.decide(request, HumanDecision(
+        "resume-1", request.digest(), "human-1", "acknowledge", decided_at=time.time()
+    ))["duplicate"] is True
+    assert resume_attempts == ["resume-1"]
+
+
+def test_resume_callback_exception_fails_closed():
+    request = req(kind="blocked", request_id="resume-error")
+    broker = InterventionBroker(HermesInterventionAdapter(
+        resume=lambda request, decision: (_ for _ in ()).throw(RuntimeError("detail"))
+    ))
+    with pytest.raises(PermissionError, match="resume"):
+        broker.decide(request, HumanDecision(
+            "resume-error", request.digest(), "human-1", "acknowledge", decided_at=time.time()
+        ))

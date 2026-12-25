@@ -1,7 +1,8 @@
 # P2 harness-neutral human intervention contract
 
-Status: initial contract foundation implemented on `p2-human-interaction`;
-adapter wiring and real harness UI validation remain.
+Status: P2 contract and injectable Hermes delivery/resume hooks implemented on
+`p2-human-interaction`; concrete service wiring and real harness UI validation
+remain.
 
 ## Implemented foundation
 
@@ -16,15 +17,27 @@ adapter wiring and real harness UI validation remain.
   expiry/identity/decision validation, optional daemon-bound approve callback,
   resumption result.
 - `HermesInterventionAdapter`: native approval channel; clarification/blocked
-  use trusted fallback in this baseline.
+  use trusted fallback in this baseline. Optional `deliver(request)` and
+  `resume(request, decision)` callbacks let a harness inject its existing
+  `GateApprovalService`/Telegram prompt flow and task-resume path. Native
+  delivery is recorded only when the callback returns a mapping with truthy
+  `delivered`; callback errors or unconfirmed delivery fail closed. Only
+  bounded opaque reference fields (`reference`, `delivery_id`, and
+  `prompt_message_id`) are surfaced. A configured resume callback must return
+  a mapping; failures do not resolve the broker request. With callbacks unset,
+  the original native key and default resume behavior are preserved.
 - `ClaudeCodeInterventionAdapter`: trusted daemon approval CLI fallback.
 
 The broker never creates an approval receipt, permit or governance mutation;
-`approve` is an explicit caller-provided daemon boundary.
+`approve` is an explicit caller-provided daemon boundary. Delivery and resume
+callbacks only report transport/resumption results and cannot authorize a
+request or change governance state.
 
 ## Remaining P2 work
 
-- Wire Hermes adapter to existing `GateApprovalService`/sidecar prompt flow.
+- Inject the production Hermes `GateApprovalService`/sidecar prompt flow and
+  task resume callable through the new adapter hooks; verify their exact
+  bindings end to end.
 - Hermes clarification/blocked UI beyond trusted fallback.
 - Add daemon clarification operation if required by final UX.
 - Run real Hermes 1.0.3 and Claude Code 2.1.143 intervention tests.
