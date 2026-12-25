@@ -2,6 +2,7 @@
 
 - Workflow: `.github/workflows/w5-windows-packaging.yml`
 - Latest GitHub Actions run: `51719523780` (commit `4742e41`, 2026-12-25)
+- Full supported Linux regression at code commit `0b1676d`: **572 passed, 0 failed, 7 skipped**
 - W4 conformance + W1/W2 contracts: `58 passed, 2 skipped`
 - W4 SCM proof: `verified_scm_service`
 - W5 lifecycle proof: `verified_w5_install` (raw file `lifecycle-proof-github-actions.json`)
