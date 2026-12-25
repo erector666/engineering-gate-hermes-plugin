@@ -894,7 +894,7 @@ class StateStoreTests(unittest.TestCase):
             PlanDigest, PlanRevision, ApprovalRequest, ApprovalReceipt, PlanReview, ReviewVerdict)
         from engineering_gate_core.workflow import canonical_plan_digest
         store = StateStore(self.path); store.create(self.record)
-        workspace = self.temp.name
+        workspace = str(Path(self.temp.name).resolve())
         plan = Plan("inspect", (NormalizedOperation(OperationKind.READ, "a"),),
                     (AcceptanceCriterion("c", "ok", "test"),), ("test",), workspace_root=workspace,
                     workspace_identity=__import__("engineering_gate_core.workflow", fromlist=["capture_workspace_identity"]).capture_workspace_identity(workspace))
