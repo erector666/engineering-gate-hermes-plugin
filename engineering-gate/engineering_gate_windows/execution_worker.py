@@ -38,8 +38,14 @@ class Worker:
         if (peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid)!=self.sid or peer.is_appcontainer!=self.expected: return {'ok':False,'error':'unauthorized caller'}
         return self.apply_from_authority(req)
     def apply_from_authority(self,req):
-        from engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
-        from engineering_gate_core.workflow import mutation_argument_digest
+        try:
+            from engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
+        except ImportError:
+            from ..engineering_gate_core.execution_permit import SignedExecutionPermit,verify_execution_permit
+        try:
+            from engineering_gate_core.workflow import mutation_argument_digest
+        except ImportError:
+            from ..engineering_gate_core.workflow import mutation_argument_digest
         if type(req) is not dict or set(req)!={'permit','signature','target','content'} or any(type(req[k]) is not str for k in req): return {'ok':False,'error':'invalid request'}
         try:
             signed=SignedExecutionPermit(bytes.fromhex(req['permit']),bytes.fromhex(req['signature']))

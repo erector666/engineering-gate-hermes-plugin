@@ -6,7 +6,10 @@ import hashlib
 import stat
 
 def _safe_file(path, root):
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     try: relative=path.relative_to(root)
     except ValueError: return False
     current=root
@@ -20,7 +23,10 @@ def _safe_file(path, root):
 
 
 def resolve_bundle(workspace, argv, operation_targets=()):
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     root = Path(workspace).resolve()
     selected = current_platform().unittest_selectors(list(argv))
     files = set()

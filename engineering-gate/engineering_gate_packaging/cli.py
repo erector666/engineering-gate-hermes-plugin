@@ -38,7 +38,10 @@ def _health(data_dir, manifests):
         sock=data.parent/"engineering-gate-run/gate.sock"; sockinfo=sock.lstat() if sock.exists() else None
         checks["socket_permissions"]=sockinfo is not None and stat.S_ISSOCK(sockinfo.st_mode) and (sockinfo.st_uid,sockinfo.st_gid)==(service.pw_uid,group.gr_gid) and stat.S_IMODE(sockinfo.st_mode)==0o660
         if sock.exists():
-            from engineering_gate_daemon.ipc import request
+            try:
+                from engineering_gate_daemon.ipc import request
+            except ImportError:
+                from ..engineering_gate_daemon.ipc import request
             result=request(sock,operation="health",payload={},request_id="packaging-health-"+uuid.uuid4().hex)
             checks["daemon_ipc"]=isinstance(result,dict) and bool(result.get("ok",True))
     except Exception: pass
@@ -46,8 +49,14 @@ def _health(data_dir, manifests):
     return {"ok":not errors,"components":manifest_status,"checks":checks,"read_only_summaries":summaries,"errors":errors}
 
 def migrate_hermes(source, data_dir, *, dry_run=False):
-    from engineering_gate_daemon.paths import DaemonPaths
-    from engineering_gate_daemon.migration import migrate_legacy
+    try:
+        from engineering_gate_daemon.paths import DaemonPaths
+    except ImportError:
+        from ..engineering_gate_daemon.paths import DaemonPaths
+    try:
+        from engineering_gate_daemon.migration import migrate_legacy
+    except ImportError:
+        from ..engineering_gate_daemon.migration import migrate_legacy
     source=Path(source)
     if not source.exists(): raise FileNotFoundError("legacy Hermes state is missing")
     data=Path(data_dir); paths=DaemonPaths(data)
@@ -71,7 +80,10 @@ def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_pat
                         group="engineering-gate-dashboard", host="127.0.0.1", port=8765,
                         unit_prefix="engineering-gate", apply_system=False,
                         systemd_dir="/etc/systemd/system"):
-    from engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units, validate_dashboard_identity
+    try:
+        from engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units, validate_dashboard_identity
+    except ImportError:
+        from ..engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units, validate_dashboard_identity
     from .dashboard import write_dashboard_config
     from .installer import _current, _system_apply
     release=_current(prefix)
@@ -92,7 +104,10 @@ def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_pat
             "dashboard_uid":identity["uid"],"dashboard_gid":identity["gid"]}
 
 def dashboard_health_cli(state_dir, registry_path):
-    from engineering_gate_oversight_service.provision_dashboard import dashboard_health
+    try:
+        from engineering_gate_oversight_service.provision_dashboard import dashboard_health
+    except ImportError:
+        from ..engineering_gate_oversight_service.provision_dashboard import dashboard_health
     return dashboard_health(state_dir,registry_path)
 
 

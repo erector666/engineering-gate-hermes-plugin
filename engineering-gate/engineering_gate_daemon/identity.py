@@ -1,7 +1,10 @@
 """Platform-selected dedicated service identity helpers for the daemon."""
 from __future__ import annotations
 
-from engineering_gate_platform import current_platform
+try:
+    from engineering_gate_platform import current_platform
+except ImportError:
+    from ..engineering_gate_platform import current_platform
 
 SERVICE = "engineering-gate"
 

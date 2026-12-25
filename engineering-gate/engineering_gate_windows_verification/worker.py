@@ -17,7 +17,10 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from engineering_gate_core.cancellation import verify_cancellation_marker
+try:
+    from engineering_gate_core.cancellation import verify_cancellation_marker
+except ImportError:
+    from ..engineering_gate_core.cancellation import verify_cancellation_marker
 from .cancellation import verify_cancellation_marker as verify_windows_cancellation_marker
 from .adapters import selectors
 from .adapters import validate as validate_adapter

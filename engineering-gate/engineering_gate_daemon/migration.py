@@ -7,9 +7,18 @@ from pathlib import Path
 import sqlite3
 from dataclasses import replace
 
-from engineering_gate_core import models
-from engineering_gate_core.state_store import StateStore, _record_from_json, _record_json
-from engineering_gate_core.workflow import canonical_plan_digest
+try:
+    from engineering_gate_core import models
+except ImportError:
+    from ..engineering_gate_core import models
+try:
+    from engineering_gate_core.state_store import StateStore, _record_from_json, _record_json
+except ImportError:
+    from ..engineering_gate_core.state_store import StateStore, _record_from_json, _record_json
+try:
+    from engineering_gate_core.workflow import canonical_plan_digest
+except ImportError:
+    from ..engineering_gate_core.workflow import canonical_plan_digest
 
 from .backup import _backup_state_unlocked, _ensure_backup_dir
 from .paths import current_uid, current_gid, validate_no_symlink_path, validate_owned_file

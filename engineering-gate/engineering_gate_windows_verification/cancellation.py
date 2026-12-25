@@ -8,7 +8,10 @@ import json
 import re
 import stat
 from pathlib import Path
-from engineering_gate_core.cancellation import CancellationError, DOMAIN, FIELDS
+try:
+    from engineering_gate_core.cancellation import CancellationError, DOMAIN, FIELDS
+except ImportError:
+    from ..engineering_gate_core.cancellation import CancellationError, DOMAIN, FIELDS
 
 
 def verify_cancellation_marker(path, public_key, *, task_id, plan_revision, plan_digest):

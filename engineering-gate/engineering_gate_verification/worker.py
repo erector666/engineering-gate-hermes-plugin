@@ -59,7 +59,10 @@ def _stream(proc,cap,deadline,cancellation_marker=None,cancellation_public_key=N
         while sel.get_map() or proc.poll() is None:
             if cancellation_marker and Path(cancellation_marker).exists():
                 if not cancellation_public_key or not expected_binding: raise PermissionError('signed cancellation key and binding required')
-                from engineering_gate_core.cancellation import verify_cancellation_marker
+                try:
+                    from engineering_gate_core.cancellation import verify_cancellation_marker
+                except ImportError:
+                    from ..engineering_gate_core.cancellation import verify_cancellation_marker
                 verify_cancellation_marker(cancellation_marker,cancellation_public_key,
                     task_id=expected_binding['task_id'],plan_revision=expected_binding['plan_revision'],plan_digest=expected_binding['plan_digest'])
                 cancelled=True; break
@@ -116,7 +119,10 @@ def execute_job(job,*,allowed_supervisor_uid,job_timeout_seconds=JOB_TIMEOUT):
         try:
             if marker and Path(marker).exists():
                 if not cancellation_key: raise PermissionError('signed cancellation public key required')
-                from engineering_gate_core.cancellation import verify_cancellation_marker
+                try:
+                    from engineering_gate_core.cancellation import verify_cancellation_marker
+                except ImportError:
+                    from ..engineering_gate_core.cancellation import verify_cancellation_marker
                 verify_cancellation_marker(marker,cancellation_key,task_id=m['task_id'],plan_revision=m['plan_revision'],plan_digest=m['plan_digest'])
                 raise InterruptedError('verification cancelled before test start')
             required={'test_id','criterion_ids','argv','timeout_seconds','output_cap_bytes','test_file_digests','adapter','required_test_ids'}

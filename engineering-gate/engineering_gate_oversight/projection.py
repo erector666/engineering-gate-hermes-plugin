@@ -73,7 +73,10 @@ class OversightProjection:
         return result
 
     def _lifecycle(self, task_id, as_of):
-        from engineering_gate_core.state_store import _record_from_json
+        try:
+            from engineering_gate_core.state_store import _record_from_json
+        except ImportError:
+            from ..engineering_gate_core.state_store import _record_from_json
         with self._connection(self.paths.state) as db: rows=self._rows(db,"SELECT task_id,payload FROM task_state ORDER BY task_id LIMIT ?",(MAX_SOURCE_ROWS+1,))
         out=[]
         for ident,raw in rows:

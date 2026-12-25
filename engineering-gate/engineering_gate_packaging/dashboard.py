@@ -74,7 +74,10 @@ def refresh_dashboard_units(prefix, release, *, systemd_dir, apply_system=False,
     config = read_dashboard_config(prefix)
     if config is None:
         return {"present": False}
-    from engineering_gate_oversight_service.provision_dashboard import dashboard_units
+    try:
+        from engineering_gate_oversight_service.provision_dashboard import dashboard_units
+    except ImportError:
+        from ..engineering_gate_oversight_service.provision_dashboard import dashboard_units
     units = dashboard_units(release, data_dir=config["data_dir"], socket_dir=config["socket_dir"],
                             state_dir=config["state_dir"], registry_path=config["registry_path"],
                             user=config["user"], group=config["group"], host=config["host"],

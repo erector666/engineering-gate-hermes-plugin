@@ -79,7 +79,10 @@ class _WindowsPipeConnection:
                         try: handle.Close()
                         except Exception: pass
         if self._peer is None:
-            from engineering_gate_windows.windows_ipc import authenticate_client
+            try:
+                from engineering_gate_windows.windows_ipc import authenticate_client
+            except ImportError:
+                from ..engineering_gate_windows.windows_ipc import authenticate_client
             self._peer = authenticate_client(self.handle)
         peer = self._peer
         sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
@@ -104,7 +107,10 @@ class _WindowsPipeListener:
         self._thread.start()
 
     def _accept_loop(self):
-        from engineering_gate_windows.windows_ipc import PipeServer
+        try:
+            from engineering_gate_windows.windows_ipc import PipeServer
+        except ImportError:
+            from ..engineering_gate_windows.windows_ipc import PipeServer
         while not self._closed:
             try:
                 handle = PipeServer(self.endpoint, self.sids).accept()
@@ -206,15 +212,24 @@ class WindowsAuthorityPlatform:
         return PlatformIdentity(uid=None, gid=None, sid=sid)
 
     def create_snapshot(self, source_workspace, destination_root):
-        from engineering_gate_windows_verification.snapshot import create_snapshot
+        try:
+            from engineering_gate_windows_verification.snapshot import create_snapshot
+        except ImportError:
+            from ..engineering_gate_windows_verification.snapshot import create_snapshot
         return create_snapshot(source_workspace, destination_root)
 
     def verify_snapshot(self, snapshot):
-        from engineering_gate_windows_verification.snapshot import verify_snapshot
+        try:
+            from engineering_gate_windows_verification.snapshot import verify_snapshot
+        except ImportError:
+            from ..engineering_gate_windows_verification.snapshot import verify_snapshot
         return verify_snapshot(snapshot)
 
     def material_workspace_digest(self, path):
-        from engineering_gate_windows_verification.snapshot import tree_digest
+        try:
+            from engineering_gate_windows_verification.snapshot import tree_digest
+        except ImportError:
+            from ..engineering_gate_windows_verification.snapshot import tree_digest
         return tree_digest(path)
 
     def _configured_verifier_sid(self):
@@ -243,7 +258,10 @@ class WindowsAuthorityPlatform:
             raise PermissionError("failed to grant verification ACL: " + (result.stderr or result.stdout)[-300:])
 
     def create_verification_snapshot(self, paths, source_workspace):
-        from engineering_gate_windows_verification.snapshot import create_snapshot
+        try:
+            from engineering_gate_windows_verification.snapshot import create_snapshot
+        except ImportError:
+            from ..engineering_gate_windows_verification.snapshot import create_snapshot
         snapshots = Path(paths.snapshots)
         if _is_reparse(snapshots):
             raise PermissionError("unsafe snapshot directory")
@@ -259,7 +277,10 @@ class WindowsAuthorityPlatform:
         return snapshot
 
     def unittest_selectors(self, argv):
-        from engineering_gate_windows_verification.adapters import selectors
+        try:
+            from engineering_gate_windows_verification.adapters import selectors
+        except ImportError:
+            from ..engineering_gate_windows_verification.adapters import selectors
         return selectors(list(argv))
 
     def _configured_execution_worker_sid(self):
@@ -274,10 +295,18 @@ class WindowsAuthorityPlatform:
     def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
                            cancellation_marker, authority_private_key, timeout=10.0):
         import secrets
-        from engineering_gate_windows.windows_ipc import PipeServer, authenticate_client, recv_json, send_json
-        from engineering_gate_windows.ipc_protocol import (
-            VERSION, exact, challenge_payload, dispatch_payload, sign as protocol_sign, validate_result,
-        )
+        try:
+            from engineering_gate_windows.windows_ipc import PipeServer, authenticate_client, recv_json, send_json
+        except ImportError:
+            from ..engineering_gate_windows.windows_ipc import PipeServer, authenticate_client, recv_json, send_json
+        try:
+            from engineering_gate_windows.ipc_protocol import (
+                VERSION, exact, challenge_payload, dispatch_payload, sign as protocol_sign, validate_result,
+            )
+        except ImportError:
+            from ..engineering_gate_windows.ipc_protocol import (
+                VERSION, exact, challenge_payload, dispatch_payload, sign as protocol_sign, validate_result,
+            )
         authority_sid = self.current_identity().sid
         if not authority_sid:
             raise PermissionError("authority identity is unavailable")
@@ -316,8 +345,14 @@ class WindowsAuthorityPlatform:
 
     def dispatch_verification(self, paths, manifest, snapshot_path, output_path, *, timeout=120,
                               cancellation_marker=None, cancellation_public_key=None):
-        from engineering_gate_windows_verification.launcher import run_worker_job
-        from engineering_gate_windows_verification.evidence import validate_evidence
+        try:
+            from engineering_gate_windows_verification.launcher import run_worker_job
+        except ImportError:
+            from ..engineering_gate_windows_verification.launcher import run_worker_job
+        try:
+            from engineering_gate_windows_verification.evidence import validate_evidence
+        except ImportError:
+            from ..engineering_gate_windows_verification.evidence import validate_evidence
         controller_sid = self.current_identity().sid
         verifier_sid = self._configured_verifier_sid()
         runtime = os.environ.get("EG_VERIFIER_RUNTIME")
@@ -381,7 +416,10 @@ class WindowsAuthorityPlatform:
         return sid
 
     def current_identity(self):
-        from engineering_gate_windows.windows_ipc import current_identity
+        try:
+            from engineering_gate_windows.windows_ipc import current_identity
+        except ImportError:
+            from ..engineering_gate_windows.windows_ipc import current_identity
         peer = current_identity()
         sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
         return PlatformIdentity(uid=None, gid=None, sid=sid, name=None)
@@ -562,7 +600,10 @@ class WindowsAuthorityPlatform:
         return _WindowsPipeListener(self.endpoint(path), sids)
 
     def listen(self, endpoint, *, allowed_identities):
-        from engineering_gate_windows.windows_ipc import PipeServer
+        try:
+            from engineering_gate_windows.windows_ipc import PipeServer
+        except ImportError:
+            from ..engineering_gate_windows.windows_ipc import PipeServer
         sids = [identity.sid for identity in allowed_identities]
         if not sids:
             raise ValueError("explicit allowed identities required")
@@ -570,7 +611,10 @@ class WindowsAuthorityPlatform:
 
     def connect(self, endpoint, *, timeout=5.0):
         import time
-        from engineering_gate_windows.windows_ipc import PipeClient
+        try:
+            from engineering_gate_windows.windows_ipc import PipeClient
+        except ImportError:
+            from ..engineering_gate_windows.windows_ipc import PipeClient
         deadline = time.monotonic() + timeout
         last = None
         while True:

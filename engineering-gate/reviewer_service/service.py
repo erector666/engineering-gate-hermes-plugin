@@ -5,10 +5,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from engineering_gate_core.models import (AcceptanceCriterion, MutationProposal, NormalizedOperation, OperationKind,
-    Plan, VerificationCommand, WorkspaceIdentity)
-from engineering_gate_core.workflow import canonical_plan_digest, canonical_mutation_proposal_digest, mutation_argument_digest
-from engineering_gate_core.signed_authorization import DOMAIN_PREFIX, canonical_signed_verdict
+try:
+    from engineering_gate_core.models import (AcceptanceCriterion, MutationProposal, NormalizedOperation, OperationKind,
+        Plan, VerificationCommand, WorkspaceIdentity)
+except ImportError:
+    from ..engineering_gate_core.models import (AcceptanceCriterion, MutationProposal, NormalizedOperation, OperationKind,
+        Plan, VerificationCommand, WorkspaceIdentity)
+try:
+    from engineering_gate_core.workflow import canonical_plan_digest, canonical_mutation_proposal_digest, mutation_argument_digest
+except ImportError:
+    from ..engineering_gate_core.workflow import canonical_plan_digest, canonical_mutation_proposal_digest, mutation_argument_digest
+try:
+    from engineering_gate_core.signed_authorization import DOMAIN_PREFIX, canonical_signed_verdict
+except ImportError:
+    from ..engineering_gate_core.signed_authorization import DOMAIN_PREFIX, canonical_signed_verdict
 
 MAX_MESSAGE_BYTES = 65536
 MAX_OUTBOUND_BYTES = MAX_MESSAGE_BYTES * 12 + 8192

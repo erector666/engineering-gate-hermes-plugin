@@ -26,8 +26,14 @@ if mode in ("cleanup", "check"):
  raise SystemExit(0)
 try:
  from engineering_gate_platform.windows import WindowsAuthorityPlatform
- from engineering_gate_daemon.config import config_payload, load_config
- from engineering_gate_daemon.paths import DaemonPaths
+ try:
+     from engineering_gate_daemon.config import config_payload, load_config
+ except ImportError:
+     from ..engineering_gate_daemon.config import config_payload, load_config
+ try:
+     from engineering_gate_daemon.paths import DaemonPaths
+ except ImportError:
+     from ..engineering_gate_daemon.paths import DaemonPaths
  p=WindowsAuthorityPlatform(); ident=p.current_identity()
  if mode in ("provision", "inspect"):
   data=Path(sys.argv[4]); run=Path(sys.argv[5]); approvers=json.loads(sys.argv[6]); builders=json.loads(sys.argv[7]); oversight=json.loads(sys.argv[8]); preserve=sys.argv[9]=="1"
@@ -66,7 +72,10 @@ try:
    result["schema_versions"]=schemas
  elif mode in ("backup", "restore"):
   data=Path(sys.argv[4]); run=Path(sys.argv[5]); paths=DaemonPaths(data,run)
-  from engineering_gate_daemon.backup import backup_state, restore_state
+  try:
+      from engineering_gate_daemon.backup import backup_state, restore_state
+  except ImportError:
+      from ..engineering_gate_daemon.backup import backup_state, restore_state
   if mode=="backup":
    target=backup_state(paths); result.update(ok=True,backup_path=str(target),backup_exists=target.is_file())
   else:

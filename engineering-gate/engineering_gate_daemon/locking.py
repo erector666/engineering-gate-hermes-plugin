@@ -21,7 +21,10 @@ def daemon_lock(paths):
     offline administrative operation fails closed while a daemon is active.
     """
     if os.name == "nt":
-        from engineering_gate_platform import current_platform
+        try:
+            from engineering_gate_platform import current_platform
+        except ImportError:
+            from ..engineering_gate_platform import current_platform
         platform = current_platform()
         identity = platform.current_identity()
         if not paths.data_dir.exists():

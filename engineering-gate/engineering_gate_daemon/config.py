@@ -6,8 +6,14 @@ import json
 import os
 from pathlib import Path
 
-from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy, EscalationPolicy
-from engineering_gate_core.operations_policy import OperationalPolicy, TaskBudget
+try:
+    from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy, EscalationPolicy
+except ImportError:
+    from ..engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy, EscalationPolicy
+try:
+    from engineering_gate_core.operations_policy import OperationalPolicy, TaskBudget
+except ImportError:
+    from ..engineering_gate_core.operations_policy import OperationalPolicy, TaskBudget
 
 from .paths import current_uid, current_gid, validate_owned_file
 from .actor_identity import is_actor_id

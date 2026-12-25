@@ -23,6 +23,7 @@ manager = get_plugin_manager()
 manifests = [m for m in collect_directory_manifests() if m.name == "engineering-gate"]
 assert len(manifests) == 1 and manifests[0].source == "user", [(m.name, m.source, m.path) for m in manifests]
 assert str(manifests[0].path) == os.path.join(home, "plugins", "engineering-gate")
+assert os.path.join(home, "plugins", "engineering-gate") not in sys.path
 manager._load_plugin(manifests[0])
 loaded = manager._plugins["engineering-gate"]
 assert loaded.error is None, loaded.error
@@ -35,7 +36,7 @@ print(json.dumps({"result": result, "dbs": [p for p in os.listdir(home) if p in 
 '''
     env = dict(stack.env)
     env["HERMES_HOME"] = str(home)
-    env["PYTHONPATH"] = os.pathsep.join([str(HERMES_SOURCE), str(stack.repo / "engineering-gate"), os.environ.get("HERMES_TEST_PYTHONPATH", "")])
+    env["PYTHONPATH"] = os.pathsep.join([str(HERMES_SOURCE), os.environ.get("HERMES_TEST_PYTHONPATH", "")])
     env.setdefault("ENGINEERING_GATE_FALLBACK_COMMAND", "engineering-gate approval-cli pending")
     p = subprocess.run([os.environ.get("HERMES_TEST_PYTHON", PYTHON), "-c", code, str(home), call_name,
                         json.dumps(args), str(bypass).lower()], env=env,

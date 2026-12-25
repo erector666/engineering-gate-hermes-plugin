@@ -10,7 +10,10 @@ import stat
 import tempfile
 from datetime import datetime, timezone
 
-from engineering_gate_core.state_store import StateStore, StateStoreError, _record_from_json, _record_json
+try:
+    from engineering_gate_core.state_store import StateStore, StateStoreError, _record_from_json, _record_json
+except ImportError:
+    from ..engineering_gate_core.state_store import StateStore, StateStoreError, _record_from_json, _record_json
 
 from .paths import current_uid, current_gid, validate_no_symlink_path, validate_owned_dir, validate_owned_file
 from .sanitize import sanitize_record

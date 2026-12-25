@@ -6,7 +6,10 @@ from collections import defaultdict, deque
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from engineering_gate_oversight.contract import FILTERS, MAX_LIMIT, MAX_OFFSET
+try:
+    from engineering_gate_oversight.contract import FILTERS, MAX_LIMIT, MAX_OFFSET
+except ImportError:
+    from ..engineering_gate_oversight.contract import FILTERS, MAX_LIMIT, MAX_OFFSET
 from . import VIEWS
 from .operators import allowed, authenticate
 

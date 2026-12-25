@@ -3,7 +3,10 @@ import hashlib, json, os, sqlite3
 from dataclasses import fields, is_dataclass
 from enum import Enum
 from pathlib import Path
-from engineering_gate_core.review_evidence import SignedMilestoneReview
+try:
+    from engineering_gate_core.review_evidence import SignedMilestoneReview
+except ImportError:
+    from ..engineering_gate_core.review_evidence import SignedMilestoneReview
 from .paths import ensure_private_file
 
 class ReviewStore:
@@ -68,7 +71,10 @@ class ReviewStore:
                 if (p.get('task_id'),p.get('plan_revision'),p.get('plan_digest'),p.get('milestone'))!=(task_id,revision,plan_digest,milestone): continue
                 if policy_version is not None and p.get('policy_version')!=policy_version: continue
                 if key_lookup is None: continue
-                from engineering_gate_core.review_evidence import SignedMilestoneReview,verify_signed_milestone_review
+                try:
+                    from engineering_gate_core.review_evidence import SignedMilestoneReview,verify_signed_milestone_review
+                except ImportError:
+                    from ..engineering_gate_core.review_evidence import SignedMilestoneReview,verify_signed_milestone_review
                 key=key_lookup(p.get('key_id'))
                 verified=verify_signed_milestone_review(SignedMilestoneReview(bytes(raw),bytes(row[0])),key,now=now)
                 if (verified.task_id==task_id and verified.plan_revision==revision and verified.plan_digest==plan_digest

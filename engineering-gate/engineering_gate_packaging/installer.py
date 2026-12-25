@@ -116,8 +116,14 @@ def install(prefix,version="1.0.0",*,manifests=None,apply_system=False,_switch=T
         owned={"schema_version":1,"version":version,"state_schemas":SCHEMAS,"files":sorted(entries,key=lambda x:x["path"])}
         (release/"install-manifest.json").write_text(json.dumps(owned,sort_keys=True,indent=2)+"\n"); os.chmod(release/"install-manifest.json",0o644)
         if apply_system:
-            from engineering_gate_daemon.paths import DaemonPaths
-            from engineering_gate_daemon.provision import provision
+            try:
+                from engineering_gate_daemon.paths import DaemonPaths
+            except ImportError:
+                from ..engineering_gate_daemon.paths import DaemonPaths
+            try:
+                from engineering_gate_daemon.provision import provision
+            except ImportError:
+                from ..engineering_gate_daemon.provision import provision
             paths=DaemonPaths(Path(data_dir),Path(socket_dir))
             existing=paths.config.exists() or paths.daemon_private_key.exists()
             provision(paths,approver_uids=approver_uids,builder_uids=builder_uids,oversight_uids=oversight_uids,policy_version=policy_version,required_for=required_for,approval_ttl_seconds=approval_ttl_seconds,preserve_existing=existing)
@@ -183,7 +189,10 @@ def _current(prefix):
 def _wait_health(socket_dir, expected_version, timeout=60):
     # Bounded startup readiness under concurrent host disk/CPU load.
     import time
-    from engineering_gate_daemon.ipc import request
+    try:
+        from engineering_gate_daemon.ipc import request
+    except ImportError:
+        from ..engineering_gate_daemon.ipc import request
     deadline=time.monotonic()+timeout; last=None
     while time.monotonic()<deadline:
         try:
@@ -211,8 +220,14 @@ def upgrade(prefix,version,*,manifests=None,apply_system=False,systemd_dir="/etc
             return subprocess.run(args,check=check,capture_output=True,text=True)
         if apply_system:
             import sys as _sys
-            from engineering_gate_daemon.paths import DaemonPaths
-            from engineering_gate_daemon.provision import provision
+            try:
+                from engineering_gate_daemon.paths import DaemonPaths
+            except ImportError:
+                from ..engineering_gate_daemon.paths import DaemonPaths
+            try:
+                from engineering_gate_daemon.provision import provision
+            except ImportError:
+                from ..engineering_gate_daemon.provision import provision
             paths=DaemonPaths(Path(data_dir),Path(socket_dir)); existing=paths.config.exists() or paths.daemon_private_key.exists()
             provision(paths,approver_uids=approver_uids,builder_uids=builder_uids,oversight_uids=oversight_uids,policy_version=policy_version,required_for=required_for,approval_ttl_seconds=approval_ttl_seconds,preserve_existing=existing)
             for name in new_units:

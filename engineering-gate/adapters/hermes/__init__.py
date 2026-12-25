@@ -9,6 +9,9 @@ from pathlib import Path
 
 from .hooks import _fallback, register_hooks
 
+import logging
+logger = logging.getLogger(__name__)
+
 _CONFIG = "engineering-gate-daemon.json"
 _KEYS = {"socket_path", "daemon_key_fingerprint", "task_id", "plan_revision",
          "plan_digest", "approval_request_id"}
@@ -93,7 +96,8 @@ def _write(ctx, args, **kwargs):
                 failure = {"error": "Engineering Gate fallback configuration is invalid."}
             return json.dumps(failure, sort_keys=True, separators=(",", ":"))
         return json.dumps(result, sort_keys=True, separators=(",", ":"))
-    except Exception:
+    except Exception as exc:
+        logger.warning("Engineering Gate adapter request failed: %s: %s", type(exc).__name__, exc)
         result = {"error": "Engineering Gate daemon authorization unavailable."}
         try:
             command = _fallback()
@@ -107,10 +111,15 @@ def _write(ctx, args, **kwargs):
 def register(ctx) -> None:
     """Register exact Gate write tool, pre-tool gate, and terminal middleware."""
     register_hooks(ctx)
-    schema = {"type": "object", "properties": {
-        "path": {"type": "string"}, "content": {"type": "string"}},
-        "required": ["path", "content"], "additionalProperties": False}
+    schema = {
+        "name": "gate_write_file",
+        "description": "Write a file inside the approved workspace through the Engineering Gate daemon.",
+        "parameters": {"type": "object", "properties": {
+            "path": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["path", "content"], "additionalProperties": False},
+    }
     ctx.register_tool(name="gate_write_file", toolset="engineering_gate", schema=schema,
+                      description=schema["description"],
                       handler=lambda args, **kw: _write(ctx, args, **kw), is_async=False)
 
     def middleware(tool_name, args, next_call, **kwargs):

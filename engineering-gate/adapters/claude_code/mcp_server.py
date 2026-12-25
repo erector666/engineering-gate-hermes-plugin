@@ -7,8 +7,14 @@ daemon remains the sole authority for approval, permits, writes and verification
 """
 from __future__ import annotations
 import argparse, json, os, sys
-from adapters.thin import ThinHarnessAdapter
-from engineering_gate_daemon.ipc import request as ipc_request
+try:
+    from adapters.thin import ThinHarnessAdapter
+except ImportError:
+    from ...adapters.thin import ThinHarnessAdapter
+try:
+    from engineering_gate_daemon.ipc import request as ipc_request
+except ImportError:
+    from ...engineering_gate_daemon.ipc import request as ipc_request
 
 
 def _send(value):

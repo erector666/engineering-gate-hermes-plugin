@@ -8,9 +8,15 @@ import json
 import os
 from pathlib import Path
 import secrets
-from engineering_gate_platform import current_platform
+try:
+    from engineering_gate_platform import current_platform
+except ImportError:
+    from ..engineering_gate_platform import current_platform
 
-from engineering_gate_core.signed_authorization import ReviewerPublicKey
+try:
+    from engineering_gate_core.signed_authorization import ReviewerPublicKey
+except ImportError:
+    from ..engineering_gate_core.signed_authorization import ReviewerPublicKey
 
 from .paths import current_identity, validate_owned_dir, validate_owned_file
 

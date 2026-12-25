@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib, json
-from engineering_gate_core.governance_policy import RiskLevel
+try:
+    from engineering_gate_core.governance_policy import RiskLevel
+except ImportError:
+    from ..engineering_gate_core.governance_policy import RiskLevel
 
 @dataclass(frozen=True)
 class TaskBudget:

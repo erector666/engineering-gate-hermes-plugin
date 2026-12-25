@@ -1,8 +1,14 @@
 """Provider-neutral signing endpoint for milestone review requests."""
 from datetime import datetime, timezone
 import uuid
-from engineering_gate_core.review_evidence import (DOMAIN_PREFIX, SignedMilestoneReview, canonical_json, validate_payload)
-from engineering_gate_core.review_provider import ReviewerProviderIdentity, ReviewRequest
+try:
+    from engineering_gate_core.review_evidence import (DOMAIN_PREFIX, SignedMilestoneReview, canonical_json, validate_payload)
+except ImportError:
+    from ..engineering_gate_core.review_evidence import (DOMAIN_PREFIX, SignedMilestoneReview, canonical_json, validate_payload)
+try:
+    from engineering_gate_core.review_provider import ReviewerProviderIdentity, ReviewRequest
+except ImportError:
+    from ..engineering_gate_core.review_provider import ReviewerProviderIdentity, ReviewRequest
 
 def sign_milestone_review(payload, private_key):
     validate_payload(payload)
@@ -46,7 +52,10 @@ class ChatCompletionsBackend(ModelBackend):
         self.input_cost_per_million=input_cost_per_million; self.output_cost_per_million=output_cost_per_million
         self.require_tools=require_tools; self.opener=opener; self.tool_calls=[]; self.usage=None; self.estimated_cost_usd=None
     def _key(self):
-        from engineering_gate_platform import current_platform
+        try:
+            from engineering_gate_platform import current_platform
+        except ImportError:
+            from ..engineering_gate_platform import current_platform
         platform = current_platform()
         data = platform.read_private_file(self.api_key_file, identity=platform.current_identity(), mode=0o600,
                                           max_bytes=1_048_576)
@@ -177,8 +186,14 @@ class MilestoneReviewService:
         return signed
     def _usage_report(self,request,review_id):
         import math
-        from engineering_gate_core.usage_evidence import DOMAIN_PREFIX,SignedUsageReport,validate_usage_payload
-        from engineering_gate_core.review_evidence import canonical_json
+        try:
+            from engineering_gate_core.usage_evidence import DOMAIN_PREFIX,SignedUsageReport,validate_usage_payload
+        except ImportError:
+            from ..engineering_gate_core.usage_evidence import DOMAIN_PREFIX,SignedUsageReport,validate_usage_payload
+        try:
+            from engineering_gate_core.review_evidence import canonical_json
+        except ImportError:
+            from ..engineering_gate_core.review_evidence import canonical_json
         u=getattr(self.backend,'usage',None); provider=getattr(self.backend,'provider_id',self.identity.reviewer_provider); model=getattr(self.backend,'model',getattr(self.backend,'model_id','unknown'))
         tokens=None; tm='unavailable'; cost=None; cm='unavailable'
         if type(u)is dict:
@@ -200,7 +215,10 @@ class _RemoteInspector:
     def __init__(self, conn, deadline): self.conn,self.deadline,self.calls=conn,deadline,0
     def _call(self, operation, params):
         import uuid
-        from engineering_gate_daemon.review_provider import _recv, _send
+        try:
+            from engineering_gate_daemon.review_provider import _recv, _send
+        except ImportError:
+            from ..engineering_gate_daemon.review_provider import _recv, _send
         self.calls+=1
         if self.calls>64: raise PermissionError("inspection call limit")
         ident=uuid.uuid4().hex
@@ -216,10 +234,22 @@ class _RemoteInspector:
 
 def _serve_windows_reviews(target, service, authorized_daemon_sid, timeout_seconds, stop_event):
     import base64, socket, time
-    from engineering_gate_core.review_provider import ReviewRequest
-    from engineering_gate_daemon.ipc import read_peer
-    from engineering_gate_daemon.review_provider import _recv, _send
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_core.review_provider import ReviewRequest
+    except ImportError:
+        from ..engineering_gate_core.review_provider import ReviewRequest
+    try:
+        from engineering_gate_daemon.ipc import read_peer
+    except ImportError:
+        from ..engineering_gate_daemon.ipc import read_peer
+    try:
+        from engineering_gate_daemon.review_provider import _recv, _send
+    except ImportError:
+        from ..engineering_gate_daemon.review_provider import _recv, _send
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     platform = current_platform()
     identity = platform.current_identity()
     expected = platform.identity_from_actor(authorized_daemon_sid)
@@ -273,8 +303,14 @@ def serve_milestone_reviews(path, service, *, authorized_daemon_uid, socket_gid=
     """Serve one bounded review per connection; caller owns key/backend lifecycle."""
     import base64, json, os, socket, stat, struct, time
     from pathlib import Path
-    from engineering_gate_daemon.review_provider import MAX_FRAME, _recv, _send
-    from engineering_gate_daemon.actor_identity import is_valid_sid
+    try:
+        from engineering_gate_daemon.review_provider import MAX_FRAME, _recv, _send
+    except ImportError:
+        from ..engineering_gate_daemon.review_provider import MAX_FRAME, _recv, _send
+    try:
+        from engineering_gate_daemon.actor_identity import is_valid_sid
+    except ImportError:
+        from ..engineering_gate_daemon.actor_identity import is_valid_sid
     valid_identity = (is_valid_sid(authorized_daemon_uid) if os.name == "nt"
                       else type(authorized_daemon_uid) is int and authorized_daemon_uid >= 0)
     if type(service) is not MilestoneReviewService or not valid_identity:
@@ -307,7 +343,10 @@ def serve_milestone_reviews(path, service, *, authorized_daemon_uid, socket_gid=
                     if uid!=authorized_daemon_uid: raise PermissionError("daemon peer uid mismatch")
                     deadline=time.monotonic()+timeout_seconds
                     frame=_recv(conn,deadline)
-                    from engineering_gate_core.review_provider import ReviewRequest
+                    try:
+                        from engineering_gate_core.review_provider import ReviewRequest
+                    except ImportError:
+                        from ..engineering_gate_core.review_provider import ReviewRequest
                     if type(frame) is not dict or set(frame)!={"type","request"} or frame["type"]!="review_request" or type(frame["request"]) is not dict: raise ValueError("malformed review request")
                     request=ReviewRequest(**frame["request"])
                     signed=service.review(request,_RemoteInspector(conn,deadline))
@@ -331,7 +370,10 @@ def main(argv=None):
     import argparse,json,os,stat
     from pathlib import Path
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from engineering_gate_core.review_provider import ReviewerProviderIdentity
+    try:
+        from engineering_gate_core.review_provider import ReviewerProviderIdentity
+    except ImportError:
+        from ..engineering_gate_core.review_provider import ReviewerProviderIdentity
     p=argparse.ArgumentParser(); p.add_argument('--socket',required=True); p.add_argument('--daemon-uid',type=int); p.add_argument('--daemon-sid'); p.add_argument('--socket-gid',type=int); p.add_argument('--socket-mode',default='0660'); p.add_argument('--identity',required=True); p.add_argument('--private-key-file',required=True); p.add_argument('--backend-config',required=True)
     a=p.parse_args(argv)
     if os.name == "nt":
@@ -341,7 +383,10 @@ def main(argv=None):
         if a.daemon_uid is None or a.socket_gid is None:
             raise SystemExit("reviewer service requires --daemon-uid and --socket-gid")
         authorized_daemon = a.daemon_uid
-    from engineering_gate_platform import current_platform
+    try:
+        from engineering_gate_platform import current_platform
+    except ImportError:
+        from ..engineering_gate_platform import current_platform
     platform = current_platform()
     identity = platform.current_identity()
     def secure_bytes(path):

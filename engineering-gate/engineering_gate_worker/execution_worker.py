@@ -2,7 +2,10 @@
 from __future__ import annotations
 import hashlib, json, os, socket, stat, struct, sqlite3, time
 from pathlib import Path
-from engineering_gate_core.execution_permit import SignedExecutionPermit, verify_execution_permit, ExecutionPermitError, canonical_operation_digest
+try:
+    from engineering_gate_core.execution_permit import SignedExecutionPermit, verify_execution_permit, ExecutionPermitError, canonical_operation_digest
+except ImportError:
+    from ..engineering_gate_core.execution_permit import SignedExecutionPermit, verify_execution_permit, ExecutionPermitError, canonical_operation_digest
 
 MAX_FRAME = 1_100_000
 
@@ -74,7 +77,10 @@ def apply_write(*, permit, signature, public_key, workspace, target, content, ex
             os.close(out)
             try:
                 if cancellation_marker and Path(cancellation_marker).exists():
-                    from engineering_gate_core.cancellation import verify_cancellation_marker, CancellationError
+                    try:
+                        from engineering_gate_core.cancellation import verify_cancellation_marker, CancellationError
+                    except ImportError:
+                        from ..engineering_gate_core.cancellation import verify_cancellation_marker, CancellationError
                     try:
                         verify_cancellation_marker(cancellation_marker, public_key,
                             task_id=identity["task_id"], plan_revision=identity["plan_revision"],
