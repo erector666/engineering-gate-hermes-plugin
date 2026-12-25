@@ -28,6 +28,13 @@ def test_authority_platform_shared_contract(tmp_path):
     platform.validate_private_dir(created, identity=identity, mode=0o700)
 
     target = private / "secret"
+    ensured = private / "ensured"
+    platform.ensure_private_file(ensured, identity=identity, mode=0o600)
+    platform.validate_private_file(ensured, identity=identity, mode=0o600)
+    assert ensured.read_bytes() == b""
+    platform.ensure_private_file(ensured, identity=identity, mode=0o600)
+    with pytest.raises(FileExistsError):
+        platform.create_private_file(ensured, b"two", identity=identity, mode=0o600)
     platform.create_private_file(target, b"one", identity=identity, mode=0o600)
     platform.validate_private_file(target, identity=identity, mode=0o600)
     with pytest.raises(FileExistsError):

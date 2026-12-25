@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 import signal
-import tempfile
 import time
 
 from engineering_gate_core.models import ApprovalConsumption, ApprovalReceipt, TaskState
@@ -70,24 +69,14 @@ def _pid_matches(pid, start_ticks):
 
 
 def _write_runtime(path, payload):
-    parent = path.parent
     if path.exists() or path.is_symlink():
         validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="runtime metadata file")
-    fd, temporary = tempfile.mkstemp(prefix=".runtime-", dir=parent)
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(json.dumps(payload, sort_keys=True) + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        os.chmod(path, 0o600)
-    finally:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
+    from engineering_gate_platform import current_platform
+    current_platform().replace_private_file(
+        path, (json.dumps(payload, sort_keys=True) + "\n").encode("utf-8"),
+        identity=current_identity(), mode=0o600,
+    )
 
 
 def _unlink_runtime(path):
@@ -147,6 +136,8 @@ class Daemon:
         self.approvals = ApprovalStore(self.paths)
         self.permits = PermitLedger(self.paths.permits)
         from engineering_gate_verification.frozen import FrozenStore
+        from .paths import ensure_private_file
+        ensure_private_file(self.paths.verification, mode=0o600)
         self.verification = FrozenStore(self.paths.verification)
         from .review_store import ReviewStore
         self.review_store = ReviewStore(self.paths.reviews)

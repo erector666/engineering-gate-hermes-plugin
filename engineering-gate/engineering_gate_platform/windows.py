@@ -477,7 +477,8 @@ class WindowsAuthorityPlatform:
             if sid not in allowed and sid not in seen:
                 cmd += ["/remove", f"*{sid}"]
                 seen.add(sid)
-        cmd += ["/grant:r", f"*{identity.sid}:F", f"*{SYSTEM_SID}:F"]
+        flags = "(OI)(CI)" if p.is_dir() else ""
+        cmd += ["/grant:r", f"*{identity.sid}:{flags}F", f"*{SYSTEM_SID}:{flags}F"]
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
             raise PermissionError("failed to set private ACL: " + (result.stderr or result.stdout)[-300:])
@@ -498,10 +499,23 @@ class WindowsAuthorityPlatform:
             f.write(data)
         self._set_private_acl(p, identity)
 
+    def ensure_private_file(self, path, *, identity, mode):
+        p = Path(path)
+        if _is_reparse(p):
+            raise PermissionError(f"unsafe file: {p}")
+        if p.exists():
+            self.validate_private_file(p, identity=identity, mode=mode)
+            return
+        try:
+            self.create_private_file(p, b"", identity=identity, mode=mode)
+        except FileExistsError:
+            self.validate_private_file(p, identity=identity, mode=mode)
+
     def replace_private_file(self, path, data, *, identity, mode):
-        p = Path(path); tmp = p.with_name("." + p.name + ".new")
+        import secrets
+        p = Path(path); tmp = p.with_name("." + p.name + "." + secrets.token_hex(16) + ".new")
         with open(tmp, "xb") as f:
-            f.write(data)
+            f.write(data); f.flush(); os.fsync(f.fileno())
         self._set_private_acl(tmp, identity)
         os.replace(tmp, p)
 

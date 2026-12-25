@@ -57,9 +57,8 @@ class ApprovalStore:
     def __init__(self, paths):
         self.paths = paths
         self._validate_file(allow_missing=True)
-        if not self.paths.approvals.exists() and not self.paths.approvals.is_symlink():
-            fd = os.open(self.paths.approvals, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-            os.close(fd)
+        from .paths import ensure_private_file
+        ensure_private_file(self.paths.approvals, mode=0o600)
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")

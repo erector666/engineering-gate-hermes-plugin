@@ -187,6 +187,8 @@ def write_config(paths, **kwargs):
     validate_owned_dir(paths.data_dir, uid=current_uid(), gid=current_gid(), mode=0o700,
                        label="daemon data directory")
     payload = json.dumps(config_payload(**kwargs), sort_keys=True, indent=2) + "\n"
+    from .paths import ensure_private_file
+    ensure_private_file(paths.config, mode=0o600)
     fd = os.open(paths.config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         os.fchmod(fd, 0o600)

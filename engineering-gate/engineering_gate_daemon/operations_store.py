@@ -2,7 +2,7 @@
 import json, os, sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
-from .paths import validate_owned_file
+from .paths import ensure_private_file
 from .actor_identity import is_actor_id
 from engineering_gate_core.operations_policy import TaskBudget
 
@@ -10,7 +10,7 @@ class OperationsStore:
     VERSION='2'
     def __init__(self,path):
         self.path=Path(path); self.path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-        if self.path.exists(): validate_owned_file(self.path,mode=0o600,label='operations database')
+        ensure_private_file(self.path, mode=0o600)
         self.db=sqlite3.connect(self.path,timeout=5,isolation_level=None)
         os.chmod(self.path,0o600); self.db.execute('PRAGMA journal_mode=WAL'); self.db.execute('PRAGMA synchronous=FULL')
         self.db.executescript('''CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);

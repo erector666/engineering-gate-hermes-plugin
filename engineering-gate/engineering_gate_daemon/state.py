@@ -4,7 +4,7 @@ import sqlite3
 
 from engineering_gate_core.state_store import StateStore, StateStoreError
 
-from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file
+from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file, ensure_private_file
 
 
 def schema_version(path):
@@ -31,6 +31,8 @@ def open_state(paths, *, expected_owner=None, expected_group=None):
         validate_owned_file(paths.state, uid=owner, gid=group, mode=0o600,
                             label="daemon state file")
     before = schema_version(paths.state) if paths.state.exists() else None
+    if before is None and not paths.state.is_symlink():
+        ensure_private_file(paths.state, mode=0o600)
     reserved_before = 0
     if paths.state.exists():
         db = sqlite3.connect(f"file:{paths.state}?mode=ro", uri=True)

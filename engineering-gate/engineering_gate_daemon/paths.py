@@ -17,6 +17,11 @@ def current_gid():
     return current_identity().gid
 
 
+def ensure_private_file(path, *, mode=0o600):
+    platform = current_platform()
+    platform.ensure_private_file(Path(path), identity=current_identity(), mode=mode)
+
+
 def validate_no_symlink_path(path: Path, *, allow_missing=True) -> Path:
     path = Path(os.path.abspath(path))
     current = Path(path.anchor)

@@ -19,6 +19,11 @@ def test_windows_authority_platform_private_files_locks_and_pipe(tmp_path):
     assert platform._owner_and_aces(created)[0] == identity.sid
     platform.validate_private_dir(created, identity=identity, mode=0o700)
     target = private / "secret"
+    ensured = private / "ensured"
+    platform.ensure_private_file(ensured, identity=identity, mode=0o600)
+    assert platform._owner_and_aces(ensured)[0] == identity.sid
+    platform.validate_private_file(ensured, identity=identity, mode=0o600)
+    platform.ensure_private_file(ensured, identity=identity, mode=0o600)
     platform.create_private_file(target, b"one", identity=identity, mode=0o600)
     assert platform._owner_and_aces(target)[0] == identity.sid
     platform.validate_private_file(target, identity=identity, mode=0o600)

@@ -5,6 +5,7 @@ semantics are not duplicated here.
 """
 from __future__ import annotations
 import fcntl, os, stat
+import secrets
 from pathlib import Path
 from .authority import PlatformIdentity
 from .authority import PlatformUnavailable
@@ -247,11 +248,21 @@ class PosixAuthorityPlatform:
         finally:
             os.close(fd)
 
+    def ensure_private_file(self, path, *, identity, mode):
+        p = Path(path)
+        if p.exists() or p.is_symlink():
+            self.validate_private_file(p, identity=identity, mode=mode)
+            return
+        try:
+            self.create_private_file(p, b"", identity=identity, mode=mode)
+        except FileExistsError:
+            self.validate_private_file(p, identity=identity, mode=mode)
+
     def replace_private_file(self, path, data, *, identity, mode):
-        p = Path(path); tmp = p.with_name("." + p.name + ".new")
+        p = Path(path); tmp = p.with_name("." + p.name + "." + secrets.token_hex(16) + ".new")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
         try:
-            os.write(fd, data); os.fchown(fd, identity.uid, identity.gid); os.fchmod(fd, mode)
+            os.write(fd, data); os.fchown(fd, identity.uid, identity.gid); os.fchmod(fd, mode); os.fsync(fd)
         finally:
             os.close(fd)
         os.replace(tmp, p)
