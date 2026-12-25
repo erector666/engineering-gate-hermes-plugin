@@ -46,6 +46,10 @@ remain.
   Interaction tests exercise the real `GateApprovalService.request` +
   `ApprovalSidecar` prompt flow against a fake Telegram bot and verify the task
   remains `awaiting_approval` with no receipt created by delivery.
+- Real Hermes 1.0.3 reference-source lifecycle regression was rerun on this
+  branch: **4 passed / 0 failed** (`evidence/p2/hermes-v103-lifecycle.json`).
+  This validates the existing approval/execution path; intervention-specific
+  live harness UI verification remains pending.
 
 The broker never creates an approval receipt, permit or governance mutation;
 `approve` is an explicit caller-provided daemon boundary. Delivery and resume
