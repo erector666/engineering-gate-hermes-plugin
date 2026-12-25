@@ -34,3 +34,9 @@ use integer UIDs, while native Windows peers use kernel-authenticated SID
 strings. Daemon role configuration, approval receipts, ownership assignment,
 and cancellation payloads accept either form; all lifecycle, policy, approval,
 review, verification, budget, and audit rules stay in the shared implementation.
+
+The shared daemon IPC path also uses the platform interface: POSIX keeps the
+existing owned Unix-socket listener with `SO_PEERCRED`, while Windows uses a
+local-only named-pipe listener restricted by SID SDDL and authenticates the
+client through `ImpersonateNamedPipeClient`. Framing, request validation,
+operation permissions, and response semantics are shared unchanged.

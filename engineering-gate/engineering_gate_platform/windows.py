@@ -4,7 +4,7 @@ Reuses the existing W1-W3 AppContainer/ACL/named-pipe primitives.  It contains
 no governance state machine or policy logic.
 """
 from __future__ import annotations
-import hashlib, os, stat
+import hashlib, os, stat, time
 from pathlib import Path
 from .authority import PlatformIdentity, PlatformUnavailable
 
@@ -28,48 +28,97 @@ def _is_reparse(path):
 
 
 class _WindowsPipeConnection:
-    def __init__(self, handle):
-        self.handle = handle
+    def __init__(self, handle, peer):
+        self.handle, self._peer = handle, peer
+        self._timeout = None
 
     def sendall(self, data):
         _, con, _, file, _ = _win()
         return file.WriteFile(self.handle, bytes(data))
 
     def recv(self, n):
-        _, con, _, file, _ = _win()
-        try:
-            _, data = file.ReadFile(self.handle, n)
-            return data
-        except Exception:
-            return b""
+        _, _, _, file, pipe = _win()
+        deadline = None if self._timeout is None else time.monotonic() + self._timeout
+        while True:
+            try:
+                _, available, _ = pipe.PeekNamedPipe(self.handle, max(1, n))
+            except Exception:
+                return b""
+            if available:
+                _, data = file.ReadFile(self.handle, min(n, available))
+                return data
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("pipe read timed out")
+            time.sleep(0.005)
+
+    def settimeout(self, seconds):
+        self._timeout = seconds
+
+    def peer_identity(self):
+        if self._peer is None:
+            from engineering_gate_windows.windows_ipc import authenticate_client
+            self._peer = authenticate_client(self.handle)
+        peer = self._peer
+        sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
+        return peer.pid, None, None, sid
 
     def close(self):
         try: self.handle.Close()
         except Exception: pass
 
+    def __enter__(self): return self
+    def __exit__(self, *_): self.close()
+
 
 class _WindowsPipeListener:
-    def __init__(self, server):
+    def __init__(self, endpoint, sids):
         import queue, threading
-        self.server = server
+        self.endpoint, self.sids = endpoint, sids
         self._queue = queue.Queue()
-        self._thread = threading.Thread(target=self._accept_once, daemon=True)
+        self._timeout = None
+        self._closed = False
+        self._thread = threading.Thread(target=self._accept_loop, daemon=True)
         self._thread.start()
 
-    def _accept_once(self):
-        try:
-            self._queue.put(self.server.accept())
-        except Exception as exc:
-            self._queue.put(exc)
+    def _accept_loop(self):
+        from engineering_gate_windows.windows_ipc import PipeServer
+        while not self._closed:
+            try:
+                handle = PipeServer(self.endpoint, self.sids).accept()
+                self._queue.put((handle, None))
+            except Exception:
+                if self._closed:
+                    return
+                continue
+
+    def settimeout(self, seconds):
+        self._timeout = seconds
 
     def accept(self):
-        item = self._queue.get()
+        import queue
+        try:
+            item = self._queue.get(timeout=self._timeout)
+        except queue.Empty as exc:
+            raise TimeoutError("pipe accept timed out") from exc
         if isinstance(item, Exception):
             raise item
-        return _WindowsPipeConnection(item), None
+        return _WindowsPipeConnection(*item), None
 
     def close(self):
-        pass
+        self._closed = True
+        try:
+            from engineering_gate_windows.windows_ipc import PipeClient
+            PipeClient(self.endpoint, timeout_ms=250).connect().Close()
+        except Exception:
+            pass
+        while True:
+            try:
+                item = self._queue.get_nowait()
+            except Exception:
+                break
+            if isinstance(item, tuple):
+                try: item[0].Close()
+                except Exception: pass
 
 
 class WindowsAuthorityPlatform:
@@ -211,12 +260,26 @@ class WindowsAuthorityPlatform:
         finally:
             os.close(handle)
 
+    def endpoint(self, path):
+        raw = str(path)
+        if raw.startswith('\\\\.\\pipe\\'):
+            return raw
+        normalized = os.path.normcase(os.path.abspath(raw)).replace('/', '\\\\')
+        digest = hashlib.sha256(normalized.encode('utf-8')).hexdigest()[:24]
+        return '\\\\.\\pipe\\engineering-gate-' + digest
+
+    def open_listener(self, path, *, allowed_identities):
+        sids = [identity.sid for identity in allowed_identities if identity.sid]
+        if not sids or len(sids) != len(allowed_identities):
+            raise ValueError("explicit SID allow list required")
+        return _WindowsPipeListener(self.endpoint(path), sids)
+
     def listen(self, endpoint, *, allowed_identities):
         from engineering_gate_windows.windows_ipc import PipeServer
         sids = [identity.sid for identity in allowed_identities]
         if not sids:
             raise ValueError("explicit allowed identities required")
-        return _WindowsPipeListener(PipeServer(str(endpoint), sids))
+        return _WindowsPipeListener(self.endpoint(endpoint), sids)
 
     def connect(self, endpoint, *, timeout=5.0):
         import time
@@ -225,8 +288,8 @@ class WindowsAuthorityPlatform:
         last = None
         while True:
             try:
-                handle = PipeClient(str(endpoint), timeout_ms=max(100, int(timeout * 1000))).connect()
-                return _WindowsPipeConnection(handle)
+                handle = PipeClient(self.endpoint(endpoint), timeout_ms=max(100, int(timeout * 1000))).connect()
+                return _WindowsPipeConnection(handle, None)
             except Exception as exc:
                 last = exc
                 if time.monotonic() >= deadline:

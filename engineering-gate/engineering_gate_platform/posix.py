@@ -94,6 +94,32 @@ class PosixAuthorityPlatform:
         try: fcntl.flock(handle, fcntl.LOCK_UN)
         finally: os.close(handle)
 
+    def endpoint(self, path):
+        return str(path)
+
+    def open_listener(self, path, *, allowed_identities):
+        import socket
+        p = Path(path)
+        identity = self.current_identity()
+        try:
+            self.validate_private_dir(p.parent, identity=identity, mode=0o710)
+        except PermissionError as exc:
+            raise PermissionError(f"daemon socket directory is invalid: {exc}") from exc
+        if p.exists() or p.is_symlink():
+            info = p.lstat()
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != identity.uid or info.st_gid != identity.gid:
+                raise PermissionError("stale socket path is not a service-owned socket")
+            p.unlink()
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(str(p))
+            os.chmod(p, 0o660)
+            server.listen(16)
+        except BaseException:
+            server.close()
+            raise
+        return _PosixListener(server, p)
+
     def listen(self, endpoint, *, allowed_identities):
         # Existing daemon Unix-socket server remains the Linux transport.
         import socket
@@ -105,3 +131,24 @@ class PosixAuthorityPlatform:
         import socket
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(timeout)
         s.connect(str(endpoint)); return s
+
+
+class _PosixListener:
+    def __init__(self, server, path):
+        self._server, self._path = server, Path(path)
+
+    def accept(self):
+        return self._server.accept()
+
+    def settimeout(self, seconds):
+        self._server.settimeout(seconds)
+
+    def close(self):
+        try:
+            self._server.close()
+        finally:
+            p = self._path
+            if p.exists() or p.is_symlink():
+                info = p.lstat()
+                if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid():
+                    p.unlink()

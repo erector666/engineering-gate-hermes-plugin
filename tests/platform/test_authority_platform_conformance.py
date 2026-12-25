@@ -42,8 +42,8 @@ def test_authority_platform_shared_contract(tmp_path):
     server = platform.listen(endpoint, allowed_identities=(identity,))
     try:
         client = platform.connect(endpoint, timeout=5.0)
-        accepted, _ = server.accept()
         client.sendall(b"ping")
+        accepted, _ = server.accept()
         assert accepted.recv(4) == b"ping"
         accepted.close(); client.close()
     finally:
@@ -55,3 +55,36 @@ def test_shared_daemon_imports_on_current_platform():
     from engineering_gate_daemon.identity import configured_service_ids
     from engineering_gate_daemon.locking import daemon_lock
     assert callable(configured_service_ids) and callable(daemon_lock)
+
+
+def test_shared_daemon_ipc_authenticates_platform_peer(tmp_path):
+    from engineering_gate_daemon.ipc import IpcServer, request
+    from engineering_gate_daemon.paths import DaemonPaths
+    import threading
+
+    platform = backend()
+    identity = platform.current_identity()
+    socket_dir = tmp_path / "run"
+    socket_dir.mkdir()
+    if os.name == "nt":
+        platform._set_private_acl(socket_dir, identity)
+    else:
+        os.chmod(socket_dir, 0o710)
+    paths = DaemonPaths(data_dir=tmp_path / "data", socket_dir=socket_dir)
+    observed = []
+    server = IpcServer(paths, lambda peer, *_: observed.append(peer.actor_id) or {"alive": True},
+                       platform=platform, allowed_identities=(identity,))
+    server.start()
+    worker = threading.Thread(target=server.poll, kwargs={"timeout": 2.0})
+    worker.start()
+    try:
+        response = request(server.endpoint, operation="health", payload={}, request_id="w4-auth",
+                           platform=platform)
+        worker.join(timeout=3.0)
+        assert response["ok"] is True
+        assert response["data"] == {"alive": True}
+        expected = identity.sid if os.name == "nt" else identity.uid
+        assert observed == [expected]
+    finally:
+        server.close()
+        worker.join(timeout=1.0)

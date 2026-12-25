@@ -112,6 +112,15 @@ def recv_frame(connection, *, deadline=None, max_frame_bytes=MAX_FRAME_BYTES):
 
 
 def read_peer(connection):
+    authenticated = getattr(connection, "peer_identity", None)
+    if callable(authenticated):
+        try:
+            pid, uid, gid, sid = authenticated()
+        except Exception as exc:
+            raise ProtocolError("authenticated peer credentials unavailable") from exc
+        if pid is None or pid <= 0 or (uid is not None and uid < 0) or (gid is not None and gid < 0) or not sid:
+            raise ProtocolError("invalid peer credentials")
+        return PeerIdentity(pid, uid, gid, sid)
     try:
         raw = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
         pid, uid, gid = struct.unpack("3i", raw)
@@ -280,15 +289,18 @@ def error_response(request_id, code, error):
             "ok": False, "code": code[:64], "data": None, "error": error[:512]}
 
 
-def request(socket_path, *, operation, payload, request_id):
+def request(socket_path, *, operation, payload, request_id, platform=None):
     """Send one versioned request to a running daemon and return its response frame."""
-    socket_path = Path(socket_path)
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    if platform is None:
+        from engineering_gate_platform import current_platform
+        platform = current_platform()
+    endpoint = (socket_path if isinstance(socket_path, str) and socket_path.startswith("\\\\.\\pipe\\")
+                else Path(socket_path))
+    endpoint = platform.endpoint(endpoint)
     deadline = time.monotonic() + 15.0
-    connection.settimeout(15.0)
     try:
         try:
-            connection.connect(str(socket_path))
+            connection = platform.connect(endpoint, timeout=15.0)
         except OSError as exc:
             raise IpcUnavailableError("daemon socket is unavailable") from exc
         try:
@@ -303,11 +315,13 @@ def request(socket_path, *, operation, payload, request_id):
             raise ProtocolError("daemon response envelope is invalid")
         return response
     finally:
-        connection.close()
+        if "connection" in locals():
+            connection.close()
 
 
 class IpcServer:
-    def __init__(self, paths, dispatch, *, read_timeout=2.0, request_deadline=None, max_frame_bytes=MAX_FRAME_BYTES):
+    def __init__(self, paths, dispatch, *, read_timeout=2.0, request_deadline=None, max_frame_bytes=MAX_FRAME_BYTES,
+                 platform=None, allowed_identities=None):
         self.paths = paths
         self.dispatch = dispatch
         self.read_timeout = float(read_timeout)
@@ -316,36 +330,24 @@ class IpcServer:
             raise ValueError("invalid IPC read/deadline/frame configuration")
         self.max_frame_bytes = max_frame_bytes
         self._socket = None
+        if platform is None:
+            from engineering_gate_platform import current_platform
+            platform = current_platform()
+        self.platform = platform
+        self.allowed_identities = tuple(allowed_identities if allowed_identities is not None else (platform.current_identity(),))
+
+    @property
+    def endpoint(self):
+        return self.platform.endpoint(self.paths.socket)
 
     def start(self):
-        validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
-                           label="daemon socket directory")
-        if self.paths.socket.exists() or self.paths.socket.is_symlink():
-            info = self.paths.socket.lstat()
-            if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.geteuid() or info.st_gid != os.getegid():
-                raise PermissionError("stale socket path is not a service-owned socket")
-            self.paths.socket.unlink()
-        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        try:
-            server.bind(str(self.paths.socket))
-            os.chmod(self.paths.socket, 0o660)
-            server.listen(16)
-            server.settimeout(0.1)
-        except BaseException:
-            server.close()
-            raise
-        self._socket = server
+        self._socket = self.platform.open_listener(self.paths.socket, allowed_identities=self.allowed_identities)
+        self._socket.settimeout(0.1)
 
     def close(self):
         server, self._socket = self._socket, None
         if server is not None:
-            try:
-                server.close()
-            finally:
-                if self.paths.socket.exists() or self.paths.socket.is_symlink():
-                    info = self.paths.socket.lstat()
-                    if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid():
-                        self.paths.socket.unlink()
+            server.close()
 
     def poll(self, timeout=0.1):
         if self._socket is None:
@@ -353,7 +355,7 @@ class IpcServer:
         self._socket.settimeout(timeout)
         try:
             connection, _ = self._socket.accept()
-        except socket.timeout:
+        except (socket.timeout, TimeoutError):
             return False
         except OSError:
             return False
@@ -363,14 +365,14 @@ class IpcServer:
             request_id = ""
             try:
                 try:
-                    peer = read_peer(connection)
-                except ProtocolError as exc:
-                    send_frame(connection, error_response("", "peer_auth_failed", str(exc)))
-                    return True
-                try:
                     raw = recv_frame(connection, deadline=deadline, max_frame_bytes=self.max_frame_bytes)
                 except ProtocolError as exc:
                     send_frame(connection, error_response("", "malformed_request", str(exc)))
+                    return True
+                try:
+                    peer = read_peer(connection)
+                except ProtocolError as exc:
+                    send_frame(connection, error_response("", "peer_auth_failed", str(exc)))
                     return True
                 request_id = raw.get("request_id") if type(raw.get("request_id")) is str else ""
                 try:
