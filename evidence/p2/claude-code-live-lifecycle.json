@@ -1,0 +1,48 @@
+{
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "api_error_status": null,
+  "duration_ms": 6060,
+  "duration_api_ms": 4415,
+  "ttft_ms": 2644,
+  "num_turns": 2,
+  "result": "DONE",
+  "stop_reason": "end_turn",
+  "session_id": "62ecd7af-1df8-476e-b5a1-d738ac214bc6",
+  "total_cost_usd": 0.111626,
+  "usage": {
+    "input_tokens": 19819,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 19712,
+    "output_tokens": 107,
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard"
+  },
+  "modelUsage": {
+    "deepseek-v4-pro": {
+      "inputTokens": 19819,
+      "outputTokens": 107,
+      "cacheReadInputTokens": 19712,
+      "cacheCreationInputTokens": 0,
+      "webSearchRequests": 0,
+      "costUSD": 0.111626,
+      "contextWindow": 200000,
+      "maxOutputTokens": 32000
+    }
+  },
+  "permission_denials": [],
+  "terminal_reason": "completed",
+  "fast_mode_state": "off",
+  "uuid": "c9e1bc03-584b-4612-a45d-2aec6da8264d"
+}
