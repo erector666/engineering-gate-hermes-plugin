@@ -1,0 +1,399 @@
+{
+  "schema": "engineering-gate.windows-w3-verification-proof.v1",
+  "started_at": "2026-12-25T05:08:45.679785+00:00",
+  "overall_status": "verified_w3_verification",
+  "environment": {
+    "platform": "Windows-2025Server-10.0.26100-SP0",
+    "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]",
+    "native_windows": true
+  },
+  "capabilities": {
+    "trusted_evidence": {
+      "status": "verified",
+      "evidence": [
+        "worker_ok=True",
+        "supervisor_accepted=True",
+        "reason=accepted"
+      ]
+    },
+    "immutable_snapshot": {
+      "status": "verified",
+      "evidence": [
+        "snapshot_read=True",
+        "snapshot_write=False",
+        "workspace_write=False",
+        "snapshot_digest_unchanged=True"
+      ]
+    },
+    "network_isolation": {
+      "status": "verified",
+      "evidence": [
+        "verifier_tcp_probe_ok=False",
+        "error=TimeoutError"
+      ]
+    },
+    "credential_isolation": {
+      "status": "verified",
+      "evidence": [
+        "verifier_state_read=False"
+      ]
+    },
+    "timeout_evidence": {
+      "status": "verified",
+      "evidence": [
+        "timed_out=True",
+        "accepted=False"
+      ]
+    },
+    "output_cap": {
+      "status": "verified",
+      "evidence": [
+        "output_over_cap=True",
+        "accepted=False"
+      ]
+    },
+    "resource_limits": {
+      "status": "verified",
+      "evidence": [
+        "job_memory_limit=33554432",
+        "active_process_limit=4",
+        "per_job_user_time_limit=100000000",
+        "exit_code=1",
+        "accepted=False"
+      ]
+    },
+    "cancellation": {
+      "status": "verified",
+      "evidence": [
+        "cancelled=True",
+        "accepted=False"
+      ]
+    },
+    "tampered_snapshot_rejected": {
+      "status": "verified",
+      "evidence": [
+        "worker_ok=False",
+        "error_type=SnapshotError"
+      ]
+    }
+  },
+  "observations": {
+    "acceptance": {
+      "ok": true,
+      "result": {
+        "manifest_digest": "df4fcb68a1c80708a85e6ed690254560d45135757445f65b51c40ed7d365061f",
+        "results": [
+          {
+            "adapter_evidence": {
+              "adapter": "python-unittest",
+              "errors": 0,
+              "failures": 0,
+              "matched_selectors": [
+                "tests.test_acceptance.AcceptanceTests.test_acceptance_ok"
+              ],
+              "observed_test_ids": [
+                "test_acceptance_ok (tests.test_acceptance.AcceptanceTests.test_acceptance_ok)"
+              ],
+              "passed": true,
+              "skips": 0
+            },
+            "cancelled": false,
+            "completed_at": "2026-12-25T05:09:04.054344+00:00",
+            "exit_code": 0,
+            "job_limits": {
+              "active_process_limit": 4,
+              "job_memory_limit": 134217728,
+              "limit_flags": 8972,
+              "peak_job_memory_used": 19509248,
+              "peak_process_memory_used": 19509248,
+              "per_job_user_time_limit_100ns": 200000000,
+              "process_memory_limit": 134217728
+            },
+            "output_over_cap": false,
+            "skipped": false,
+            "started_at": "2026-12-25T05:09:03.591093+00:00",
+            "stderr_digest": "50dd7ef6bd6f3770575285ac06e113f93f96fdee74ca530d093edf8543c03a04",
+            "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "summary": "Failed to find real location of C:\\engineering-gate-w3-uqrcx94r\\runtime\\python.exe\ntest_acceptance_ok (tests.test_acceptance.AcceptanceTests.test_acceptance_ok) ... ok\r\n\r\n----------------------------------------------------------------------\r\nRan 1 test in 0.000s\r\n\r\nOK\r\n",
+            "test_id": "test-1",
+            "timed_out": false
+          }
+        ],
+        "snapshot_tree_digest": "9d095241106ffccf18a2cce93e8080150f2d3e463608ad26b0cd733c8d3a26ed",
+        "task_id": "w3-task"
+      },
+      "client_exit": 0
+    },
+    "acceptance_validation": {
+      "accepted": true,
+      "reason": "accepted",
+      "criteria": {
+        "c1": true
+      }
+    },
+    "isolation_probes": {
+      "snapshot_read": {
+        "length": 17,
+        "ok": true,
+        "client_exit": 0
+      },
+      "snapshot_write": {
+        "error_type": "PermissionError",
+        "ok": false,
+        "winerror": null,
+        "client_exit": 0
+      },
+      "workspace_write": {
+        "error_type": "PermissionError",
+        "ok": false,
+        "winerror": null,
+        "client_exit": 0
+      },
+      "state_read": {
+        "error_type": "PermissionError",
+        "ok": false,
+        "winerror": null,
+        "client_exit": 0
+      },
+      "network_probe": {
+        "error": "timed out",
+        "error_type": "TimeoutError",
+        "ok": false,
+        "client_exit": 0
+      }
+    },
+    "timeout": {
+      "worker": {
+        "ok": true,
+        "result": {
+          "manifest_digest": "d89587fdf9fba411a4a4d893d4bc39ccf86f7f5a341feb77ef85e0ca14eddfec",
+          "results": [
+            {
+              "adapter_evidence": {
+                "adapter": "python-unittest",
+                "errors": 0,
+                "failures": 0,
+                "matched_selectors": [],
+                "observed_test_ids": [],
+                "passed": false,
+                "skips": 0
+              },
+              "cancelled": false,
+              "completed_at": "2026-12-25T05:09:08.569384+00:00",
+              "exit_code": 1,
+              "job_limits": {
+                "active_process_limit": 4,
+                "job_memory_limit": 134217728,
+                "limit_flags": 8972,
+                "peak_job_memory_used": 20578304,
+                "peak_process_memory_used": 20578304,
+                "per_job_user_time_limit_100ns": 10000000,
+                "process_memory_limit": 134217728
+              },
+              "output_over_cap": false,
+              "skipped": false,
+              "started_at": "2026-12-25T05:09:07.554114+00:00",
+              "stderr_digest": "6b6bd20b2fcff541f0d80eb9206becc464b309a3b9a804042c32a2d6343e485d",
+              "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-uqrcx94r\\runtime\\python.exe\ntest_sleep (tests.test_acceptance.TimeoutTests.test_sleep) ... ",
+              "test_id": "test-1",
+              "timed_out": true
+            }
+          ],
+          "snapshot_tree_digest": "9d095241106ffccf18a2cce93e8080150f2d3e463608ad26b0cd733c8d3a26ed",
+          "task_id": "w3-task"
+        },
+        "client_exit": 0
+      },
+      "validation": {
+        "accepted": false,
+        "reason": "incomplete or failed required observation",
+        "criteria": {
+          "c1": false
+        }
+      }
+    },
+    "output_cap": {
+      "worker": {
+        "ok": true,
+        "result": {
+          "manifest_digest": "3f615e30e587a2644265f54d3b8c17fb2a4cd32c2ddab2267f46e08286fae2fa",
+          "results": [
+            {
+              "adapter_evidence": {
+                "adapter": "python-unittest",
+                "errors": 0,
+                "failures": 0,
+                "matched_selectors": [],
+                "observed_test_ids": [],
+                "passed": false,
+                "skips": 0
+              },
+              "cancelled": false,
+              "completed_at": "2026-12-25T05:09:09.443560+00:00",
+              "exit_code": 0,
+              "job_limits": {
+                "active_process_limit": 4,
+                "job_memory_limit": 134217728,
+                "limit_flags": 8972,
+                "peak_job_memory_used": 19488768,
+                "peak_process_memory_used": 19488768,
+                "per_job_user_time_limit_100ns": 100000000,
+                "process_memory_limit": 134217728
+              },
+              "output_over_cap": true,
+              "skipped": false,
+              "started_at": "2026-12-25T05:09:09.035179+00:00",
+              "stderr_digest": "de861f1a5551c99b39968f53f7a94c242aa58e1bd91ffc79c51fdff227bc7c0e",
+              "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-uqrcx94r\\runtime\\python.exe\ntest_flood (tests.test_acceptance.OutputTests.test_flood) ... output-flood-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "test_id": "test-1",
+              "timed_out": false
+            }
+          ],
+          "snapshot_tree_digest": "9d095241106ffccf18a2cce93e8080150f2d3e463608ad26b0cd733c8d3a26ed",
+          "task_id": "w3-task"
+        },
+        "client_exit": 0
+      },
+      "validation": {
+        "accepted": false,
+        "reason": "incomplete or failed required observation",
+        "criteria": {
+          "c1": false
+        }
+      }
+    },
+    "memory_limit": {
+      "worker": {
+        "ok": true,
+        "result": {
+          "manifest_digest": "2ce1af4807f60f6c91c9fd7ea241165c812ba5b6a9c9995ce8344e608ea03504",
+          "results": [
+            {
+              "adapter_evidence": {
+                "adapter": "python-unittest",
+                "errors": 1,
+                "failures": 0,
+                "matched_selectors": [
+                  "tests.test_acceptance.MemoryTests.test_alloc"
+                ],
+                "observed_test_ids": [
+                  "test_alloc (tests.test_acceptance.MemoryTests.test_alloc)"
+                ],
+                "passed": false,
+                "skips": 0
+              },
+              "cancelled": false,
+              "completed_at": "2026-12-25T05:09:10.322733+00:00",
+              "exit_code": 1,
+              "job_limits": {
+                "active_process_limit": 4,
+                "job_memory_limit": 33554432,
+                "limit_flags": 8972,
+                "peak_job_memory_used": 20672512,
+                "peak_process_memory_used": 20672512,
+                "per_job_user_time_limit_100ns": 100000000,
+                "process_memory_limit": 33554432
+              },
+              "output_over_cap": false,
+              "skipped": false,
+              "started_at": "2026-12-25T05:09:09.914133+00:00",
+              "stderr_digest": "9d0ed419b77b6b211b6bfdc8f874e1856ba961d8e31f6f2fe08f64b61094e500",
+              "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-uqrcx94r\\runtime\\python.exe\ntest_alloc (tests.test_acceptance.MemoryTests.test_alloc) ... ERROR\r\n\r\n======================================================================\r\nERROR: test_alloc (tests.test_acceptance.MemoryTests.test_alloc)\r\n----------------------------------------------------------------------\r\nTraceback (most recent call last):\r\n  File \"C:\\engineering-gate-w3-uqrcx94r\\snapshots\\snapshot-827bfc3e4c044ccabdc6e9aeff3a3519\\tests\\test_acceptanc",
+              "test_id": "test-1",
+              "timed_out": false
+            }
+          ],
+          "snapshot_tree_digest": "9d095241106ffccf18a2cce93e8080150f2d3e463608ad26b0cd733c8d3a26ed",
+          "task_id": "w3-task"
+        },
+        "client_exit": 0
+      },
+      "validation": {
+        "accepted": false,
+        "reason": "incomplete or failed required observation",
+        "criteria": {
+          "c1": false
+        }
+      }
+    },
+    "cancellation": {
+      "worker": {
+        "ok": true,
+        "result": {
+          "manifest_digest": "f39bbef81e2d2d3644cede8477411b7f4f9693e908dd78b07e610cbeab4d0ef0",
+          "results": [
+            {
+              "adapter_evidence": {
+                "adapter": "python-unittest",
+                "errors": 0,
+                "failures": 0,
+                "matched_selectors": [],
+                "observed_test_ids": [],
+                "passed": false,
+                "skips": 0
+              },
+              "cancelled": true,
+              "completed_at": "2026-12-25T05:09:11.446944+00:00",
+              "exit_code": 1,
+              "job_limits": {
+                "active_process_limit": 4,
+                "job_memory_limit": 134217728,
+                "limit_flags": 8972,
+                "peak_job_memory_used": 19902464,
+                "peak_process_memory_used": 19902464,
+                "per_job_user_time_limit_100ns": 50000000,
+                "process_memory_limit": 134217728
+              },
+              "output_over_cap": false,
+              "skipped": false,
+              "started_at": "2026-12-25T05:09:10.878318+00:00",
+              "stderr_digest": "10813ab85a94c595dde08dd7936ea605c8f8554ab2ecd8a5cad285d2799eff1c",
+              "stdout_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "summary": "Failed to find real location of C:\\engineering-gate-w3-uqrcx94r\\runtime\\python.exe\ntest_sleep (tests.test_acceptance.CancelTests.test_sleep) ... ",
+              "test_id": "test-1",
+              "timed_out": false
+            }
+          ],
+          "snapshot_tree_digest": "9d095241106ffccf18a2cce93e8080150f2d3e463608ad26b0cd733c8d3a26ed",
+          "task_id": "w3-task"
+        }
+      },
+      "validation": {
+        "accepted": false,
+        "reason": "incomplete or failed required observation",
+        "criteria": {
+          "c1": false
+        }
+      },
+      "exit_code": 0
+    },
+    "tampered_snapshot": {
+      "error": "snapshot tree digest mismatch",
+      "error_type": "SnapshotError",
+      "ok": false,
+      "traceback": "Traceback (most recent call last):\n  File \"C:\\engineering-gate-w3-uqrcx94r\\code\\engineering-gate\\engineering_gate_windows_verification\\worker.py\", line 200, in main\n    result = execute_job(job)\n  File \"C:\\engineering-gate-w3-uqrcx94r\\code\\engineering-gate\\engineering_gate_windows_verification\\worker.py\", line 173, in execute_job\n    verify_snapshot({'path': snapshot, 'snapshot_id': manifest['snapshot_id'],\n    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n                     'tree_digest': manifest['snapshot_tree_digest']})\n                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\engineering-gate-w3-uqrcx94r\\code\\engineering-gate\\engineering_gate_windows_verification\\snapshot.py\", line 115, in verify_snapshot\n    raise SnapshotError('snapshot tree digest mismatch')\nengineering_gate_windows_verification.snapshot.SnapshotError: snapshot tree digest mismatch\n",
+      "client_exit": 1
+    },
+    "cleanup_snapshot_digests": {
+      "acceptance": "9d095241106ffccf18a2cce93e8080150f2d3e463608ad26b0cd733c8d3a26ed"
+    }
+  },
+  "limitations": [],
+  "cleanup": {
+    "profiles": [
+      {
+        "role": "verifier",
+        "hresult": 0,
+        "ok": true
+      }
+    ],
+    "root_removed": true
+  },
+  "assigned_sids": {
+    "controller": "S-1-5-21-1326781838-1725453237-3268527573-500",
+    "verifier": "S-1-15-2-1884294389-2765859209-3669742475-2182397662-3352165612-4273038538-402718094"
+  }
+}

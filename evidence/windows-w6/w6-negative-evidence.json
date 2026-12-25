@@ -1,0 +1,84 @@
+{
+  "checks": [
+    {
+      "name": "capability_selection_fails_closed",
+      "observations": {
+        "all_verified_result": "ENFORCE",
+        "failed": {
+          "expected_exception": "PlatformSelectionError",
+          "message": "ENFORCE unavailable; not independently verified with evidence: separate_security_identities"
+        },
+        "missing": {
+          "expected_exception": "PlatformSelectionError",
+          "message": "ENFORCE unavailable; missing: separate_security_identities"
+        },
+        "required_capabilities": [
+          "separate_security_identities",
+          "authenticated_ipc",
+          "os_workspace_acl",
+          "adapter_bypass_denied",
+          "approver_impersonation_denied",
+          "administrator_inheritance_blocked",
+          "job_resource_limits",
+          "service_state_acl"
+        ],
+        "unverified": {
+          "expected_exception": "PlatformSelectionError",
+          "message": "ENFORCE unavailable; not independently verified with evidence: separate_security_identities"
+        }
+      },
+      "status": "passed"
+    },
+    {
+      "name": "manifest_mutation_claim_rejected",
+      "observations": {
+        "added_surface": "local_execution",
+        "expected_exception": "ValueError",
+        "message": "invalid component manifest hermes-adapter.json: supported and unsupported mutation claims conflict",
+        "mutated_manifest": "hermes-adapter.json"
+      },
+      "status": "passed"
+    },
+    {
+      "name": "staged_release_integrity_rejected",
+      "observations": {
+        "expected_exception": "ValueError",
+        "message": "release integrity failure: engineering-gate/plugin.yaml",
+        "staged_file_count": 126,
+        "tampered_relative_path": "engineering-gate/plugin.yaml",
+        "version": "6.0.0"
+      },
+      "status": "passed"
+    },
+    {
+      "name": "junction_rejected_as_private_directory",
+      "observations": {
+        "expected_exception": "PermissionError",
+        "is_reparse": true,
+        "message": "unsafe directory: C:\\ProgramData\\EngineeringGate-W6-negative-3ba7r7iw\\junction-link"
+      },
+      "status": "passed"
+    },
+    {
+      "name": "broad_users_allow_ace_rejected",
+      "observations": {
+        "broad_allow_sid": "S-1-5-32-545",
+        "expected_exception": "PermissionError",
+        "message": "broad allow ACE on private directory: C:\\ProgramData\\EngineeringGate-W6-negative-3ba7r7iw\\broad-users-acl"
+      },
+      "status": "passed"
+    }
+  ],
+  "cleanup": {
+    "junction_removed": true,
+    "temporary_root_removed": true
+  },
+  "observations": [
+    {
+      "production_paths_touched": false,
+      "temporary_root": "C:\\ProgramData\\EngineeringGate-W6-negative-3ba7r7iw"
+    }
+  ],
+  "overall_status": "verified_w6_negative",
+  "schema": "engineering-gate.windows-w6-negative-proof.v1"
+}

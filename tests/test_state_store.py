@@ -1,3 +1,4 @@
+import contextlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,17 @@ sys.path.insert(0, str(ROOT / "engineering-gate"))
 
 from engineering_gate_core.models import RequesterIdentity, TaskStateRecord, TaskState
 from engineering_gate_core.workflow import new_task
+
+
+@contextlib.contextmanager
+def _db(path):
+    import sqlite3
+    db = sqlite3.connect(path)
+    try:
+        yield db
+        db.commit()
+    finally:
+        db.close()
 
 
 class StateStoreTests(unittest.TestCase):
@@ -92,7 +104,7 @@ class StateStoreTests(unittest.TestCase):
 
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (payload,) = db.execute(
                 "SELECT payload FROM task_state WHERE task_id=?", ("task-1",)
             ).fetchone()
@@ -101,7 +113,7 @@ class StateStoreTests(unittest.TestCase):
             )
         with self.assertRaises(StateStoreError):
             store.transition("other-task", Event.CANCEL)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (after,) = db.execute(
                 "SELECT payload FROM task_state WHERE task_id=?", ("other-task",)
             ).fetchone()
@@ -113,7 +125,7 @@ class StateStoreTests(unittest.TestCase):
 
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload='{' WHERE task_id='task-1'")
         with self.assertRaises(StateStoreError):
             store.load("task-1")
@@ -124,7 +136,7 @@ class StateStoreTests(unittest.TestCase):
 
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE metadata SET value='999' WHERE key='schema_version'")
         with self.assertRaises(StateStoreError):
             store.load("task-1")
@@ -216,7 +228,7 @@ class StateStoreTests(unittest.TestCase):
 
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (payload,) = db.execute("SELECT payload FROM task_state WHERE task_id='task-1'").fetchone()
             value = json.loads(payload)
             value["state"]["value"] = "not-a-state"
@@ -257,7 +269,7 @@ class StateStoreTests(unittest.TestCase):
             permit=ExecutionPermit(self.record.task_id, 1, digest, MutationScope((op,))))
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=? WHERE task_id=?", (_record_json(current), self.record.task_id))
         proposal = MutationProposal("p", self.record.task_id, 1, digest, op,
                                     mutation_argument_digest("hello"), "reviewed write")
@@ -309,7 +321,7 @@ class StateStoreTests(unittest.TestCase):
             canonical_mutation_proposal_digest(proposal), "provider", "2026-10-01T10:00:00Z", "2026-10-01T11:00:00Z")
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=? WHERE task_id=?", (_record_json(current), self.record.task_id))
         before = store.load(self.record.task_id)
         for auth, now in ((valid, "2026-10-01T11:00:00Z"),
@@ -325,7 +337,7 @@ class StateStoreTests(unittest.TestCase):
 
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (payload,) = db.execute("SELECT payload FROM task_state WHERE task_id='task-1'").fetchone()
             value = json.loads(payload)
             value["state"] = "inspect"
@@ -337,7 +349,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         with self.assertRaises(StateStoreError):
             StateStore(self.path).load("task-1")
@@ -346,7 +358,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("CREATE TABLE unrelated (value TEXT)")
         with self.assertRaises(StateStoreError):
             StateStore(self.path).load("task-1")
@@ -355,7 +367,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("CREATE TABLE metadata (key TEXT, value TEXT)")
             db.executemany("INSERT INTO metadata VALUES (?, ?)", [
                 ("schema_version", "1"), ("schema_version", "1")
@@ -368,7 +380,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("INSERT INTO metadata VALUES ('schema_version', '1')")
             db.execute("CREATE TABLE task_state (task_id TEXT PRIMARY KEY)")
@@ -382,7 +394,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("INSERT INTO metadata VALUES ('schema_version', '1')")
             db.execute("CREATE TABLE task_state (task_id TEXT PRIMARY KEY, payload TEXT NOT NULL, extra TEXT GENERATED ALWAYS AS (payload) VIRTUAL)")
@@ -396,7 +408,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("INSERT INTO metadata VALUES ('schema_version', '1')")
             db.execute("CREATE TABLE task_state (task_id TEXT, payload TEXT NOT NULL)")
@@ -527,7 +539,7 @@ class StateStoreTests(unittest.TestCase):
         for thread in threads:
             thread.join()
         self.assertEqual(errors, [])
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertTrue({"metadata", "task_state"}.issubset(tables))
 
@@ -562,7 +574,7 @@ class StateStoreTests(unittest.TestCase):
             canonical_mutation_proposal_digest(proposal), "provider", stamp,
             (now.replace(year=now.year + 1)).isoformat().replace("+00:00", "Z"))
         current = replace(current, mutation_authorization=authorization)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=? WHERE task_id=?", (__import__("engineering_gate_core.state_store", fromlist=["_record_json"])._record_json(current), self.record.task_id))
             db.execute("INSERT INTO reviewer_keys VALUES(?,?,?,?,?,?,?)", ("key-a", "reviewer", "provider", b"k" * 32, 1, 0, stamp))
             db.execute("INSERT INTO signed_verdicts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
@@ -576,11 +588,11 @@ class StateStoreTests(unittest.TestCase):
             "a", "1" * 64, OperationKind.WRITE, "output.txt", proposal.argument_digest, ws,
             stamp, stamp, ExecutionOutcome.SUCCEEDED, "2" * 64)
         result = ExecutionTransactionResult(audit, False)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("DELETE FROM mutation_leases WHERE authorization_id='a'")
         with self.assertRaises(StateStoreError):
             store.with_current_state_transaction(self.record.task_id, lambda _: result)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("INSERT INTO mutation_leases VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", lease_values)
         store.with_current_state_transaction(self.record.task_id, lambda _: result)
         self.assertEqual(store.list_execution_audits(self.record.task_id), (audit,))
@@ -589,14 +601,14 @@ class StateStoreTests(unittest.TestCase):
         # one-shot Gate permit still scopes that exact operation and revision.
         wrong_permit = replace(current.permit, scope=MutationScope(()))
         invalid_current = replace(current, permit=wrong_permit)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=? WHERE task_id=?", (
                 __import__("engineering_gate_core.state_store", fromlist=["_record_json"])._record_json(invalid_current),
                 self.record.task_id))
         with self.assertRaises(StateStoreError):
             store.with_current_state_transaction(self.record.task_id, lambda _: ExecutionTransactionResult(
                 replace(audit, audit_id="bad-permit-scope"), False))
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=? WHERE task_id=?", (
                 __import__("engineering_gate_core.state_store", fromlist=["_record_json"])._record_json(current),
                 self.record.task_id))
@@ -613,7 +625,7 @@ class StateStoreTests(unittest.TestCase):
             with self.subTest(audit=changed), self.assertRaises(StateStoreError):
                 store.with_current_state_transaction(self.record.task_id,
                     lambda _, changed=changed: ExecutionTransactionResult(changed, False))
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             with self.assertRaises(sqlite3.IntegrityError):
                 db.execute("UPDATE execution_audit SET target='changed' WHERE audit_id='audit-1'")
             with self.assertRaises(sqlite3.IntegrityError):
@@ -629,13 +641,13 @@ class StateStoreTests(unittest.TestCase):
         from engineering_gate_core.state_store import StateStore
 
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (payload,) = db.execute("SELECT payload FROM task_state").fetchone()
             db.execute("UPDATE task_state SET payload=?", (json.dumps(json.loads(payload), indent=2),))
             db.execute("UPDATE metadata SET value='1' WHERE key='schema_version'")
         reopened = StateStore(self.path)
         self.assertEqual(reopened.load("task-1"), self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (payload,) = db.execute("SELECT payload FROM task_state").fetchone()
             self.assertEqual(payload, __import__("engineering_gate_core.state_store", fromlist=["_record_json"])._record_json(self.record))
 
@@ -650,12 +662,12 @@ class StateStoreTests(unittest.TestCase):
             self.record.task_id, PlanRevision(1), PlanDigest("0" * 64), "request"),
             approval=ApprovalReceipt("request", self.record.task_id, PlanRevision(1),
                                      PlanDigest("0" * 64), self.record.task.requester, True))
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=?", (_record_json(approved_without_plan),))
             db.execute("UPDATE metadata SET value='1' WHERE key='schema_version'")
         with self.assertRaises(StateStoreError):
             StateStore(self.path).load("task-1")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0], "1")
             self.assertEqual(db.execute("SELECT payload FROM task_state").fetchone()[0], _record_json(approved_without_plan))
 
@@ -664,12 +676,12 @@ class StateStoreTests(unittest.TestCase):
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload='{}' WHERE task_id='task-1'")
             db.execute("UPDATE metadata SET value='1' WHERE key='schema_version'")
         with self.assertRaises(StateStoreError):
             StateStore(self.path).load("task-1")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0], "1")
             self.assertEqual(db.execute("SELECT payload FROM task_state WHERE task_id='task-1'").fetchone()[0], "{}")
 
@@ -678,7 +690,7 @@ class StateStoreTests(unittest.TestCase):
         from engineering_gate_core.state_store import StateStore, StateStoreError
 
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("DROP TABLE execution_audit")
             db.execute("CREATE TABLE execution_audit (audit_id TEXT)")
         with self.assertRaises(StateStoreError):
@@ -690,7 +702,7 @@ class StateStoreTests(unittest.TestCase):
         from engineering_gate_core.state_store import StateStore
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             (payload,) = db.execute("SELECT payload FROM task_state WHERE task_id='task-1'").fetchone()
             raw = json.loads(payload)
             for key in ("mutation_authorization", "mutation_proposal"):
@@ -699,7 +711,7 @@ class StateStoreTests(unittest.TestCase):
             db.execute("UPDATE metadata SET value='1' WHERE key='schema_version'")
         reopened = StateStore(self.path)
         self.assertEqual(reopened.load("task-1"), self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0], "5")
             self.assertTrue(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='execution_audit'").fetchone())
 
@@ -708,13 +720,13 @@ class StateStoreTests(unittest.TestCase):
         from engineering_gate_core.state_store import StateStore
         store = StateStore(self.path)
         store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE metadata SET value='4' WHERE key='schema_version'")
             for table in ("mutation_leases", "signed_verdicts", "reviewer_keys", "authorization_audit"):
                 db.execute(f"DROP TABLE {table}")
         reopened = StateStore(self.path)
         self.assertEqual(reopened.load("task-1"), self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             self.assertEqual(db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()[0], "5")
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertTrue({"reviewer_keys", "signed_verdicts", "mutation_leases", "authorization_audit"}.issubset(tables))
@@ -723,7 +735,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE metadata SET value='2999-01-01T00:00:00Z' WHERE key='authorization_clock_high_watermark'")
         with self.assertRaisesRegex(StateStoreError, "clock moved backwards"):
             StateStore(self.path)
@@ -745,7 +757,7 @@ class StateStoreTests(unittest.TestCase):
             "evidence": {"$tuple": [{"$type": "Evidence", "source": "old", "detail": "legacy pass", "passed": True}]},
             "passed": True}]}
         raw["plan"].pop("verification_commands")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),))
             db.execute("UPDATE metadata SET value='3' WHERE key='schema_version'")
         migrated = StateStore(self.path).load("task-1")
@@ -770,7 +782,7 @@ class StateStoreTests(unittest.TestCase):
                     (AcceptanceCriterion("c", "works", "test"),), ("test",))
         completed = replace(self.record, state=TaskState.COMPLETED, revision=PlanRevision(1), plan=plan,
             plan_digest=canonical_plan_digest(plan))
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             raw = json.loads(_record_json(completed))
             raw["plan"].pop("verification_commands")
             raw["verification"] = {"$tuple": [{"$type": "VerificationResult", "criterion_id": "c",
@@ -802,7 +814,7 @@ class StateStoreTests(unittest.TestCase):
                          plan_digest=PlanDigest("a" * 64))
         raw = json.loads(_record_json(active))
         raw["plan"].pop("verification_commands")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),))
             db.execute("UPDATE metadata SET value='2' WHERE key='schema_version'")
 
@@ -834,7 +846,7 @@ class StateStoreTests(unittest.TestCase):
         legacy = replace(self.record, state=TaskState.PLAN, plan=plan, plan_digest=PlanDigest("b" * 64))
         raw = json.loads(_record_json(legacy))
         raw["plan"].pop("verification_commands")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),))
             db.execute("UPDATE metadata SET value='2' WHERE key='schema_version'")
 
@@ -860,7 +872,7 @@ class StateStoreTests(unittest.TestCase):
         raw["plan"].pop("workspace_identity")
         raw.pop("mutation_authorization")
         raw.pop("mutation_proposal")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),))
             db.execute("UPDATE metadata SET value='1' WHERE key='schema_version'")
         loaded = StateStore(self.path).load("task-1")
@@ -882,16 +894,17 @@ class StateStoreTests(unittest.TestCase):
             PlanDigest, PlanRevision, ApprovalRequest, ApprovalReceipt, PlanReview, ReviewVerdict)
         from engineering_gate_core.workflow import canonical_plan_digest
         store = StateStore(self.path); store.create(self.record)
+        workspace = str(Path(self.temp.name).resolve())
         plan = Plan("inspect", (NormalizedOperation(OperationKind.READ, "a"),),
-                    (AcceptanceCriterion("c", "ok", "test"),), ("test",), workspace_root="/tmp",
-                    workspace_identity=__import__("engineering_gate_core.workflow", fromlist=["capture_workspace_identity"]).capture_workspace_identity("/tmp"))
+                    (AcceptanceCriterion("c", "ok", "test"),), ("test",), workspace_root=workspace,
+                    workspace_identity=__import__("engineering_gate_core.workflow", fromlist=["capture_workspace_identity"]).capture_workspace_identity(workspace))
         digest = canonical_plan_digest(plan)
         approved = replace(self.record, state=TaskState.APPROVED, revision=PlanRevision(1), plan=plan,
             plan_digest=digest, plan_review=PlanReview(ReviewVerdict.APPROVED),
             approval_request=ApprovalRequest(self.record.task_id, 1, digest, "req"),
             approval=ApprovalReceipt("req", self.record.task_id, 1, digest, self.record.task.requester, True))
         raw = json.loads(_record_json(approved)); raw.pop("mutation_authorization"); raw.pop("mutation_proposal")
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),)); db.execute("UPDATE metadata SET value='1'")
         loaded = StateStore(self.path).load("task-1")
         self.assertEqual(loaded.approval, approved.approval)
@@ -901,7 +914,7 @@ class StateStoreTests(unittest.TestCase):
         import json, sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         store = StateStore(self.path); store.create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             raw=json.loads(db.execute("SELECT payload FROM task_state").fetchone()[0]); raw.pop("$type")
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),)); db.execute("UPDATE metadata SET value='1'")
         with self.assertRaises(StateStoreError): StateStore(self.path).load("task-1")
@@ -910,7 +923,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("DROP TRIGGER execution_audit_no_update")
             db.execute("CREATE TRIGGER execution_audit_no_update BEFORE UPDATE ON execution_audit BEGIN SELECT 1; END")
         with self.assertRaises(StateStoreError): StateStore(self.path).load("task-1")
@@ -919,7 +932,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("DROP TRIGGER execution_audit_no_update")
             db.execute("CREATE TRIGGER execution_audit_no_update BEFORE UPDATE ON execution_audit WHEN NEW.target != OLD.target BEGIN SELECT RAISE(ABORT,'append-only'); END")
         with self.assertRaises(StateStoreError): StateStore(self.path).load("task-1")
@@ -928,7 +941,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("DROP INDEX execution_audit_task_idx")
             db.execute("CREATE INDEX execution_audit_task_idx ON execution_audit(revision, task_id)")
         with self.assertRaises(StateStoreError): StateStore(self.path).load("task-1")
@@ -937,7 +950,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db: db.execute("CREATE INDEX unexpected ON execution_audit(target)")
+        with _db(self.path) as db: db.execute("CREATE INDEX unexpected ON execution_audit(target)")
         with self.assertRaises(StateStoreError): StateStore(self.path).load("task-1")
 
     def test_audit_model_rejects_naive_timestamps(self):
@@ -963,7 +976,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             raw = json.loads(db.execute("SELECT payload FROM task_state").fetchone()[0])
             raw.pop("mutation_proposal")
             db.execute("UPDATE task_state SET payload=?", (json.dumps(raw),))
@@ -974,7 +987,7 @@ class StateStoreTests(unittest.TestCase):
         import sqlite3
         from engineering_gate_core.state_store import StateStore, StateStoreError
         StateStore(self.path).create(self.record)
-        with sqlite3.connect(self.path) as db:
+        with _db(self.path) as db:
             db.execute("DROP TABLE execution_audit")
             db.execute("CREATE TABLE execution_audit (audit_id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES task_state(task_id), revision INTEGER NOT NULL, plan_digest TEXT NOT NULL, proposal_digest TEXT NOT NULL, authorization_id TEXT NOT NULL, permit_hash TEXT NOT NULL UNIQUE, operation_kind TEXT NOT NULL CHECK(operation_kind='write'), target TEXT NOT NULL, argument_digest TEXT NOT NULL, workspace_identity TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT NOT NULL, outcome TEXT NOT NULL CHECK(outcome IN ('succeeded','outcome_unknown')), resulting_artifact_digest TEXT, path_detached INTEGER NOT NULL CHECK(path_detached IN (0,1)), error_class TEXT, CHECK(1))")
         with self.assertRaises(StateStoreError):
