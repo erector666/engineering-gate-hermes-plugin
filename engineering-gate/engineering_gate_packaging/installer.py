@@ -95,7 +95,7 @@ def _system_apply(units,systemd_dir,action,runner=None):
         else:
             run(["systemctl",action,name+".service"])
     return [x+".service" for x in units]
-def install(prefix,version="1.0.0",*,manifests=None,apply_system=False,_switch=True,systemd_dir="/etc/systemd/system",data_dir="/var/lib/engineering-gate",socket_dir="/var/lib/engineering-gate-run",unit_prefix="engineering-gate",systemctl=None,approver_uids=(),builder_uids=(),policy_version="missing-policy-v0",required_for=None,approval_ttl_seconds=300):
+def install(prefix,version="1.0.0",*,manifests=None,apply_system=False,_switch=True,systemd_dir="/etc/systemd/system",data_dir="/var/lib/engineering-gate",socket_dir="/var/lib/engineering-gate-run",unit_prefix="engineering-gate",systemctl=None,approver_uids=(),builder_uids=(),oversight_uids=(),policy_version="missing-policy-v0",required_for=None,approval_ttl_seconds=300):
     version=_version(version); prefix=_canonical_prefix(prefix)
     if apply_system and os.geteuid()!=0: raise PermissionError("--apply-system requires root")
     manifests=Path(manifests) if manifests else ROOT/"packaging/manifests"; load_manifests(manifests)
@@ -120,7 +120,7 @@ def install(prefix,version="1.0.0",*,manifests=None,apply_system=False,_switch=T
             from engineering_gate_daemon.provision import provision
             paths=DaemonPaths(Path(data_dir),Path(socket_dir))
             existing=paths.config.exists() or paths.daemon_private_key.exists()
-            provision(paths,approver_uids=approver_uids,builder_uids=builder_uids,policy_version=policy_version,required_for=required_for,approval_ttl_seconds=approval_ttl_seconds,preserve_existing=existing)
+            provision(paths,approver_uids=approver_uids,builder_uids=builder_uids,oversight_uids=oversight_uids,policy_version=policy_version,required_for=required_for,approval_ttl_seconds=approval_ttl_seconds,preserve_existing=existing)
             _system_apply(units,systemd_dir,"start-daemon",systemctl)
         if _switch: _atomic_symlink(release,prefix/"current")
         return {"release":str(release),"current":str(prefix/"current"),"files":len(entries)}
@@ -194,7 +194,7 @@ def _wait_health(socket_dir, expected_version, timeout=60):
         except Exception as exc: last=repr(exc)
         time.sleep(0.1)
     raise RuntimeError(f"service health version mismatch/unavailable: {last}")
-def upgrade(prefix,version,*,manifests=None,apply_system=False,systemd_dir="/etc/systemd/system",data_dir="/var/lib/engineering-gate",socket_dir="/var/lib/engineering-gate-run",unit_prefix="engineering-gate",systemctl=None,approver_uids=(),builder_uids=(),policy_version="missing-policy-v0",required_for=None,approval_ttl_seconds=300):
+def upgrade(prefix,version,*,manifests=None,apply_system=False,systemd_dir="/etc/systemd/system",data_dir="/var/lib/engineering-gate",socket_dir="/var/lib/engineering-gate-run",unit_prefix="engineering-gate",systemctl=None,approver_uids=(),builder_uids=(),oversight_uids=(),policy_version="missing-policy-v0",required_for=None,approval_ttl_seconds=300):
     prefix=Path(prefix); old=_current(prefix); oldm=load_manifests(old/"manifests")
     result=install(prefix,version,manifests=manifests,_switch=False,systemd_dir=systemd_dir,data_dir=data_dir,socket_dir=socket_dir,unit_prefix=unit_prefix)
     new=Path(result["release"]); backup=None
@@ -214,7 +214,7 @@ def upgrade(prefix,version,*,manifests=None,apply_system=False,systemd_dir="/etc
             from engineering_gate_daemon.paths import DaemonPaths
             from engineering_gate_daemon.provision import provision
             paths=DaemonPaths(Path(data_dir),Path(socket_dir)); existing=paths.config.exists() or paths.daemon_private_key.exists()
-            provision(paths,approver_uids=approver_uids,builder_uids=builder_uids,policy_version=policy_version,required_for=required_for,approval_ttl_seconds=approval_ttl_seconds,preserve_existing=existing)
+            provision(paths,approver_uids=approver_uids,builder_uids=builder_uids,oversight_uids=oversight_uids,policy_version=policy_version,required_for=required_for,approval_ttl_seconds=approval_ttl_seconds,preserve_existing=existing)
             for name in new_units:
                 probe=_sc(["systemctl","is-active","--quiet",name+".service"],check=False)
                 if getattr(probe,"returncode",0)==0: active_units.append(name)

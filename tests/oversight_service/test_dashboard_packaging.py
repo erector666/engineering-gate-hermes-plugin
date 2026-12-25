@@ -161,3 +161,24 @@ def test_dashboard_identity_rejects_root_missing_and_conflicting_uids():
         validate_dashboard_identity("missing-dashboard-user-xyz", "nogroup")
     with pytest.raises(ValueError):
         validate_dashboard_identity("nobody", "nogroup", forbidden_uids=(info["uid"],))
+
+
+def test_packaging_cli_wires_oversight_uids_to_install_and_upgrade(monkeypatch, capsys):
+    import engineering_gate_packaging.cli as cli
+    seen = {}
+
+    def fake_install(*args, **kwargs):
+        seen["install"] = kwargs
+        return {"ok": True}
+
+    def fake_upgrade(*args, **kwargs):
+        seen["upgrade"] = kwargs
+        return {"ok": True}
+
+    monkeypatch.setattr(cli, "install", fake_install)
+    monkeypatch.setattr(cli, "upgrade", fake_upgrade)
+    assert cli.main(["install", "--oversight-uid", "123", "--oversight-uid", "456"]) == 0
+    assert seen["install"]["oversight_uids"] == (123, 456)
+    capsys.readouterr()
+    assert cli.main(["upgrade", "--version", "1.0.1", "--oversight-uid", "789"]) == 0
+    assert seen["upgrade"]["oversight_uids"] == (789,)

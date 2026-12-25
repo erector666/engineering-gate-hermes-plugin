@@ -35,8 +35,9 @@ useradd --system --gid engineering-gate-dashboard --home-dir /nonexistent \
 
 `dashboard-provision` validates this identity and refuses root/missing/login
 accounts or conflicting UIDs; it returns `dashboard_uid`/`dashboard_gid` so the
-same UID can be added to daemon `oversight` config (`config_payload(...,
-oversight_uids=(uid,))`).
+same UID can be added to daemon `oversight` config. Packaging `install` and
+`upgrade` accept repeatable `--oversight-uid <uid>` and forward it to daemon
+provisioning as `oversight_uids`.
 
 The packaging CLI now exposes `dashboard-provision` and `dashboard-health`.
 `dashboard-provision` resolves `prefix/current`, creates the local operator
@@ -57,8 +58,6 @@ dashboard state directory and operator registry.
 
 ## Remaining release work
 
-- Wire the validated dashboard UID through packaging `install`/`upgrade` CLI
-  options into daemon `oversight_uids` configuration.
 - Add disposable installation smoke test covering optional dashboard units and
   systemd reload/start behavior.
 - Document browser access and token delivery in the unified install guide.
