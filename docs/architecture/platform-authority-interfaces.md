@@ -79,4 +79,6 @@ Milestone reviewer transport is also platform-routed. POSIX retains its
 peer-UID-checked Unix socket, while Windows uses a SID-restricted named pipe
 and verifies the reviewer server process SID on the client side (and daemon
 SID on the server side). Review requests, tool loops, signed evidence, and
-failure handling remain shared.
+failure handling remain shared. Verification selector and frozen-bundle
+resolution use the same platform adapter so Windows `python.exe -m unittest`
+commands and reparse-point checks are accepted without weakening POSIX rules.

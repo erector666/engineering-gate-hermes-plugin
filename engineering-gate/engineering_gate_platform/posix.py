@@ -50,6 +50,10 @@ class PosixAuthorityPlatform:
         from engineering_gate_verification.snapshot import material_workspace_digest
         return material_workspace_digest(path)
 
+    def unittest_selectors(self, argv):
+        from engineering_gate_verification.adapters import selectors
+        return selectors(list(argv))
+
     def dispatch_execution(self, paths, *, permit_id, permit, signature, target, content,
                            cancellation_marker, authority_private_key, timeout=2.0):
         import json, pwd, socket, struct, time

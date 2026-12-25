@@ -216,6 +216,10 @@ class WindowsAuthorityPlatform:
         from engineering_gate_windows_verification.snapshot import tree_digest
         return tree_digest(path)
 
+    def unittest_selectors(self, argv):
+        from engineering_gate_windows_verification.adapters import selectors
+        return selectors(list(argv))
+
     def _configured_execution_worker_sid(self):
         sid = self._expected_worker_sid or os.environ.get("EG_EXECUTION_WORKER_SID")
         if not sid:

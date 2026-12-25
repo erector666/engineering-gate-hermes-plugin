@@ -78,8 +78,9 @@ def build_manifest(state,snapshot,required_tests=None):
         commands=state.plan.verification_commands
         if not commands: raise ValueError('plan has no required verification commands')
         from .adapters import selectors
+        from engineering_gate_platform import current_platform
         from .bundle import resolve_bundle
-        required_tests=tuple(RequiredTest('test-'+str(i+1),c.criterion_ids,c.argv,c.timeout_seconds,c.output_cap_bytes,tuple(tuple(x) for x in resolve_bundle(state.plan.workspace_root,c.argv,[o.target for o in state.plan.operations])[0]),'python-unittest',selectors(list(c.argv))) for i,c in enumerate(commands))
+        required_tests=tuple(RequiredTest('test-'+str(i+1),c.criterion_ids,c.argv,c.timeout_seconds,c.output_cap_bytes,tuple(tuple(x) for x in resolve_bundle(state.plan.workspace_root,c.argv,[o.target for o in state.plan.operations])[0]),'python-unittest',current_platform().unittest_selectors(list(c.argv))) for i,c in enumerate(commands))
     tests=validate_required_tests(required_tests)
     covered=set()
     for t in tests:

@@ -176,3 +176,16 @@ def test_shared_snapshot_primitives_conform(tmp_path):
     (Path(snapshot["path"]) / "a.txt").write_text("tampered", encoding="utf-8")
     with pytest.raises(Exception):
         platform.verify_snapshot(snapshot)
+
+
+def test_shared_unittest_selector_validation_conforms(tmp_path):
+    platform = backend()
+    executable = tmp_path / ("python.exe" if os.name == "nt" else "python3")
+    executable.write_bytes(b"")
+    if os.name != "nt":
+        os.chmod(executable, 0o755)
+    assert platform.unittest_selectors([str(executable), "-m", "unittest", "-v",
+                                        "tests.test_acceptance.Acceptance.test_ok"]) == (
+        "tests.test_acceptance.Acceptance.test_ok",)
+    with pytest.raises(ValueError):
+        platform.unittest_selectors([str(executable), "-m", "pytest"])
