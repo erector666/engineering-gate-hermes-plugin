@@ -1,57 +1,49 @@
-"""Focused checks for Hermes 1.0.3 tool_execution middleware behavior."""
-from __future__ import annotations
-
+"""Daemon-backed Hermes middleware contract checks."""
 import json
 
-from adapters.hermes.execution import GateExecutionAdapter
+from adapters.hermes import register
 
 
-def _adapter():
-    return GateExecutionAdapter(
-        profile_home="/unused", profile_id="default",
-        state_store_provider=lambda *_: None, approval_sidecar=None,
-    )
+class Ctx:
+    def __init__(self, home):
+        self._manager = type("M", (), {"home_path": str(home)})()
+        self.hooks = {}
+        self.tools = {}
+        self.middleware = {}
+    def register_hook(self, name, callback): self.hooks[name] = callback
+    def register_tool(self, **kwargs): self.tools[kwargs["name"]] = kwargs
+    def register_middleware(self, name, callback): self.middleware[name] = callback
 
 
-def test_non_write_file_passes_through_to_next_call():
-    adapter = _adapter()
+def test_gate_write_middleware_routes_gate_and_never_calls_next(tmp_path, monkeypatch):
+    ctx = Ctx(tmp_path)
+    register(ctx)
     calls = []
-
-    def next_call(args):
-        calls.append(args)
-        return "host result"
-
-    args = {"command": "status"}
-    result = adapter.intercept_write_middleware("shell", args, next_call, task_id="t")
-
-    assert result == "host result"
-    assert calls == [args]
-
-
-def test_write_failure_returns_gate_error_without_calling_next_call(monkeypatch):
-    adapter = _adapter()
-    calls = []
-
-    def fail(*_args):
-        raise PermissionError("denied")
-
-    monkeypatch.setattr(adapter, "_execute", fail)
-    result = adapter.intercept_write_middleware(
-        "write_file", {"path": "x", "content": "x"}, lambda args: calls.append(args),
-    )
-
-    assert calls == []
-    payload = json.loads(result)
-    assert "error" in payload
-    assert "Gate blocked" in payload["error"]
-    assert "authorization unavailable" in payload["error"]
+    monkeypatch.setattr("adapters.hermes._adapter", lambda home: (type("A", (), {
+        "write_file": lambda self, args, **binding: {"ok": True, "binding": binding}
+    })(), {"task_id": "task", "plan_revision": 1, "plan_digest": "a" * 64,
+         "approval_request_id": "request"}))
+    next_calls = []
+    result = ctx.middleware["tool_execution"]("gate_write_file", {"path": "x", "content": "y"},
+                                                lambda args: next_calls.append(args))
+    assert json.loads(result)["ok"] is True
+    assert next_calls == []
+    blocked = ctx.middleware["tool_execution"]("terminal", {"command": "x"}, lambda args: next_calls.append(args))
+    assert json.loads(blocked)["error"]
+    assert next_calls == []
+    assert ctx.hooks["pre_tool_call"]("write_file", {"path": "x", "content": "y"})["action"] == "block"
+    assert ctx.tools["gate_write_file"]["toolset"] == "engineering_gate"
 
 
-def test_middleware_failure_does_not_reset_gate_readiness(monkeypatch):
-    adapter = _adapter()
-    readiness = {"ready": True}
-    monkeypatch.setattr(adapter, "_execute", lambda *_args: (_ for _ in ()).throw(PermissionError()))
+def test_invalid_optional_fallback_blocks_all_tools(monkeypatch):
+    from adapters.hermes.hooks import pre_tool_call
+    monkeypatch.setenv("ENGINEERING_GATE_FALLBACK_COMMAND", "")
+    assert pre_tool_call("read_file", {"path": "README.md"})["action"] == "block"
+    assert pre_tool_call("gate_write_file", {"path": "x", "content": "x"})["action"] == "block"
 
-    adapter.intercept_write_middleware("write_file", {"path": "x", "content": "x"}, lambda args: None)
 
-    assert readiness["ready"] is True
+def test_valid_fallback_is_attached_to_block_reason(monkeypatch):
+    from adapters.hermes.hooks import pre_tool_call
+    monkeypatch.setenv("ENGINEERING_GATE_FALLBACK_COMMAND", "engineering-gate approval pending")
+    result = pre_tool_call("terminal", {"command": "echo blocked"})
+    assert "engineering-gate approval pending" in result["message"]

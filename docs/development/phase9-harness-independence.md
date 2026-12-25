@@ -11,7 +11,7 @@ A harness adapter is a thin translation boundary. It MUST NOT own lifecycle stat
 Required adapter behavior:
 
 1. Declare a versioned capability manifest (`packaging/manifests/<component>.json`) with component/version, protocol versions, entrypoint, Python/dependency/compatibility ranges, supported mutation surfaces, human-approval channels, model-escalation capability, inference-cancellation capability, unsupported surfaces, and fail-closed unknown behavior.
-2. Normalize only explicitly declared tool shapes. Hermes declares `write_file`; Claude Code declares the daemon-backed MCP tool `mcp__engineering_gate__gate_write_file`, which maps to the same normalized `write_file(path, content)` request. All other native mutating, shell, network, remote, DB and unknown tools are denied before execution.
+2. Normalize only explicitly declared tool shapes. Hermes registers the Gate-owned `gate_write_file`; Claude Code declares the daemon-backed MCP tool `mcp__engineering_gate__gate_write_file`. Both map to the same normalized `write_file(path, content)` request. All other native mutating, shell, network, remote, DB and unknown tools are denied before execution.
 3. Forward allowed writes only over the existing daemon Unix-socket IPC (`health` fingerprint check then `execution.apply` via `adapters.thin.ThinHarnessAdapter`). The adapter supplies trusted task/revision/digest/approval-request binding from daemon-issued/task configuration, never from model arguments.
 4. Fail closed when the daemon socket/fingerprint is unavailable, the task is stale/cancelled/over-budget, approval is missing/replayed, or the tool shape/path is undeclared.
 5. Capability negotiation is explicit: missing/mismatched/disabled adapter manifests leave OS/remote boundaries effective; unsupported escalation/cancellation is declared `unsupported` and the daemon suspends or blocks rather than silently continuing. Unsupported operations are denied by adapter hooks, daemon policy and OS permission boundaries in depth.
@@ -26,10 +26,10 @@ Required adapter behavior:
 
 | Capability | Hermes 1.0.3 adapter | Claude Code 2.1.143 adapter | Enforcement owner |
 |---|---|---|---|
-| Mutation surface `write_file` | declared | declared via MCP `gate_write_file` | daemon plan/permit + worker |
+| Mutation surface `gate_write_file` | declared | declared via MCP `gate_write_file` | daemon plan/permit + worker |
 | Local shell/arbitrary execution | unsupported / blocked | unsupported / blocked | adapter hook + daemon policy + OS workspace |
 | Remote API/DB/deployment/MCP mutations | unsupported / blocked | unsupported / blocked | daemon default-deny + remote boundary |
-| Human approval | manifest declares terminal/Telegram channel; daemon receipts authoritative | external daemon CLI/receipt; no in-adapter approval claim | daemon approval receipts/policy |
+| Human approval | trusted daemon CLI fallback only; no Hermes in-adapter approval UI | external daemon CLI/receipt; no in-adapter approval claim | daemon approval receipts/policy |
 | Semantic PlanReview/ResultReview | daemon producer/policy | daemon producer/policy | daemon + reviewer provider |
 | Model escalation | declared provider capability; daemon attestation required | `unsupported`; daemon suspends if mandatory escalation unavailable | daemon operational policy |
 | Inference cancellation | declared provider capability; not proof of termination | `unsupported` | daemon cancellation envelope + worker |
@@ -37,7 +37,7 @@ Required adapter behavior:
 
 ## Same conformance suite
 
-`tests/phase9/test_conformance.py` is parameterized over `hermes` and `claude-code` profiles. It runs the same cases for both:
+`tests/phase9/test_conformance.py` covers daemon protocol conformance with the thin adapter and Claude Code hook. Hermes native plugin proof is `tests/hermes_v103/test_daemon_plugin_e2e.py`, which uses the Hermes 1.0.3 loader and dispatcher.
 
 - Capability manifest required fields/protocol compatibility/unsupported claims.
 - Exact allowed read vs shell bypass, native write, unknown tool and exact Gate-write tool decisions (fail closed).
@@ -49,7 +49,7 @@ Required adapter behavior:
 - Daemon unavailability fails closed.
 - OS-backed direct write attempt by builder UID fails even when adapter is bypassed; protected workspace remains unchanged.
 
-Both harness profiles pass all cases against the unchanged `engineering_gate_core`.
+The Claude Code hook and thin IPC client pass the shared daemon conformance cases. Hermes native plugin behavior is tested separately through Hermes 1.0.3 discovery and `model_tools.handle_function_call`; direct thin adapter tests are not counted as native Hermes proof.
 
 ## Real-model lifecycle through COMPLETED
 
@@ -68,7 +68,7 @@ No file under `engineering-gate/engineering_gate_core/` was modified for Phase 9
 - **Inference budget boundary:** daemon budgets and enforcement cover daemon-observed reviewer inference (including the reviewer provider's outbound request/tool loop) and mutation/operation budgets. External builder harness inference is not observable by the daemon and is not claimed terminated or metered by the current adapters. Any future enforcement for builder inference requires provider or harness telemetry.
 - Claude Code adapter supports only exact `write_file` through `mcp__engineering_gate__gate_write_file`; shell, native Write/Edit, network, remote/MCP mutations and arbitrary commands remain blocked.
 - Claude Code adapter does not implement model escalation or inference cancellation in-band (declared unsupported); daemon policy governs/suspends.
-- Hermes compatibility remains tested at 1.0.3 reference source; legacy 0.21.4 is not claimed.
+- Hermes compatibility remains tested at 1.0.3 reference source; legacy 0.21.4 is unsupported and the Telegram approval broker is removed. Hermes requires the mode-0600 profile file `engineering-gate-daemon.json` and has no Telegram dependency or native approval UI.
 - The disposable stack uses a local synthetic OpenAI-compatible reviewer provider for plumbing; real external reviewer model variability remains documented under Phase 8.
 - No dashboard, production deployment, master merge or Phase 10 work.
 

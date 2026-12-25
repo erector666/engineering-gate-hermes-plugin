@@ -5,6 +5,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVICE = pwd.getpwnam("engineering-gate")
+WORKER = pwd.getpwnam("engineering-gate-worker")
+VERIFIER = pwd.getpwnam("engineering-gate-verifier")
 NOBODY = pwd.getpwnam("nobody")
 PYTHON = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else __import__("sys").executable
 
@@ -37,6 +39,9 @@ class DaemonStack:
         self.workspace = self.root / "workspace"
         (self.workspace / "src").mkdir(parents=True, mode=0o755)
         (self.workspace / "src" / "out.txt").write_text("old")
+        (self.workspace / "tests").mkdir()
+        (self.workspace / "tests" / "__init__.py").write_text("")
+        (self.workspace / "tests" / "test_acceptance.py").write_text("import unittest\nfrom pathlib import Path\nclass Acceptance(unittest.TestCase):\n    def test_output(self):\n        self.assertTrue(Path(\"src/out.txt\").is_file())\n")
         self.paths = DaemonPaths(self.root / "data")
         provision(self.paths, approver_uids=[0], builder_uids=[NOBODY.pw_uid],
                   policy_version="phase9-conformance", required_for=None)
@@ -45,6 +50,27 @@ class DaemonStack:
         shutil.copytree(ROOT / "engineering-gate", self.repo / "engineering-gate",
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         self.env = dict(os.environ, PYTHONPATH=str(self.repo / "engineering-gate"))
+        self.worker_proc = subprocess.Popen([PYTHON, "-m", "engineering_gate_worker.execution_worker",
+                                      "--socket", str(self.paths.worker_socket),
+                                      "--public-key", str(self.paths.worker_socket_dir / "daemon-authorization.pub"),
+                                      "--workspace", str(self.workspace), "--daemon-uid", str(SERVICE.pw_uid)],
+                                     env=self.env, preexec_fn=drop(WORKER.pw_uid, WORKER.pw_gid),
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not self.paths.worker_socket.exists() and self.worker_proc.poll() is None:
+            time.sleep(0.025)
+        if not self.paths.worker_socket.exists():
+            raise RuntimeError("execution worker failed to start")
+        self.verifier_proc = subprocess.Popen([PYTHON, "-m", "engineering_gate_verification.cli",
+                                        "--socket", str(self.paths.verifier_socket),
+                                        "--supervisor-uid", str(SERVICE.pw_uid)],
+                                       env=self.env, preexec_fn=drop(VERIFIER.pw_uid, VERIFIER.pw_gid),
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not self.paths.verifier_socket.exists() and self.verifier_proc.poll() is None:
+            time.sleep(0.025)
+        if not self.paths.verifier_socket.exists():
+            raise RuntimeError("verification worker failed to start")
         self.proc = subprocess.Popen([PYTHON, "-m", "engineering_gate_daemon.cli", "run",
                                       "--data-dir", str(self.paths.data_dir), "--socket-dir", str(self.paths.socket_dir)],
                                      env=self.env, preexec_fn=drop(SERVICE.pw_uid, SERVICE.pw_gid),
@@ -61,11 +87,11 @@ class DaemonStack:
         self.fingerprint = health["data"]["daemon_key_fingerprint"]
 
     def close(self):
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try: self.proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill(); self.proc.wait()
+        for process in (getattr(self, "proc", None), getattr(self, "worker_proc", None), getattr(self, "verifier_proc", None)):
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try: process.wait(timeout=5)
+                except subprocess.TimeoutExpired: process.kill(); process.wait()
         shutil.rmtree(self.root, ignore_errors=True)
 
     def __enter__(self): return self
@@ -85,7 +111,7 @@ s.transition(tid, Event.ANALYSIS_RECORDED, Evidence("a", "ok"))
 plan = Plan("phase9 conformance task", (NormalizedOperation(OperationKind.WRITE, target, "approved conformance target"),),
             (AcceptanceCriterion("c1", "task", "write accepted"),), ("verify",), workspace_root=workspace,
             workspace_identity=capture_workspace_identity(workspace),
-            verification_commands=(VerificationCommand(("/usr/bin/python3", "-c", "pass"), ("c1",), 5, 4096),))
+            verification_commands=(VerificationCommand(("/usr/bin/python3", "-m", "unittest", "-v", "tests.test_acceptance.Acceptance.test_output"), ("c1",), 10, 4096),))
 s.transition(tid, Event.PLAN_RECORDED, plan)
 s.transition(tid, Event.BLAST_RADIUS_RECORDED, Evidence("b", "one target"))
 s.transition(tid, Event.PLAN_REVIEW_PASSED, PlanReview(ReviewVerdict.APPROVED, ("deterministic",)))

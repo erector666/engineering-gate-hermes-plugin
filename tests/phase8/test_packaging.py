@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 MAN=ROOT/"packaging/manifests"
 
 def test_manifests_and_unsupported_claim_rejected(tmp_path):
-    assert load_manifests(MAN)["hermes-adapter"]["capabilities"]["mutation_surfaces"]==["write_file"]
+    assert load_manifests(MAN)["hermes-adapter"]["capabilities"]["mutation_surfaces"]==["gate_write_file"]
     bad=tmp_path/"m"; bad.mkdir()
     d=json.loads((MAN/"hermes-adapter.json").read_text()); d["capabilities"]["mutation_surfaces"].append("deployment")
     (bad/"bad.json").write_text(json.dumps(d))
@@ -112,3 +112,18 @@ def test_migrate_hermes_dry_run_and_import_invalidates_authority(tmp_path):
     report_path=data/"legacy-migration-report.json"; backup=list((data/"backups").glob("*"))[0]
     assert report_path.exists() and report_path.stat().st_mode&0o777==0o600 and backup.read_bytes()==source.read_bytes()
     assert json.loads(report_path.read_text())["legacy_source_backup"]==str(backup)
+
+
+def test_hermes_manifest_and_installed_adapter_exclude_legacy_telegram_authority(tmp_path):
+    artifact = install(tmp_path / "hermes-package", manifests=MAN)
+    release = Path(artifact["release"])
+    manifest = json.loads((MAN / "hermes-adapter.json").read_text())
+    assert manifest["entrypoint"] == "adapters.hermes:register"
+    assert manifest["capabilities"]["mutation_surfaces"] == ["gate_write_file"]
+    assert manifest["capabilities"]["intervention"]["native_kinds"] == []
+    assert all("telegram" not in dependency.lower() for dependency in manifest["dependencies"])
+    plugin_yaml = (release / "engineering-gate" / "plugin.yaml").read_text().lower()
+    assert "telegram" not in plugin_yaml and "python-telegram-bot" not in plugin_yaml
+    hermes = release / "engineering-gate" / "adapters" / "hermes"
+    assert not any((hermes / name).exists() for name in (
+        "approval.py", "approval_sidecar.py", "execution.py", "telegram_approval.py", "context.py"))

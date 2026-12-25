@@ -3,8 +3,13 @@ import pytest
 
 from engineering_gate_interaction.contract import (
     ClaudeCodeInterventionAdapter, HermesInterventionAdapter,
-    HumanDecision, InterventionBroker, InterventionRequest,
+    HumanDecision, InterventionAdapter, InterventionBroker, InterventionRequest,
 )
+
+
+class _TestNativeAdapter(InterventionAdapter):
+    harness_id = "test-native"
+    native_kinds = frozenset({"approval"})
 
 
 def req(kind="approval", request_id="req-1", **kw):
@@ -17,7 +22,7 @@ def req(kind="approval", request_id="req-1", **kw):
 
 def test_exact_binding_identity_and_decision_are_enforced():
     request = req()
-    broker = InterventionBroker(HermesInterventionAdapter())
+    broker = InterventionBroker(_TestNativeAdapter())
     presented = broker.present(request)
     assert presented["duplicate"] is False and presented["delivery"]["channel"] == "native"
     digest = request.digest()
@@ -70,7 +75,7 @@ def test_native_delivery_callback_requires_confirmation_and_tracks_only_success(
             return {"delivered": False}
         return {"delivered": True, "prompt_message_id": "tg-message-42", "secret": "drop-me"}
 
-    broker = InterventionBroker(HermesInterventionAdapter(deliver=deliver))
+    broker = InterventionBroker(_TestNativeAdapter(deliver=deliver))
     request = req()
     with pytest.raises(PermissionError):
         broker.present(request)
@@ -86,7 +91,7 @@ def test_native_delivery_callback_requires_confirmation_and_tracks_only_success(
 @pytest.mark.parametrize("deliver", [lambda request: None, lambda request: [],
                                       lambda request: {"delivered": 0}])
 def test_native_delivery_invalid_result_fails_closed_without_tracking(deliver):
-    broker = InterventionBroker(HermesInterventionAdapter(deliver=deliver))
+    broker = InterventionBroker(_TestNativeAdapter(deliver=deliver))
     request = req()
     with pytest.raises(PermissionError):
         broker.present(request)
@@ -98,7 +103,7 @@ def test_native_delivery_callback_exception_fails_closed_without_tracking():
     def deliver(request):
         raise RuntimeError("transport detail")
 
-    broker = InterventionBroker(HermesInterventionAdapter(deliver=deliver))
+    broker = InterventionBroker(_TestNativeAdapter(deliver=deliver))
     with pytest.raises(PermissionError, match="delivery"):
         broker.present(req())
     with pytest.raises(PermissionError, match="delivery"):
