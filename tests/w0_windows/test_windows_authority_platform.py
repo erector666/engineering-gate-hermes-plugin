@@ -11,7 +11,11 @@ def test_windows_authority_platform_private_files_locks_and_pipe(tmp_path):
     private = tmp_path / "private"
     private.mkdir()
     platform._set_private_acl(private, identity)
+    platform.ensure_private_dir(private, identity=identity, mode=0o700)
     platform.validate_private_dir(private, identity=identity, mode=0o700)
+    created = tmp_path / "created-private"
+    platform.ensure_private_dir(created, identity=identity, mode=0o700)
+    platform.validate_private_dir(created, identity=identity, mode=0o700)
     target = private / "secret"
     platform.create_private_file(target, b"one", identity=identity, mode=0o600)
     platform.validate_private_file(target, identity=identity, mode=0o600)
@@ -31,3 +35,19 @@ def test_windows_authority_platform_private_files_locks_and_pipe(tmp_path):
         accepted.close(); client.close()
     finally:
         server.close()
+
+
+def test_windows_configured_service_identity_matches_current(monkeypatch):
+    from engineering_gate_platform.authority import PlatformUnavailable
+    from engineering_gate_platform.windows import WindowsAuthorityPlatform
+    monkeypatch.delenv("EG_AUTHORITY_SERVICE_SID", raising=False)
+    platform = WindowsAuthorityPlatform()
+    identity = platform.current_identity()
+    configured = WindowsAuthorityPlatform(expected_service_sid=identity.sid)
+    assert configured.configured_service_identity("engineering-gate").sid == identity.sid
+    assert configured.require_service_identity("engineering-gate").sid == identity.sid
+    wrong = WindowsAuthorityPlatform(expected_service_sid="S-1-1-0")
+    with pytest.raises(PermissionError):
+        wrong.require_service_identity("engineering-gate")
+    with pytest.raises(PlatformUnavailable):
+        WindowsAuthorityPlatform().configured_service_identity("engineering-gate")

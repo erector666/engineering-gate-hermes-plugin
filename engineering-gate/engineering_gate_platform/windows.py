@@ -6,7 +6,7 @@ no governance state machine or policy logic.
 from __future__ import annotations
 import hashlib, os, stat
 from pathlib import Path
-from .authority import PlatformIdentity
+from .authority import PlatformIdentity, PlatformUnavailable
 
 SYSTEM_SID = "S-1-5-18"
 
@@ -75,11 +75,50 @@ class _WindowsPipeListener:
 class WindowsAuthorityPlatform:
     name = "windows"
 
+    def __init__(self, expected_service_sid=None):
+        self._expected_service_sid = expected_service_sid
+
+    def _validated_sid(self, sid):
+        if type(sid) is not str or not sid.startswith("S-1-"):
+            raise PlatformUnavailable("configured Windows service SID is invalid")
+        sec = _win()[2]
+        try:
+            sec.ConvertStringSidToSid(sid)
+        except Exception as exc:
+            raise PlatformUnavailable("configured Windows service SID is invalid") from exc
+        return sid
+
     def current_identity(self):
         from engineering_gate_windows.windows_ipc import current_identity
         peer = current_identity()
         sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
-        return PlatformIdentity(uid=0, gid=0, sid=sid, name=None)
+        return PlatformIdentity(uid=None, gid=None, sid=sid, name=None)
+
+    def configured_service_identity(self, service):
+        sid = self._expected_service_sid or os.environ.get("EG_AUTHORITY_SERVICE_SID")
+        if not sid:
+            raise PlatformUnavailable("configured Windows service SID is not provisioned")
+        return PlatformIdentity(uid=None, gid=None, sid=self._validated_sid(sid),
+                                name=service, is_service=True)
+
+    def require_service_identity(self, service):
+        expected = self.configured_service_identity(service)
+        current = self.current_identity()
+        if current.sid != expected.sid:
+            raise PermissionError(
+                f"daemon must run with configured Windows service SID {expected.sid}, "
+                f"current identity is {current.sid}"
+            )
+        return current
+
+    def ensure_private_dir(self, path, *, identity, mode):
+        p = Path(path)
+        if _is_reparse(p):
+            raise PermissionError(f"unsafe directory: {p}")
+        if not p.exists():
+            p.mkdir()
+        self._set_private_acl(p, identity)
+        self.validate_private_dir(p, identity=identity, mode=mode)
 
     def _owner_and_aces(self, path):
         _, _, sec, _, _ = _win()
@@ -147,9 +186,17 @@ class WindowsAuthorityPlatform:
     def acquire_lock(self, path, *, identity):
         import msvcrt
         p = Path(path)
-        fd = os.open(p, os.O_RDWR | os.O_CREAT, 0o600)
+        if p.exists() or p.is_symlink():
+            self.validate_private_file(p, identity=identity, mode=0o600)
+        else:
+            try:
+                self.create_private_file(p, b"0", identity=identity, mode=0o600)
+            except FileExistsError:
+                self.validate_private_file(p, identity=identity, mode=0o600)
+        fd = os.open(p, os.O_RDWR | getattr(os, "O_NOINHERIT", 0))
         try:
-            os.write(fd, b"0") if os.path.getsize(p) == 0 else None
+            if os.path.getsize(p) == 0:
+                os.write(fd, b"0")
             os.lseek(fd, 0, os.SEEK_SET)
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             return fd

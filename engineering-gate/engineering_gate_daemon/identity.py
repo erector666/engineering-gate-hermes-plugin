@@ -1,32 +1,29 @@
-"""Dedicated Linux service identity helpers for the Phase 2 daemon."""
+"""Platform-selected dedicated service identity helpers for the daemon."""
 from __future__ import annotations
 
-import grp
-import os
-import pwd
+from engineering_gate_platform import current_platform
 
 SERVICE = "engineering-gate"
 
 
+def configured_service_identity():
+    return current_platform().configured_service_identity(SERVICE)
+
+
 def configured_service_ids():
-    """Return the configured system UID/GID, failing closed if not provisioned."""
-    try:
-        user = pwd.getpwnam(SERVICE)
-        group = grp.getgrnam(SERVICE)
-    except KeyError as exc:
-        raise PermissionError(f"configured service identity {SERVICE!r} is not provisioned") from exc
-    return user.pw_uid, group.gr_gid
+    """Return the configured POSIX UID/GID, failing closed if not provisioned."""
+    identity = configured_service_identity()
+    if identity.uid is None or identity.gid is None:
+        raise RuntimeError("configured service identity has no POSIX UID/GID")
+    return identity.uid, identity.gid
 
 
 def require_service_identity():
-    """Require exact configured UID and GID, not merely a non-root UID."""
-    uid, gid = configured_service_ids()
-    if os.geteuid() != uid or os.getegid() != gid:
-        raise PermissionError(
-            f"daemon must run with configured service UID/GID {uid}:{gid}, "
-            f"current identity is {os.geteuid()}:{os.getegid()}"
-        )
-    return uid, gid
+    """Require the current process to match the configured service identity."""
+    return current_platform().require_service_identity(SERVICE)
 
 
-__all__ = ["SERVICE", "configured_service_ids", "require_service_identity"]
+__all__ = [
+    "SERVICE", "configured_service_identity", "configured_service_ids",
+    "require_service_identity",
+]

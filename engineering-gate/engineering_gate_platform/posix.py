@@ -6,7 +6,8 @@ semantics are not duplicated here.
 from __future__ import annotations
 import fcntl, os, stat
 from pathlib import Path
-from .authority import PlatformIdentity, PlatformUnavailable
+from .authority import PlatformIdentity
+from .authority import PlatformUnavailable
 
 
 class PosixAuthorityPlatform:
@@ -14,6 +15,35 @@ class PosixAuthorityPlatform:
 
     def current_identity(self):
         return PlatformIdentity(os.geteuid(), os.getegid(), name=None)
+
+    def configured_service_identity(self, service):
+        import grp, pwd
+        try:
+            user = pwd.getpwnam(service)
+            group = grp.getgrnam(service)
+        except KeyError as exc:
+            raise PermissionError(f"configured service identity {service!r} is not provisioned") from exc
+        return PlatformIdentity(user.pw_uid, group.gr_gid, name=service, is_service=True)
+
+    def require_service_identity(self, service):
+        expected = self.configured_service_identity(service)
+        current = self.current_identity()
+        if current.uid != expected.uid or current.gid != expected.gid:
+            raise PermissionError(
+                f"daemon must run with configured service UID/GID {expected.uid}:{expected.gid}, "
+                f"current identity is {current.uid}:{current.gid}"
+            )
+        return current
+
+    def ensure_private_dir(self, path, *, identity, mode):
+        p = Path(path)
+        if p.exists() or p.is_symlink():
+            self.validate_private_dir(p, identity=identity, mode=mode)
+            return
+        p.mkdir(mode=mode)
+        os.chown(p, identity.uid, identity.gid)
+        os.chmod(p, mode)
+        self.validate_private_dir(p, identity=identity, mode=mode)
 
     def validate_private_dir(self, path, *, identity, mode):
         p = Path(path); s = p.lstat()

@@ -21,7 +21,11 @@ def test_authority_platform_shared_contract(tmp_path):
         platform._set_private_acl(private, identity)
     else:
         os.chmod(private, 0o700)
+    platform.ensure_private_dir(private, identity=identity, mode=0o700)
     platform.validate_private_dir(private, identity=identity, mode=0o700)
+    created = tmp_path / "created-private"
+    platform.ensure_private_dir(created, identity=identity, mode=0o700)
+    platform.validate_private_dir(created, identity=identity, mode=0o700)
 
     target = private / "secret"
     platform.create_private_file(target, b"one", identity=identity, mode=0o600)
@@ -44,3 +48,10 @@ def test_authority_platform_shared_contract(tmp_path):
         accepted.close(); client.close()
     finally:
         server.close()
+
+
+def test_shared_daemon_imports_on_current_platform():
+    import engineering_gate_daemon.service  # noqa: F401
+    from engineering_gate_daemon.identity import configured_service_ids
+    from engineering_gate_daemon.locking import daemon_lock
+    assert callable(configured_service_ids) and callable(daemon_lock)
