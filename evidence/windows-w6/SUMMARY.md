@@ -1,7 +1,7 @@
 # W6 Windows conformance — full governance lifecycle and adversarial evidence
 
 - Workflow: `.github/workflows/w6-windows-conformance.yml`
-- Latest verified GitHub Actions run: `51727830634` (commit `bf2eb5c`, 2026-12-25)
+- Latest verified GitHub Actions run: `51729232447` (commit `85f1fb1`, 2026-12-25)
 - W1/W2 SCM proof: `verified_scm_service`
 - W3 verification-worker proof: `verified_w3_verification`
 - W4 conformance: `58 passed, 2 skipped`; W4 SCM proof: `verified_scm_service`
@@ -22,6 +22,9 @@
   - final task state `completed`, handoff artifact present, verification accepted,
     review evidence present, target content verified
   - duplicate handoff rejected
+  - evidence records worker PID/SID, verifier SID, worker process
+    `STILL_ACTIVE` (259), worker bootstrap log, and accepted verification
+    result (`manifest_digest`, `snapshot_id`, `reason`)
   - daemon/worker stopped, three AppContainer profiles deleted, temporary root removed
 
 ## W6 core conformance selection

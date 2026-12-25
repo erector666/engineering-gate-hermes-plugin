@@ -1,16 +1,16 @@
 {
   "assigned_sids": {
     "admin": "S-1-5-21-1326781838-1725453237-3268527573-500",
-    "builder": "S-1-15-2-697123908-3456399782-2306191817-3357961820-2287836225-3012617439-2108111065",
-    "verifier": "S-1-15-2-3296009327-2398096214-2447984898-3054741198-3769382846-4141174609-1264698239",
-    "worker": "S-1-15-2-2481275023-4236305097-562298851-397919346-3929968037-682495703-3447338638"
+    "builder": "S-1-15-2-1189255148-2081646810-1712715180-4208516929-663610608-1159453554-903711068",
+    "verifier": "S-1-15-2-3844966660-199557500-2457657234-831221445-626680716-3062586778-3464231551",
+    "worker": "S-1-15-2-1650675625-2568774031-142683456-3336147324-134016751-2777124960-77935722"
   },
   "cleanup": {
     "daemon_stopped": true,
     "profiles_deleted": [
-      "EngineeringGate.W6.builder.db37cee25d72465eb12b2880ab3af0a5",
-      "EngineeringGate.W6.worker.3443cf9b662049ada36b288a4fee47e1",
-      "EngineeringGate.W6.verifier.445469ac268648fe8f2f21bce47b3e45"
+      "EngineeringGate.W6.builder.0bb4641ab76d465286098321b1c59c46",
+      "EngineeringGate.W6.worker.d9d761830af345d19b97a427ababc14b",
+      "EngineeringGate.W6.verifier.c894cf7774714476975f9ae82b333f9f"
     ],
     "root_removed": true,
     "worker_stopped": true
@@ -27,7 +27,7 @@
     "duplicate_handoff_rejected": true,
     "final_state": "completed",
     "handoff": {
-      "handoff_artifact": "C:\\engineering-gate-w6-7ysxpx7y\\data\\handoffs\\w6-lifecycle-task",
+      "handoff_artifact": "C:\\engineering-gate-w6-h3atwoem\\data\\handoffs\\w6-lifecycle-task",
       "state": "completed"
     },
     "review_evidence": true,
@@ -44,11 +44,21 @@
       "handoff.record"
     ],
     "verification_accepted": true,
+    "verification_result": {
+      "accepted": true,
+      "manifest_digest": "ef5fa322b35942d116121af45dfec6ded4d487a7d44f847289912cb279daffbd",
+      "reason": "accepted",
+      "snapshot_id": "snapshot-a24d48b8cfb647d1a5e3034357fbe0df"
+    },
+    "verifier_sid": "S-1-15-2-3844966660-199557500-2457657234-831221445-626680716-3062586778-3464231551",
     "worker_exit_code_after_start": 259,
+    "worker_log_tail": "worker bootstrap starting\n",
+    "worker_pid": 5420,
+    "worker_sid": "S-1-15-2-1650675625-2568774031-142683456-3336147324-134016751-2777124960-77935722",
     "worker_started": true,
     "workspace_content": "approved w6 lifecycle"
   },
   "overall_status": "verified_w6_lifecycle",
   "schema": "engineering-gate.windows-w6-lifecycle-proof.v1",
-  "started_at": "2026-12-25T04:56:41.314127+00:00"
+  "started_at": "2026-12-25T05:09:15.031133+00:00"
 }
