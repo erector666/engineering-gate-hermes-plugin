@@ -143,6 +143,20 @@ class WindowsAuthorityPlatform:
         sid = peer.appcontainer_sid if peer.is_appcontainer else peer.user_sid
         return PlatformIdentity(uid=None, gid=None, sid=sid, name=None)
 
+    def is_reparse(self, path):
+        return _is_reparse(Path(path))
+
+    def read_private_file(self, path, *, identity, mode, max_bytes):
+        p = Path(path)
+        self.validate_private_file(p, identity=identity, mode=mode)
+        if p.stat().st_size > max_bytes:
+            raise ValueError("private file exceeds maximum size")
+        with open(p, "rb") as stream:
+            data = stream.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise ValueError("private file exceeds maximum size")
+        return data
+
     def configured_service_identity(self, service):
         sid = self._expected_service_sid or os.environ.get("EG_AUTHORITY_SERVICE_SID")
         if not sid:
@@ -211,11 +225,17 @@ class WindowsAuthorityPlatform:
 
     def _set_private_acl(self, path, identity):
         import subprocess
-        # icacls applies a protected explicit DACL on both files and directories.
-        result = subprocess.run(
-            ["icacls", str(path), "/inheritance:r", "/grant:r",
-             f"*{identity.sid}:F", "*S-1-5-18:F"],
-            capture_output=True, text=True)
+        p = Path(path)
+        allowed = {identity.sid, SYSTEM_SID}
+        _, aces = self._owner_and_aces(p)
+        cmd = ["icacls", str(p), "/inheritance:r"]
+        seen = set()
+        for _ace_type, _mask, sid, _flags in aces:
+            if sid not in allowed and sid not in seen:
+                cmd += ["/remove", f"*{sid}"]
+                seen.add(sid)
+        cmd += ["/grant:r", f"*{identity.sid}:F", f"*{SYSTEM_SID}:F"]
+        result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
             raise PermissionError("failed to set private ACL: " + (result.stderr or result.stdout)[-300:])
 

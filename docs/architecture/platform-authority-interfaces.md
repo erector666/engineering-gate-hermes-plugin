@@ -40,3 +40,10 @@ existing owned Unix-socket listener with `SO_PEERCRED`, while Windows uses a
 local-only named-pipe listener restricted by SID SDDL and authenticates the
 client through `ImpersonateNamedPipeClient`. Framing, request validation,
 operation permissions, and response semantics are shared unchanged.
+
+Private filesystem validation and store initialization also conform on both
+hosts: key files, state, approval/review/permit/operations databases, and
+daemon directory setup use explicit platform primitives. POSIX keeps exact
+UID/GID/mode checks and `O_NOFOLLOW`; Windows uses owner/DACL/reparse-point
+validation and protected ACLs. Shared conformance exercises daemon
+initialization on Linux and native Windows.

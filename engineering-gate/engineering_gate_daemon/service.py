@@ -23,7 +23,7 @@ from .identity import configured_service_ids, require_service_identity
 from .ipc import IpcServer, PROTOCOL_VERSION, ROLE_PERMISSIONS
 from .keys import ensure_daemon_key, daemon_fingerprint
 from .locking import daemon_lock
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_identity, current_uid, current_gid, validate_owned_dir, validate_owned_file
 from .state import open_state, schema_version
 from .permit_ledger import PermitLedger, PermitLedgerError
 from .keys import _read_owned
@@ -79,7 +79,7 @@ def _pid_matches(pid, start_ticks):
 def _write_runtime(path, payload):
     parent = path.parent
     if path.exists() or path.is_symlink():
-        validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+        validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="runtime metadata file")
     fd, temporary = tempfile.mkstemp(prefix=".runtime-", dir=parent)
     try:
@@ -99,7 +99,7 @@ def _write_runtime(path, payload):
 
 def _unlink_runtime(path):
     if path.exists() or path.is_symlink():
-        validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+        validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                             label="runtime metadata file")
         path.unlink()
 
@@ -120,22 +120,29 @@ class Daemon:
         self.operations = None
 
     def _ensure_protected_dirs(self):
+        if os.name == "nt":
+            from engineering_gate_platform import current_platform
+            platform = current_platform(); identity = current_identity()
+            for directory, mode in ((self.paths.keys, 0o700), (self.paths.runtime, 0o700),
+                                    (self.paths.backups, 0o700), (self.paths.socket_dir, 0o710)):
+                platform.ensure_private_dir(directory, identity=identity, mode=mode)
+            return
         for directory, label in (
             (self.paths.keys, "daemon key directory"),
             (self.paths.runtime, "daemon runtime directory"),
             (self.paths.backups, "daemon backup directory"),
         ):
             if directory.exists() or directory.is_symlink():
-                validate_owned_dir(directory, uid=os.geteuid(), gid=os.getegid(), mode=0o700, label=label)
+                validate_owned_dir(directory, uid=current_uid(), gid=current_gid(), mode=0o700, label=label)
             else:
                 directory.mkdir(mode=0o700)
-                validate_owned_dir(directory, uid=os.geteuid(), gid=os.getegid(), mode=0o700, label=label)
+                validate_owned_dir(directory, uid=current_uid(), gid=current_gid(), mode=0o700, label=label)
         if self.paths.socket_dir.exists() or self.paths.socket_dir.is_symlink():
-            validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+            validate_owned_dir(self.paths.socket_dir, uid=current_uid(), gid=current_gid(), mode=0o710,
                                label="daemon socket directory")
         else:
             self.paths.socket_dir.mkdir(mode=0o710)
-            validate_owned_dir(self.paths.socket_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o710,
+            validate_owned_dir(self.paths.socket_dir, uid=current_uid(), gid=current_gid(), mode=0o710,
                                label="daemon socket directory")
 
     def _initialize_unlocked(self):
@@ -164,7 +171,7 @@ class Daemon:
     def _load_reviewer_provider(self):
         path=self.paths.reviewer_config
         if not path.exists() and not path.is_symlink(): return None
-        validate_owned_file(path,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label="reviewer config file")
+        validate_owned_file(path,uid=current_uid(),gid=current_gid(),mode=0o600,label="reviewer config file")
         try:
             def pairs(items):
                 out={}
@@ -730,7 +737,7 @@ class Daemon:
         try: permit_id=self.permits.reserve(task_id=str(task.task_id),plan_revision=int(task.revision),plan_digest=str(task.plan_digest),workspace=task.plan.workspace_identity.canonical_path,operation=operation,digest=digest,budget=budget,expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"),now=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
         except PermitLedgerError as exc: raise PermissionError(str(exc)) from exc
         try:
-            secret=_read_owned(self.paths.daemon_private_key, owner=os.geteuid(), group=os.getegid(), mode=0o600, length=32)
+            secret=_read_owned(self.paths.daemon_private_key, owner=current_uid(), group=current_gid(), mode=0o600, length=32)
             fields={"schema_version":1,"signature_algorithm":"Ed25519","permit_id":permit_id,"authorization_id":permit_id,
                 "task_id":str(task.task_id),"plan_revision":int(task.revision),"plan_digest":str(task.plan_digest),
                 "operation_kind":"write","target":target,"argument_digest":digest,
@@ -892,7 +899,7 @@ class Daemon:
             from engineering_gate_core.cancellation import build_cancellation_payload, write_cancellation_marker
             marker=self.paths.worker_socket_dir/('cancel-'+str(task.task_id))
             payload=build_cancellation_payload(str(task.task_id),int(task.revision),str(task.plan_digest),actor_id,payload['reason'])
-            secret=_read_owned(self.paths.daemon_private_key,owner=os.geteuid(),group=os.getegid(),mode=0o600,length=32)
+            secret=_read_owned(self.paths.daemon_private_key,owner=current_uid(),group=current_gid(),mode=0o600,length=32)
             try:
                 write_cancellation_marker(marker,payload,secret)
             except FileExistsError:

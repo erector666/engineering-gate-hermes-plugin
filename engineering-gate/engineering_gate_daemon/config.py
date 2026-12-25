@@ -9,7 +9,7 @@ from pathlib import Path
 from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLevel, ReviewMilestonePolicy, EscalationPolicy
 from engineering_gate_core.operations_policy import OperationalPolicy, TaskBudget
 
-from .paths import validate_owned_file
+from .paths import current_uid, current_gid, validate_owned_file
 from .actor_identity import is_actor_id
 
 CONFIG_VERSION = "engineering-gate-daemon-config-v1"
@@ -89,7 +89,7 @@ def load_config(paths):
     path = Path(paths.config)
     if not path.exists() and not path.is_symlink():
         return DaemonConfig(1, frozenset(), frozenset(), DEFAULT_POLICY)
-    validate_owned_file(path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+    validate_owned_file(path, uid=current_uid(), gid=current_gid(), mode=0o600,
                         label="daemon config file")
     try:
         raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_strict_pairs)
@@ -184,7 +184,7 @@ def write_config(paths, **kwargs):
     if not validate_owned_dir_parent.exists():
         raise FileNotFoundError("daemon data directory does not exist")
     from .paths import validate_owned_dir
-    validate_owned_dir(paths.data_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+    validate_owned_dir(paths.data_dir, uid=current_uid(), gid=current_gid(), mode=0o700,
                        label="daemon data directory")
     payload = json.dumps(config_payload(**kwargs), sort_keys=True, indent=2) + "\n"
     fd = os.open(paths.config, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)

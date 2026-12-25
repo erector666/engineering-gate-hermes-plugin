@@ -1,6 +1,7 @@
 """Durable atomic reservation ledger for one-shot execution permits."""
 from __future__ import annotations
-import os, sqlite3, stat
+import os, sqlite3
+from .paths import validate_owned_file
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,9 +17,8 @@ class PermitLedger:
             fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
             os.close(fd)
         except FileExistsError:
-            info = self.path.lstat()
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_gid != os.getegid()
-                    or stat.S_IMODE(info.st_mode) != 0o600):
+            try: validate_owned_file(self.path, mode=0o600, label="permit ledger")
+            except PermissionError:
                 raise PermissionError("permit ledger must be a daemon-owned mode 0600 regular file")
         with self._db() as db:
             db.execute("CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)")

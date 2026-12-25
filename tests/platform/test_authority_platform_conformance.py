@@ -88,3 +88,44 @@ def test_shared_daemon_ipc_authenticates_platform_peer(tmp_path):
     finally:
         server.close()
         worker.join(timeout=1.0)
+
+
+def test_shared_daemon_private_stores_conform(tmp_path):
+    from engineering_gate_daemon.paths import DaemonPaths
+    from engineering_gate_daemon.keys import ensure_daemon_key
+    from engineering_gate_daemon.approval_store import ApprovalStore
+    from engineering_gate_daemon.review_store import ReviewStore
+    from engineering_gate_daemon.permit_ledger import PermitLedger
+    from engineering_gate_daemon.operations_store import OperationsStore
+    from engineering_gate_daemon.state import open_state, schema_version
+
+    platform = backend(); identity = platform.current_identity()
+    data = tmp_path / "daemon"
+    platform.ensure_private_dir(data, identity=identity, mode=0o700)
+    paths = DaemonPaths(data_dir=data)
+    platform.ensure_private_dir(paths.keys, identity=identity, mode=0o700)
+    platform.ensure_private_dir(paths.runtime, identity=identity, mode=0o700)
+    platform.ensure_private_dir(paths.backups, identity=identity, mode=0o700)
+    platform.ensure_private_dir(paths.socket_dir, identity=identity, mode=0o710)
+    ensure_daemon_key(paths)
+    stores = [ApprovalStore(paths), ReviewStore(paths.reviews), PermitLedger(paths.permits),
+              OperationsStore(paths.operations)]
+    state, _ = open_state(paths)
+    assert schema_version(paths.state) is not None
+    for item in (paths.daemon_private_key, paths.daemon_public_key, paths.approvals,
+                 paths.reviews, paths.permits, paths.operations, paths.state):
+        platform.validate_private_file(item, identity=identity, mode=0o600 if item != paths.daemon_public_key else 0o644)
+
+
+def test_shared_daemon_initialization_conforms(tmp_path):
+    from engineering_gate_daemon.service import Daemon
+    from engineering_gate_daemon.paths import DaemonPaths
+    platform = backend(); identity = platform.current_identity()
+    data = tmp_path / "daemon"
+    platform.ensure_private_dir(data, identity=identity, mode=0o700)
+    paths = DaemonPaths(data_dir=data)
+    _, report = Daemon(paths).initialize()
+    assert report["schema_version"] == 5
+    for item in (paths.daemon_private_key, paths.daemon_public_key, paths.approvals,
+                 paths.reviews, paths.permits, paths.operations, paths.state):
+        platform.validate_private_file(item, identity=identity, mode=0o600 if item != paths.daemon_public_key else 0o644)

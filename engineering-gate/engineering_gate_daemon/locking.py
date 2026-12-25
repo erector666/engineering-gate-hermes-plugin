@@ -5,7 +5,7 @@ import contextlib
 import os
 import stat
 
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file
 
 
 class DaemonLockError(RuntimeError):
@@ -34,7 +34,7 @@ def daemon_lock(paths):
         finally:
             platform.release_lock(handle)
         return
-    uid, gid = os.geteuid(), os.getegid()
+    uid, gid = current_uid(), current_gid()
     validate_owned_dir(paths.data_dir, uid=uid, gid=gid, mode=0o700, label="daemon data directory")
     if not paths.runtime.exists():
         paths.runtime.mkdir(mode=0o700)

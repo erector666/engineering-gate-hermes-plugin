@@ -63,6 +63,26 @@ class PosixAuthorityPlatform:
         if stat.S_IMODE(s.st_mode) != mode:
             raise PermissionError(f"unsafe file mode: {p}")
 
+    def is_reparse(self, path):
+        try:
+            return stat.S_ISLNK(Path(path).lstat().st_mode)
+        except FileNotFoundError:
+            return False
+
+    def read_private_file(self, path, *, identity, mode, max_bytes):
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != identity.uid or
+                    info.st_gid != identity.gid or stat.S_IMODE(info.st_mode) != mode):
+                raise PermissionError("key file must be regular, correctly owned, and have the required mode")
+            data = os.read(fd, max_bytes + 1)
+            if len(data) > max_bytes:
+                raise ValueError("private file exceeds maximum size")
+            return data
+        finally:
+            os.close(fd)
+
     def create_private_file(self, path, data, *, identity, mode):
         p = Path(path)
         fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)

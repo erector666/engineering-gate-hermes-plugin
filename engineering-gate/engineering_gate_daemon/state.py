@@ -4,7 +4,7 @@ import sqlite3
 
 from engineering_gate_core.state_store import StateStore, StateStoreError
 
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file
 
 
 def schema_version(path):
@@ -23,8 +23,8 @@ def schema_version(path):
 
 
 def open_state(paths, *, expected_owner=None, expected_group=None):
-    owner = os.geteuid() if expected_owner is None else expected_owner
-    group = os.getegid() if expected_group is None else expected_group
+    owner = current_uid() if expected_owner is None else expected_owner
+    group = current_gid() if expected_group is None else expected_group
     validate_owned_dir(paths.data_dir, uid=owner, gid=group, mode=0o700,
                        label="daemon data directory")
     if paths.state.exists() or paths.state.is_symlink():

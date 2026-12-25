@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import stat
 
-from .paths import validate_owned_dir, validate_owned_file
+from .paths import current_uid, current_gid, validate_owned_dir, validate_owned_file
 from .actor_identity import is_actor_id
 
 
@@ -135,10 +135,10 @@ class ApprovalStore:
         self._validate_file(allow_missing=False)
 
     def _validate_file(self, *, allow_missing):
-        validate_owned_dir(self.paths.data_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+        validate_owned_dir(self.paths.data_dir, uid=current_uid(), gid=current_gid(), mode=0o700,
                            label="daemon data directory")
         if self.paths.approvals.exists() or self.paths.approvals.is_symlink():
-            validate_owned_file(self.paths.approvals, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+            validate_owned_file(self.paths.approvals, uid=current_uid(), gid=current_gid(), mode=0o600,
                                 label="approval receipt database")
             return True
         if allow_missing:

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from engineering_gate_core.state_store import StateStore, StateStoreError, _record_from_json, _record_json
 
-from .paths import validate_no_symlink_path, validate_owned_dir, validate_owned_file
+from .paths import current_uid, current_gid, validate_no_symlink_path, validate_owned_dir, validate_owned_file
 from .sanitize import sanitize_record
 from .state import schema_version
 
@@ -64,8 +64,8 @@ def _validate_operations_database(path):
             if name not in ts or needle not in ts[name] or 'RAISE(ABORT' not in ts[name]: raise ValueError('operations append-only telemetry trigger missing/malformed')
     finally: db.close()
 def _validate_operations_manifest(path):
-    validate_owned_file(path,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='operations backup')
-    mp=_manifest_path(path); validate_owned_file(mp,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='operations backup manifest')
+    validate_owned_file(path,uid=current_uid(),gid=current_gid(),mode=0o600,label='operations backup')
+    mp=_manifest_path(path); validate_owned_file(mp,uid=current_uid(),gid=current_gid(),mode=0o600,label='operations backup manifest')
     try: m=json.loads(mp.read_text())
     except Exception as e: raise ValueError('operations backup manifest malformed') from e
     if type(m)is not dict or set(m)!=BACKUP_MANIFEST_FIELDS or m.get('format')!='engineering-gate-operations-backup-v1' or m.get('schema_version')!=2 or m.get('integrity_check')!='ok' or m.get('sha256')!=hashlib.sha256(path.read_bytes()).hexdigest(): raise ValueError('operations backup manifest invalid')
@@ -83,8 +83,8 @@ def _validate_review_database(path):
         if row is None or row[0]!='1': raise ValueError('review backup schema version is unsupported')
 
 def _validate_review_manifest(source):
-    validate_owned_file(source,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='review backup file')
-    mp=_manifest_path(source); validate_owned_file(mp,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='review backup manifest')
+    validate_owned_file(source,uid=current_uid(),gid=current_gid(),mode=0o600,label='review backup file')
+    mp=_manifest_path(source); validate_owned_file(mp,uid=current_uid(),gid=current_gid(),mode=0o600,label='review backup manifest')
     m=json.loads(mp.read_text())
     if type(m)is not dict or set(m)!=BACKUP_MANIFEST_FIELDS or m.get('format')!='engineering-gate-reviews-backup-v1' or m.get('integrity_check')!='ok' or m.get('schema_version')!=1 or m.get('sha256')!=hashlib.sha256(source.read_bytes()).hexdigest(): raise ValueError('review backup manifest is invalid')
     _validate_review_database(source)
@@ -107,8 +107,8 @@ def _validate_verification_database(path):
             raise ValueError('verification backup append-only triggers are malformed')
 
 def _validate_verification_manifest(source):
-    validate_owned_file(source,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='verification backup file')
-    mp=_manifest_path(source); validate_owned_file(mp,uid=os.geteuid(),gid=os.getegid(),mode=0o600,label='verification backup manifest')
+    validate_owned_file(source,uid=current_uid(),gid=current_gid(),mode=0o600,label='verification backup file')
+    mp=_manifest_path(source); validate_owned_file(mp,uid=current_uid(),gid=current_gid(),mode=0o600,label='verification backup manifest')
     m=json.loads(mp.read_text())
     if type(m)is not dict or set(m)!={'format','sha256','integrity_check','schema_version'} or m['format']!='engineering-gate-verification-backup-v1' or m['integrity_check']!='ok' or m['schema_version']!=1 or m['sha256']!=hashlib.sha256(source.read_bytes()).hexdigest(): raise ValueError('verification backup manifest is invalid')
     _validate_verification_database(source)
@@ -132,18 +132,18 @@ def _manifest_path(target: Path) -> Path:
 
 def _ensure_backup_dir(paths):
     if paths.backups.exists() or paths.backups.is_symlink():
-        validate_owned_dir(paths.backups, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+        validate_owned_dir(paths.backups, uid=current_uid(), gid=current_gid(), mode=0o700,
                            label="backup directory")
     else:
         paths.backups.mkdir(mode=0o700)
-        validate_owned_dir(paths.backups, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+        validate_owned_dir(paths.backups, uid=current_uid(), gid=current_gid(), mode=0o700,
                            label="backup directory")
 
 
 def _validate_protected_state(paths):
-    validate_owned_dir(paths.data_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+    validate_owned_dir(paths.data_dir, uid=current_uid(), gid=current_gid(), mode=0o700,
                        label="daemon data directory")
-    validate_owned_file(paths.state, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+    validate_owned_file(paths.state, uid=current_uid(), gid=current_gid(), mode=0o600,
                         label="daemon state file")
 
 
@@ -267,12 +267,12 @@ def backup_state(paths, destination=None):
 
 
 def _validate_manifest_and_database(source: Path):
-    validate_owned_file(source, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+    validate_owned_file(source, uid=current_uid(), gid=current_gid(), mode=0o600,
                         label="backup file")
     manifest_path = _manifest_path(source)
     if not manifest_path.exists() and not manifest_path.is_symlink():
         raise ValueError("backup manifest is missing")
-    validate_owned_file(manifest_path, uid=os.geteuid(), gid=os.getegid(), mode=0o600,
+    validate_owned_file(manifest_path, uid=current_uid(), gid=current_gid(), mode=0o600,
                         label="backup manifest")
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -322,8 +322,8 @@ def _validate_approval_database(source):
 
 def _validate_approval_manifest(source):
     manifest_path = _manifest_path(source)
-    validate_owned_file(source, uid=os.geteuid(), gid=os.getegid(), mode=0o600, label="approvals backup file")
-    validate_owned_file(manifest_path, uid=os.geteuid(), gid=os.getegid(), mode=0o600, label="approvals backup manifest")
+    validate_owned_file(source, uid=current_uid(), gid=current_gid(), mode=0o600, label="approvals backup file")
+    validate_owned_file(manifest_path, uid=current_uid(), gid=current_gid(), mode=0o600, label="approvals backup manifest")
     try: manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc: raise ValueError("approvals backup manifest is malformed") from exc
     if type(manifest) is not dict or set(manifest) != BACKUP_MANIFEST_FIELDS or manifest.get("format") != "engineering-gate-approvals-backup-v1" or manifest.get("integrity_check") != "ok" or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
@@ -358,8 +358,8 @@ def _validate_permit_database(source):
 
 def _validate_permit_manifest(source):
     manifest_path = _manifest_path(source)
-    validate_owned_file(source, uid=os.geteuid(), gid=os.getegid(), mode=0o600, label="permits backup file")
-    validate_owned_file(manifest_path, uid=os.geteuid(), gid=os.getegid(), mode=0o600, label="permits backup manifest")
+    validate_owned_file(source, uid=current_uid(), gid=current_gid(), mode=0o600, label="permits backup file")
+    validate_owned_file(manifest_path, uid=current_uid(), gid=current_gid(), mode=0o600, label="permits backup manifest")
     try: manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc: raise ValueError("permits backup manifest is malformed") from exc
     if type(manifest) is not dict or set(manifest) != BACKUP_MANIFEST_FIELDS or manifest.get("format") != "engineering-gate-permits-backup-v1" or manifest.get("integrity_check") != "ok" or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
@@ -436,7 +436,7 @@ def _invalidate_restored_state(store):
 
 
 def _restore_state_unlocked(paths, source):
-    validate_owned_dir(paths.data_dir, uid=os.geteuid(), gid=os.getegid(), mode=0o700,
+    validate_owned_dir(paths.data_dir, uid=current_uid(), gid=current_gid(), mode=0o700,
                        label="daemon data directory")
     source = validate_no_symlink_path(Path(source), allow_missing=False)
     _validate_manifest_and_database(source)

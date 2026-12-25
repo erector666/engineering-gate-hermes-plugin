@@ -2,6 +2,19 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import stat
+from engineering_gate_platform import current_platform
+
+
+def current_identity():
+    return current_platform().current_identity()
+
+
+def current_uid():
+    return current_identity().uid
+
+
+def current_gid():
+    return current_identity().gid
 
 
 def validate_no_symlink_path(path: Path, *, allow_missing=True) -> Path:
@@ -15,7 +28,7 @@ def validate_no_symlink_path(path: Path, *, allow_missing=True) -> Path:
             if not allow_missing:
                 raise ValueError(f"path component is missing: {current}")
             continue
-        if stat.S_ISLNK(info.st_mode):
+        if (current_platform().is_reparse(current) if os.name == "nt" else stat.S_ISLNK(info.st_mode)):
             raise ValueError(f"symlink path component is not allowed: {current}")
     return path
 
@@ -24,6 +37,18 @@ def validate_owned_dir(path: Path, *, uid=None, gid=None, mode=0o700,
                        allow_missing=False, label="directory") -> bool:
     """Validate an existing protected directory, rejecting symlinks and wrong modes."""
     path = Path(path)
+    platform = current_platform()
+    if os.name == "nt":
+        try: path.lstat()
+        except FileNotFoundError:
+            if allow_missing: return False
+            raise
+        try:
+            platform.validate_private_dir(path, identity=current_identity(), mode=mode)
+        except FileNotFoundError:
+            if allow_missing: return False
+            raise
+        return True
     owner = os.geteuid() if uid is None else uid
     group = os.getegid() if gid is None else gid
     try:
@@ -45,6 +70,18 @@ def validate_owned_file(path: Path, *, uid=None, gid=None, mode=0o600,
                         allow_missing=False, label="file") -> bool:
     """Validate an existing protected file, rejecting symlinks and wrong modes."""
     path = Path(path)
+    platform = current_platform()
+    if os.name == "nt":
+        try: path.lstat()
+        except FileNotFoundError:
+            if allow_missing: return False
+            raise
+        try:
+            platform.validate_private_file(path, identity=current_identity(), mode=mode)
+        except FileNotFoundError:
+            if allow_missing: return False
+            raise
+        return True
     owner = os.geteuid() if uid is None else uid
     group = os.getegid() if gid is None else gid
     try:
