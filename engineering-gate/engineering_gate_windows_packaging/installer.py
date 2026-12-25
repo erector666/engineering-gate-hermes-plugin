@@ -94,6 +94,8 @@ def verify_release(release):
         expected[rel] = item
     actual = set()
     for p in release.rglob("*"):
+        if "__pycache__" in p.parts or p.suffix == ".pyc":
+            continue
         st = _no_reparse(p)
         if stat.S_ISREG(st.st_mode):
             if p.name != "install-manifest.json":
@@ -235,7 +237,7 @@ def diagnose(prefix):
         scm = win32service.OpenSCManager(None, None, win32service.SC_MANAGER_CONNECT)
         svc = win32service.OpenService(scm, state["service_name"], win32service.SERVICE_QUERY_STATUS)
         status = win32service.QueryServiceStatus(svc)
-        results["service_running"] = status[0] == win32service.SERVICE_RUNNING
+        results["service_running"] = status[1] == win32service.SERVICE_RUNNING
         if not results["service_running"]: errors.append("service is not RUNNING")
     except Exception as exc: errors.append("SCM: " + str(exc))
     try:
