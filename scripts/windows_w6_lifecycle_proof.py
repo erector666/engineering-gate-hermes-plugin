@@ -228,7 +228,7 @@ def main() -> int:
             time.sleep(.2)
         if not paths.daemon_public_key.is_file(): raise TimeoutError("daemon public key did not appear")
         public_key = share / "daemon-authorization.pub"
-        shutil.copy2(paths.daemon_public_key, public_key)
+        public_key.write_text(paths.daemon_public_key.read_bytes().hex(), encoding="ascii")
         report["observations"]["daemon_ready"] = True
 
         # Seed state through the real core StateStore and workflow, as in Phase 6.
