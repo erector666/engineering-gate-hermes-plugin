@@ -65,19 +65,62 @@ def migrate_hermes(source, data_dir, *, dry_run=False):
         report_path.write_text(json.dumps(report,sort_keys=True,indent=2)+"\n"); os.chmod(report_path,0o600)
     return report
 
+def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_path,
+                        operator_id="dashboard-operator", task_scopes=("*",), token=None,
+                        overwrite=False, user="engineering-gate-dashboard",
+                        group="engineering-gate-dashboard", host="127.0.0.1", port=8765,
+                        unit_prefix="engineering-gate", apply_system=False,
+                        systemd_dir="/etc/systemd/system"):
+    from engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units, validate_dashboard_identity
+    from .dashboard import write_dashboard_config
+    from .installer import _current, _system_apply
+    release=_current(prefix)
+    identity=validate_dashboard_identity(user,group)
+    created=create_operator_registry(state_dir,registry_path,operator_id=operator_id,
+                                     task_scopes=task_scopes,token=token,overwrite=overwrite)
+    units=dashboard_units(release,data_dir=data_dir,socket_dir=socket_dir,state_dir=state_dir,
+                          registry_path=registry_path,user=user,group=group,host=host,port=port,
+                          unit_prefix=unit_prefix)
+    if apply_system:
+        if os.geteuid()!=0: raise PermissionError("--apply-system requires root")
+        _system_apply({name.removesuffix(".service"):content for name,content in units.items()},
+                      systemd_dir,"reload-only")
+    write_dashboard_config(prefix,data_dir=data_dir,socket_dir=socket_dir,state_dir=state_dir,
+        registry_path=registry_path,user=user,group=group,host=host,port=port,unit_prefix=unit_prefix)
+    return {"ok":True,"registry":created["registry"],"operator_id":created["operator_id"],
+            "token":created["token"],"units":sorted(units),"applied":bool(apply_system),
+            "dashboard_uid":identity["uid"],"dashboard_gid":identity["gid"]}
+
+def dashboard_health_cli(state_dir, registry_path):
+    from engineering_gate_oversight_service.provision_dashboard import dashboard_health
+    return dashboard_health(state_dir,registry_path)
+
+
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="engineering-gate-packaging"); p.add_argument("command",choices=("health","diagnose","version","list-components","install","uninstall","upgrade","rollback","migrate-hermes"))
+    p=argparse.ArgumentParser(prog="engineering-gate-packaging"); p.add_argument("command",choices=("health","diagnose","version","list-components","install","uninstall","upgrade","rollback","migrate-hermes","dashboard-provision","dashboard-health"))
     p.add_argument("--prefix",default="/opt/engineering-gate"); p.add_argument("--version"); p.add_argument("--data-dir",default="/var/lib/engineering-gate"); p.add_argument("--socket-dir",default="/var/lib/engineering-gate-run"); p.add_argument("--systemd-dir",default="/etc/systemd/system"); p.add_argument("--unit-prefix",default="engineering-gate"); p.add_argument("--manifests",default=str(_DEFAULT_MANIFESTS)); p.add_argument("--apply-system",action="store_true"); p.add_argument("--purge",action="store_true"); p.add_argument("--restore-backup",action="store_true"); p.add_argument("--source"); p.add_argument("--dry-run",action="store_true")
+    p.add_argument("--dashboard-state-dir"); p.add_argument("--dashboard-registry"); p.add_argument("--oversight-uid",action="append",type=int,default=[]); p.add_argument("--dashboard-operator",default="dashboard-operator"); p.add_argument("--dashboard-task-scope",action="append",default=[]); p.add_argument("--dashboard-token"); p.add_argument("--dashboard-overwrite",action="store_true"); p.add_argument("--dashboard-user",default="engineering-gate-dashboard"); p.add_argument("--dashboard-group",default="engineering-gate-dashboard"); p.add_argument("--dashboard-host",default="127.0.0.1"); p.add_argument("--dashboard-port",type=int,default=8765)
     a=p.parse_args(argv)
     if a.command in ("health","diagnose"): out=_health(a.data_dir,a.manifests)
     elif a.command=="version": out={"packaging":"1.0.0","components":{k:v["version"] for k,v in load_manifests(a.manifests).items()}}
     elif a.command=="list-components": out={"components":load_manifests(a.manifests)}
-    elif a.command=="install": out=install(a.prefix,a.version or "1.0.0",manifests=a.manifests,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix)
+    elif a.command=="install": out=install(a.prefix,a.version or "1.0.0",manifests=a.manifests,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix,oversight_uids=tuple(a.oversight_uid))
     elif a.command=="uninstall": out=uninstall(a.prefix,purge=a.purge,systemd_dir=a.systemd_dir,unit_prefix=a.unit_prefix)
     elif a.command=="upgrade":
         if not a.version: raise ValueError("upgrade requires --version")
-        out=upgrade(a.prefix,a.version,manifests=a.manifests,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix)
+        out=upgrade(a.prefix,a.version,manifests=a.manifests,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix,oversight_uids=tuple(a.oversight_uid))
     elif a.command=="rollback": out=rollback(a.prefix,a.version,restore_backup=a.restore_backup,apply_system=a.apply_system,systemd_dir=a.systemd_dir,data_dir=a.data_dir,socket_dir=a.socket_dir,unit_prefix=a.unit_prefix)
+    elif a.command=="dashboard-provision":
+        if not a.dashboard_state_dir or not a.dashboard_registry: raise ValueError("dashboard-provision requires --dashboard-state-dir and --dashboard-registry")
+        out=dashboard_provision(a.prefix,data_dir=a.data_dir,socket_dir=a.socket_dir,
+            state_dir=a.dashboard_state_dir,registry_path=a.dashboard_registry,
+            operator_id=a.dashboard_operator,task_scopes=tuple(a.dashboard_task_scope) or ("*",),
+            token=a.dashboard_token,overwrite=a.dashboard_overwrite,user=a.dashboard_user,
+            group=a.dashboard_group,host=a.dashboard_host,port=a.dashboard_port,
+            unit_prefix=a.unit_prefix,apply_system=a.apply_system,systemd_dir=a.systemd_dir)
+    elif a.command=="dashboard-health":
+        if not a.dashboard_state_dir or not a.dashboard_registry: raise ValueError("dashboard-health requires --dashboard-state-dir and --dashboard-registry")
+        out=dashboard_health_cli(a.dashboard_state_dir,a.dashboard_registry)
     else:
         if not a.source: raise ValueError("migrate-hermes requires --source")
         out=migrate_hermes(a.source,a.data_dir,dry_run=a.dry_run)
