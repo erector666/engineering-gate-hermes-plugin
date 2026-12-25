@@ -115,11 +115,19 @@ The elevated GitHub Actions Windows conformance workflow runs:
 tests/w0_windows tests/windows_w1_w2 tests/platform tests/test_platform_neutral_actor_identity.py
 ```
 
-Run `51712440852` (commit `eae5d48`, 2026-12-25) passed on `windows-latest`
-with **32 passed, 2 skipped** before the W1/W2 contract files were added to the
-workflow. The full supported Linux regression at the same code commit passed:
+Run `51716294764` (commit `aad6ff8`, 2026-12-25) passed on `windows-latest`
+with **58 passed, 2 skipped** including `tests/windows_w1_w2`, and the same run
+proved the shared authority lifecycle under the Windows SCM:
+
+- `overall_status: verified_scm_service`
+- `SharedAuthorityService` installed and started as LocalSystem (`S-1-5-18`)
+- shared named-pipe health returned `ok: true`
+- service stopped/deleted and disposable state cleaned up
+
+The raw proof is in `evidence/windows-w4/scm-proof-github-actions.json`. The
+full supported Linux regression at code commit `eae5d48` passed:
 **572 passed, 0 failed, 7 skipped**.
 
-W4 still requires the shared authority service lifecycle proof under the Windows
-SCM and W5/W6 packaging, operations, and end-to-end conformance before it can be
-classified complete.
+W4 platform extraction, shared authority conformance, and native Windows
+service lifecycle are verified. W5 packaging/operations, W6 end-to-end
+conformance, and P2-P6 remain pending.
