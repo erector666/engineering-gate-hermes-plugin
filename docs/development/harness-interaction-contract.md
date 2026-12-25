@@ -51,6 +51,11 @@ remain.
   branch: **4 passed / 0 failed** (`evidence/p2/hermes-v103-lifecycle.json`).
   This validates the existing approval/execution path; intervention-specific
   live harness UI verification remains pending.
+- Real Claude Code 2.1.143 + configured DeepSeek model lifecycle test passed
+  (`tests/phase9/test_claude_code_live_lifecycle.py`, output summary in
+  `evidence/p2/claude-code-live-lifecycle.json`); the thin MCP adapter reached
+  daemon `COMPLETED` with verification accepted. Intervention-specific live UI
+  validation remains pending.
 
 The broker never creates an approval receipt, permit or governance mutation;
 `approve` is an explicit caller-provided daemon boundary. Delivery and resume
