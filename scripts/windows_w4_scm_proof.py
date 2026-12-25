@@ -66,8 +66,10 @@ def run_task(task: str, python: Path, helper: Path, root: Path, mode: str, marke
              admin_sid: str, observations: dict) -> dict:
     marker.unlink(missing_ok=True)
     command = subprocess.list2cmdline([str(python), str(helper), str(root), mode, str(marker), admin_sid])
+    wrapper = root / (mode + "_task.cmd")
+    wrapper.write_text("@echo off\r\n" + command + "\r\n", encoding="utf-8")
     created = subprocess.run(["schtasks", "/Create", "/TN", task, "/SC", "ONCE", "/ST", "23:59",
-                              "/SD", "01/01/2030", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F", "/TR", command],
+                              "/SD", "01/01/2030", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F", "/TR", str(wrapper)],
                              capture_output=True, text=True, timeout=30)
     observations[mode + "_task_create"] = {"returncode": created.returncode, "stdout": created.stdout,
                                               "stderr": created.stderr}
