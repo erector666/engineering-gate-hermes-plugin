@@ -1,0 +1,748 @@
+{
+  "backup": {
+    "exists": true,
+    "result": {
+      "health": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "68c860576d871959f4a2c57fdec5c075e6439d6ea163e3c79ed154d382ee8d3a",
+          "protocol_version": 1,
+          "release_version": "5.0.0",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "07d6c9681ceb42b28784e7497b10de14",
+        "version": 1
+      },
+      "ok": true,
+      "result": {
+        "backup_exists": true,
+        "backup_path": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\data\\backups\\state-20261225T050339Z.sqlite3",
+        "mode": "backup",
+        "ok": true
+      }
+    }
+  },
+  "cleanup": {
+    "pth_removed": true,
+    "root_removed": true,
+    "service_removed": true
+  },
+  "health": {
+    "checks": {
+      "ipc_health": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "68c860576d871959f4a2c57fdec5c075e6439d6ea163e3c79ed154d382ee8d3a",
+          "protocol_version": 1,
+          "release_version": "5.0.0",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "d8af0d6564d04a779c801b4d4b9e8e44",
+        "version": 1
+      },
+      "manifest": {
+        "files": [
+          {
+            "path": "engineering-gate/__init__.py",
+            "sha256": "c4852f2f6b97ab44dae43d6abeed94a82a30fc9f89f6acbd7d4a2ac9dc3bd383",
+            "size": 117
+          },
+          {
+            "path": "engineering-gate/adapters/__init__.py",
+            "sha256": "a395200617cd31bf13e1076db90e14726087b9c37c1947dc40c287b672e3900d",
+            "size": 53
+          },
+          {
+            "path": "engineering-gate/adapters/claude_code/__init__.py",
+            "sha256": "05c528505fb4d0e93302d46ce4436c65bd1d97c3dba13b72c2e622f9e69e3fc7",
+            "size": 966
+          },
+          {
+            "path": "engineering-gate/adapters/claude_code/hooks.py",
+            "sha256": "52ab7da487de9b6a0ffde925326e9ede1f81e630c63329e5447a0b74403e7f6c",
+            "size": 3210
+          },
+          {
+            "path": "engineering-gate/adapters/claude_code/mcp_server.py",
+            "sha256": "b1d02bf9607d8d94e20a86d4054adc87cd566c60d17ab2f41c2f24375d434c9c",
+            "size": 5193
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/__init__.py",
+            "sha256": "b26230bc2f9e83a6996ce1d02aa94733039565785578de2c3251458009ce66b7",
+            "size": 10081
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/_core_import.py",
+            "sha256": "d84e717a81242e40cfe83a449786c82ddfa0583ba7be4661b8420ab4073d9d02",
+            "size": 1052
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/approval.py",
+            "sha256": "6b077b481fee090402c64fdb04b1625f5236ed7df900da34c1b7ecd9ba6fafee",
+            "size": 19687
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/approval_sidecar.py",
+            "sha256": "aaffc75fd60903e8e2682f205167bbbf28fed95984e25d6aa467b6e295433607",
+            "size": 13536
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/context.py",
+            "sha256": "9b1de4ebebfe45bac44979cc7ddc84fac92cf79447a94f03aae919cc0808ddba",
+            "size": 3710
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/execution.py",
+            "sha256": "a275df0f42ade1fbe1bae929e51302114c08db7058c2f948cc85c51375e57336",
+            "size": 11403
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/hooks.py",
+            "sha256": "7e71514fd0de53ba29a9dc99cc5215be781c70359ebff959f49805d3ededed0a",
+            "size": 2321
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/identity.py",
+            "sha256": "48bfca9fbf313790d2853369705e2726f34bf2ac0a1ca2fa82104700a8d2b44c",
+            "size": 856
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/reviewer_service.py",
+            "sha256": "1487d75cad59f14358e4ed9207105956eeb447d2a042d1f9fec6de2dfca52f82",
+            "size": 7021
+          },
+          {
+            "path": "engineering-gate/adapters/hermes/telegram_approval.py",
+            "sha256": "d585fe2f0b40b7225763597d07159d40b16d3b5a9f722eba742c82c2eb74a331",
+            "size": 321
+          },
+          {
+            "path": "engineering-gate/adapters/thin/__init__.py",
+            "sha256": "d3132899939ed4813797b4ad19818a6bb4f3c7f882d6424adf1b6545e63a887e",
+            "size": 3562
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/__init__.py",
+            "sha256": "b6cddd22d4ec78180be04b359e168ac6af1ab2fe952af77ffd78beda0e4fbe45",
+            "size": 59
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/a3_execution.py",
+            "sha256": "c344120f2be967d996ec30cddebae364a42fc06b400745529ade6869d66b3fff",
+            "size": 26231
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/authorization_policy.py",
+            "sha256": "153e1fdbe01726fb61d50ad083f322705a86d7f0d6508906e2abd3f4c24ceb84",
+            "size": 780
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/cancellation.py",
+            "sha256": "a475d5365a58d1b01d18ea0431f86f75db0fcaf6151daabb327f6300091822aa",
+            "size": 5881
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/execution_permit.py",
+            "sha256": "8de09fd44bd4e27e03f3c4c84831c7963860baad18004efc83c162c1983a1ca0",
+            "size": 6447
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/governance_policy.py",
+            "sha256": "e09b69bfef8778fb7d31ca67c29fcd1f4da24490efb1ac31ad460bdd8c6237c4",
+            "size": 16350
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/models.py",
+            "sha256": "9c02b99dd21d11e1d8cd857cc49f16f463909ea90e5feb69687a9074c29422a9",
+            "size": 21412
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/mutation_authority.py",
+            "sha256": "74d7d8634d22b899ad25474bea4a04e850838f5b1faa2c9a3db2de2e7cb21667",
+            "size": 9630
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/operations_policy.py",
+            "sha256": "9fe5e6cf94a417c3bd349c9c1f619b26078ce99139560c4e1c2b2de3ec427764",
+            "size": 4706
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/policy.py",
+            "sha256": "7d97448c06e20c1ef5e25b7fb2839ed6772edb124205d9ef5223b2c0f2aee9b3",
+            "size": 7214
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/review_evidence.py",
+            "sha256": "69075f893d3e440744201d25cf31b9b9eb2dc49e0570a2530493b6f7358c1806",
+            "size": 6613
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/review_producers.py",
+            "sha256": "98ae845e644b7c2236bcae80a4bfadb9fed3bb6254406bf1a630c300d57553a6",
+            "size": 7756
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/review_provider.py",
+            "sha256": "117d884184ce0d3214c6d1dc1e8ed68be36b8aa57eeb920a714bd774a9e0d65d",
+            "size": 2251
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/review_tools.py",
+            "sha256": "40594684f3e5b1c6470cf070c4c7cb10756c80829bd47527410aca6e7d222536",
+            "size": 6754
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/signed_authorization.py",
+            "sha256": "62518a7590748c4d6965673db03fad1862fcedfde060d9f7f198ea2371aa040f",
+            "size": 7611
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/state_store.py",
+            "sha256": "4ef872d3b64d75d3744160eff07da9c0e6396c8a44431f1b6b5d449160c2c4d8",
+            "size": 75101
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/usage_evidence.py",
+            "sha256": "852a47597a4242f9c1314ea35a0a0b8e61bb995422ecf5c720762cf69642731b",
+            "size": 3928
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/verification_execution.py",
+            "sha256": "e28808e0d41653af7b37e62b041b47626cb5bcb1f03d2c3791c8c1dee80c9949",
+            "size": 11265
+          },
+          {
+            "path": "engineering-gate/engineering_gate_core/workflow.py",
+            "sha256": "01a98a42ae8988dcd602acfe53a3df4064cb8a63dec05f2c419cf16a945ec4b1",
+            "size": 22031
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/__init__.py",
+            "sha256": "bf2475dec31b735e7e7ab923d0a517e7207797d90359d3eca64659b22d1d3508",
+            "size": 180
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/actor_identity.py",
+            "sha256": "b365cd201266b76ddfac93b2655590a6dbc43eec1e6dcd9c58d86ab460cc6d69",
+            "size": 366
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/approval_cli.py",
+            "sha256": "5d86abf062bfc563414c59568dea857868ac0fdbd3cab1aa9d1e0b27b937dc8f",
+            "size": 7962
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/approval_store.py",
+            "sha256": "44f8682fde23c3430a63ecf99fe77ac56e7660b94cea765f8fd50ce11134664d",
+            "size": 24205
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/backup.py",
+            "sha256": "28d99cd16f45ddc3b9ad35e8833648cae5e1562645cfa1cef6bf2005f8a8430a",
+            "size": 36448
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/cli.py",
+            "sha256": "8978022bb2e4d722d318648ea13185bedad200e2347cdfa5b0f8f01e8751a24e",
+            "size": 2910
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/config.py",
+            "sha256": "7db99b766f3a403a1e84ac91fc391ae2d2d97b4ffe86486c9edfbef44c0a3f56",
+            "size": 10502
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/identity.py",
+            "sha256": "702208f49183805762e701403ec65ca943d87b38605fea034db12e232984afb9",
+            "size": 956
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/ipc.py",
+            "sha256": "f6a60b54ca514af3a2e817880fe32ece4161498c9921fb0e3b21049cc4882935",
+            "size": 23871
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/keys.py",
+            "sha256": "b8c6cc0aefd30dfdde131abd6364f72bb46198ecfda27a6170ada80441468b59",
+            "size": 6090
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/locking.py",
+            "sha256": "b8e8666a2f2138d65dca421ff5f9d1c891590c47d96691b36e8e245ee251e6fa",
+            "size": 3274
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/migration.py",
+            "sha256": "443ad6daa4299ecab51604573b03f038aea8f2416d571d933c51947c3200f7b0",
+            "size": 4635
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/operations_store.py",
+            "sha256": "151325eac06d0aaee2604be90234862de6f7860e18ad62d856d1bd8f189a4ec0",
+            "size": 19974
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/paths.py",
+            "sha256": "09a01261f636fae8c615aeb176746905c63ac9328a89f05502400d5589e40501",
+            "size": 6186
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/permit_ledger.py",
+            "sha256": "cb3ecaa57bff261f992e0f18173e8c7af450a3fe9684aa6faad5f8d4236082c2",
+            "size": 6352
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/provision.py",
+            "sha256": "8a5dfb812fbddefa6970c7769a6838c18cf6f69e5e04316a19af8addb809b13f",
+            "size": 12168
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/remote.py",
+            "sha256": "ac9bacf0f62728a7b47fca360970e69dbcc98fc66b00df43164c865e8e9a8e16",
+            "size": 2718
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/review_provider.py",
+            "sha256": "ebc580ab6d9b692c37f67fbf4f2a955a03d85c602f3ebf277a0262f30f137f1f",
+            "size": 5692
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/review_store.py",
+            "sha256": "adc8b418b1c706ec920c503b3b2064c3d8628c9dd1ab0d1f13122f98668a80a1",
+            "size": 6857
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/sanitize.py",
+            "sha256": "feb4d665edb5163e24a4314e2b602d0c118c666dd006a90e7e3948946fcdb167",
+            "size": 2049
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/service.py",
+            "sha256": "50f06e33c00d35ba2ec264c2a5b305500191b73b02d72b8a95fb26f6a68e5b60",
+            "size": 78696
+          },
+          {
+            "path": "engineering-gate/engineering_gate_daemon/state.py",
+            "sha256": "78ebe45cdf942cb20aa9a4e253ced7e948a1411edf1a65706823a6f457836eb3",
+            "size": 2156
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight/__init__.py",
+            "sha256": "50d3f3d349ddde7fb1de49f96fc4a4ecbf284a424ded5258cb462bf15551d8a3",
+            "size": 284
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight/contract.py",
+            "sha256": "e57c5dd28cdb57650a0a9a0d41062b1e2d9a67b94c68d307d8b58f46315dfa5c",
+            "size": 2961
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight/projection.py",
+            "sha256": "9e83d2cca014e4d4b9af5874b7f0e52e34fc73d1fe303295da594cdfebc3fb9b",
+            "size": 18035
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/__init__.py",
+            "sha256": "61aa246baefc59e3f03fab65640914e54b752ee06387130c03d5f3458eda30fe",
+            "size": 208
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/api.py",
+            "sha256": "b7a6b4248a32ca83e11989f77c51092ecad70d94dbfbf0d9d00ae7a1fd020104",
+            "size": 9168
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/indexer.py",
+            "sha256": "25731b1ae8d79750b105e3acbb437b354343244a286f48882ba37065b78b27c8",
+            "size": 5344
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/operators.py",
+            "sha256": "9c9c03f5a7d9ff7ccc02154c93f16f67c95c367e55f549cc7ee47b7d057513c3",
+            "size": 2338
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/server.py",
+            "sha256": "9185edc49cf84b94b2c78a5ed608ce2fbba9118d4eb2c8039354e186ed8f2208",
+            "size": 3580
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/static/app.css",
+            "sha256": "6585f3e46f43afb5a738adb5f40e8ddc5d4233eda49f81c5b69d92ec2d9b6217",
+            "size": 6142
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/static/app.js",
+            "sha256": "7336aeb59a1cb47218759417c9a2f42563822fe79c8f6c80de5abc5c59fbb445",
+            "size": 8587
+          },
+          {
+            "path": "engineering-gate/engineering_gate_oversight_service/static/index.html",
+            "sha256": "16b7d72b4cf0aa198819581a696e4362be622832d5b4a7e285cfac3dc788bdc8",
+            "size": 4381
+          },
+          {
+            "path": "engineering-gate/engineering_gate_packaging/__init__.py",
+            "sha256": "4cd68c5101033bad0abf2494dd6450ee940870ba2c5bfeb050b9e81f31d05e3f",
+            "size": 94
+          },
+          {
+            "path": "engineering-gate/engineering_gate_packaging/cli.py",
+            "sha256": "cf4166fcfd23f1f8d274b1d4537f2e3a7744539a96ab59b897d986c9ffddab97",
+            "size": 7751
+          },
+          {
+            "path": "engineering-gate/engineering_gate_packaging/installer.py",
+            "sha256": "8d5a6092d9d8462ca9e04aa8c15d6884eab923566210b085e00f033a39aa99b1",
+            "size": 20806
+          },
+          {
+            "path": "engineering-gate/engineering_gate_packaging/manifests.py",
+            "sha256": "131af0edf659ad30fd8c94afea1cdea85bb5871f83cffe4cc5c260c8957249fe",
+            "size": 4011
+          },
+          {
+            "path": "engineering-gate/engineering_gate_platform/__init__.py",
+            "sha256": "5e6d2dc42f74f17ca2709490a8b55e072213b5db31d809da5e99aae786c64aee",
+            "size": 394
+          },
+          {
+            "path": "engineering-gate/engineering_gate_platform/authority.py",
+            "sha256": "1b1f1caf70f52a107654fa6d03d3c8ed2e77686a3f02790ddaea9ab712677484",
+            "size": 3122
+          },
+          {
+            "path": "engineering-gate/engineering_gate_platform/capabilities.py",
+            "sha256": "7bbe129c65a180d910665e49ba62d201f82af46aa8d0f803673f522554a83b0f",
+            "size": 1935
+          },
+          {
+            "path": "engineering-gate/engineering_gate_platform/posix.py",
+            "sha256": "a2b7ce3a2df818c982352c56906a63bbc8bde23de18b2d7d9ac50cb89d1903c9",
+            "size": 15332
+          },
+          {
+            "path": "engineering-gate/engineering_gate_platform/windows.py",
+            "sha256": "6c8defd8d1dd09c1f396ca5fa8b3daa8d33bcea2d2293aa062bde21ad5d38d83",
+            "size": 26352
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/__init__.py",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "size": 0
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/adapters.py",
+            "sha256": "d595e5d08d31c5a721224f84a7d4dd272e9c7a53c227c012e80d7352fcdfa214",
+            "size": 2562
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/bundle.py",
+            "sha256": "b7c602316ea728a6ce4cc458151d528e70e84061a9b76b76b238d9aebca25340",
+            "size": 3989
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/cli.py",
+            "sha256": "4c2d2c0ed880e2888d99a263d570829186de734ef191400058e2b6aebdd715f2",
+            "size": 301
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/frozen.py",
+            "sha256": "9275c14be423c894775fbc97ed2ae8e6a5ba678388cd82dfa4ff21b53a50f811",
+            "size": 5451
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/manifest.py",
+            "sha256": "4872a84c7a9e56f9f95ca29701cef2b56a961eeacca37a70cc535f31355eb222",
+            "size": 7051
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/sandbox_exec.py",
+            "sha256": "af3da8ee055228f505229e8fb1a6a7ab56d0a29ec6044d8f66c9c1e89389e9fd",
+            "size": 5362
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/snapshot.py",
+            "sha256": "f524267ca00836b27530f27483a321777d607c2ec93b395bb2ebfbfeaf1a4c37",
+            "size": 5315
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/supervisor.py",
+            "sha256": "5d0c03f423c88c8b93882cda091973c4264919d48669c71747a44b69849467db",
+            "size": 5542
+          },
+          {
+            "path": "engineering-gate/engineering_gate_verification/worker.py",
+            "sha256": "da384825678f4a2dbc49f5a3ab49f0cba592298c9477a6e9508de55a806ce7c9",
+            "size": 12398
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/__init__.py",
+            "sha256": "81b33e7ef05049c91b23a32a6420f36f0d610271444c1c66aef1e80091636094",
+            "size": 132
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/authority_service.py",
+            "sha256": "edc01157ef3a3a6f084778918bff464e34cd79e851acf3f75b379421a0d373d0",
+            "size": 13539
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/contracts.py",
+            "sha256": "d99490004ac30126b62aee45010568a82e0af9eab0737ac4bc43a4381dbfa887",
+            "size": 2656
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/execution_worker.py",
+            "sha256": "fb80fc6a09cfe0b2929c15b34ab5a18e4f1bf2bc147b39da86374b3ae9b515d8",
+            "size": 8662
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/ipc_protocol.py",
+            "sha256": "c5cffa8ebb20d9aec616919e22131899685c0dcd40ccd1546f36f820d268996a",
+            "size": 2784
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/provision.py",
+            "sha256": "c1572776c16ed14703b17f42c2ae39473179fefe966e7d97ba0b8d516056ffdc",
+            "size": 1062
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/replay_ledger.py",
+            "sha256": "ec47118cd3776cdb3c1da18bed6dd5bfe50397e77ad10ef032ecc912a3fb5b82",
+            "size": 2318
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/shared_authority_service.py",
+            "sha256": "07ae88a7816481d7746cfce67ec3ea3444f2fbf0de0cd9fbbaa7888440f51d2f",
+            "size": 3277
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows/windows_ipc.py",
+            "sha256": "a6742a7abe3fda9c765c0337305a75555476b6fbae6cbdb68e655544ca95cfcf",
+            "size": 9942
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_packaging/__init__.py",
+            "sha256": "1c519663a53ae53fbf2fa5273bc06b27d60972eb22a2af3ec47f775145eba10b",
+            "size": 189
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_packaging/bootstrap.py",
+            "sha256": "3a3e5e23b1afda5562c3cc5a1d3c7a793bc354e11106e13bfd184c61d21506d0",
+            "size": 9129
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_packaging/cli.py",
+            "sha256": "d9866ad3982d6ca7b5ce475e223e70998e1bc440e2eb0a92d8c8cdb96379ffcd",
+            "size": 2708
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_packaging/installer.py",
+            "sha256": "74e3b8309cf00995f2efc0f88db2eb2851fbdfeeaae85e359e4986429c4ccfec",
+            "size": 18168
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/__init__.py",
+            "sha256": "3f7dde795b046eea8e39235e17bf7a5135f77957b6a6d3f3422447c0f667bf7f",
+            "size": 213
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/adapters.py",
+            "sha256": "58e20ce4c22ad8f3af08f0b6dd31ec8fb45ba201b3aad7da843308f02c5be593",
+            "size": 2486
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/cancellation.py",
+            "sha256": "e8f87e9ef13b5fb56fa644d9b6e15723a54dd02b68742219f4ea6a382dde1c64",
+            "size": 3348
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/evidence.py",
+            "sha256": "0cdb977b2557859773afc2c73cf865f57e238641d32df5df3e5f16ef49764a95",
+            "size": 3824
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/launcher.py",
+            "sha256": "cea19d0f0569196b2093a60da4b81d892d175b34d83fba6ba937213506fcdfb0",
+            "size": 9523
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/limits.py",
+            "sha256": "ab79ea5bbdbe404781f4f88e3bdae87a31ccca8fd208ae54fc982a9557082e75",
+            "size": 4714
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/manifest.py",
+            "sha256": "f0e068b15eadc0b75f0beb68c4ef0566519c4f88d56c80b0dfc3ff23f384acdb",
+            "size": 3995
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/snapshot.py",
+            "sha256": "b7c9423b42a27ffd7c2b51a03b6786265ef0457d0e57e01690d955cc46097c29",
+            "size": 4850
+          },
+          {
+            "path": "engineering-gate/engineering_gate_windows_verification/worker.py",
+            "sha256": "77d4ce1fc710cb512d79ed7f80d7a579b4eb46aa0d330a072e069804d87b3ecc",
+            "size": 10016
+          },
+          {
+            "path": "engineering-gate/engineering_gate_worker/__init__.py",
+            "sha256": "fb1a7cb002b3b8d2075e955b2f32e3c3e6a48d0702b8174c65d7af9e6fe83d5b",
+            "size": 84
+          },
+          {
+            "path": "engineering-gate/engineering_gate_worker/execution_worker.py",
+            "sha256": "02ee0fc0c666421d79b78c2f8b8c4fc2347fdab9d102ce74fc75bf56546a4507",
+            "size": 9854
+          },
+          {
+            "path": "engineering-gate/plugin.yaml",
+            "sha256": "2caedb591e8a599ba838a12f98f24e7a3914a6f27c12b4a3c276996965e2d43d",
+            "size": 306
+          },
+          {
+            "path": "engineering-gate/requirements.txt",
+            "sha256": "2629c18301356b04fa64e8f8c10c489f7f03c0a8c12fe9e8c5febae3f14b1284",
+            "size": 22
+          },
+          {
+            "path": "engineering-gate/reviewer_service/__init__.py",
+            "sha256": "633a3d1ba98ee0735d623db96c36f8f8384dbdc018355351cf8dcd8399741561",
+            "size": 79
+          },
+          {
+            "path": "engineering-gate/reviewer_service/key_cli.py",
+            "sha256": "05f200ce05bde278739d31ce094b0518b128e1ea8dcd5f9533b6b74f80d10e2c",
+            "size": 4000
+          },
+          {
+            "path": "engineering-gate/reviewer_service/milestone_service.py",
+            "sha256": "a84f3b675c035ebe3b712037a88be3e9c0abb28ba76d5571352ade6adc5c1523",
+            "size": 29026
+          },
+          {
+            "path": "engineering-gate/reviewer_service/README.md",
+            "sha256": "c5195d4b94883d7786c031646993050b2db264a3c4a2014a3e59bd15f47da5af",
+            "size": 6320
+          },
+          {
+            "path": "engineering-gate/reviewer_service/service.py",
+            "sha256": "d7de98a9cb2528031b4b1c92e3475897813f9d3241b35b2d4eba635411c0c6ba",
+            "size": 24316
+          },
+          {
+            "path": "manifests/claude-code-adapter.json",
+            "sha256": "e44fe3ffef969ff77d430f0b69dbab3221c72295f29baf8f02d089e018cf5a1a",
+            "size": 673
+          },
+          {
+            "path": "manifests/daemon.json",
+            "sha256": "64936aa7442b0cad0d303739cfcdd378577f44a45025fd340b22cc0069b54304",
+            "size": 526
+          },
+          {
+            "path": "manifests/execution-worker.json",
+            "sha256": "9fc77971d1706cedbbd238d0c12711a062d4469e38262dabbd5837d42b39997f",
+            "size": 660
+          },
+          {
+            "path": "manifests/gate-cli.json",
+            "sha256": "2301101782a4c0a4cba29cb8edbcb58b7fc19dd410f6af0ebf42ce10eec29de8",
+            "size": 528
+          },
+          {
+            "path": "manifests/hermes-adapter.json",
+            "sha256": "50fed221399bf2edc78e38c4a6f0ea56bc55df649717c6f4ea4d0a96535d73e0",
+            "size": 700
+          },
+          {
+            "path": "manifests/reviewer-provider.json",
+            "sha256": "dd363eba2d5bca95f3595445a9e877fd568afc7985d72ba6852406ff56839c50",
+            "size": 650
+          },
+          {
+            "path": "manifests/verification-supervisor.json",
+            "sha256": "fbc9c028c6155afcc3c4f65c71fef2d1dc5619b0db1dff12c0a0834b2a3b4fbb",
+            "size": 664
+          },
+          {
+            "path": "manifests/verification-worker.json",
+            "sha256": "417555973d34f094bcdef7c3ad3488c3b2052841989bb0e28655ad2c3eacd487",
+            "size": 656
+          }
+        ],
+        "schema_version": 1,
+        "version": "5.0.0"
+      },
+      "protected_data": {
+        "ok": true
+      },
+      "service_running": true
+    },
+    "errors": [],
+    "ok": true,
+    "state": {
+      "data_dir": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\data",
+      "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
+      "release": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\install\\releases\\5.0.0",
+      "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5I726f541fb4d2.pth",
+      "service_name": "EngineeringGateW5I726f541fb4d2",
+      "service_sid": "S-1-5-19",
+      "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\run",
+      "staged_file_count": 126,
+      "version": "5.0.0"
+    }
+  },
+  "install": {
+    "health": {
+      "code": "ok",
+      "data": {
+        "daemon_key_fingerprint": "68c860576d871959f4a2c57fdec5c075e6439d6ea163e3c79ed154d382ee8d3a",
+        "protocol_version": 1,
+        "release_version": "5.0.0",
+        "schema_version": 5
+      },
+      "error": null,
+      "ok": true,
+      "request_id": "ce9733aeb0dc4e5cae38cbc11a270a14",
+      "version": 1
+    },
+    "ok": true,
+    "state": {
+      "data_dir": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\data",
+      "manifests": "D:\\a\\engineering-gate-hermes-plugin\\engineering-gate-hermes-plugin\\packaging\\manifests",
+      "release": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\install\\releases\\5.0.0",
+      "release_pth": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\Lib\\site-packages\\engineering_gate_release_EngineeringGateW5I726f541fb4d2.pth",
+      "service_name": "EngineeringGateW5I726f541fb4d2",
+      "service_sid": "S-1-5-19",
+      "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\run",
+      "staged_file_count": 126,
+      "version": "5.0.0"
+    }
+  },
+  "overall_status": "verified_w5_identity",
+  "preserved": {
+    "exists": {
+      "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\data": true,
+      "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\data\\daemon-config.json": true
+    },
+    "mode": "check",
+    "ok": true
+  },
+  "preserved_config": true,
+  "schema": "engineering-gate.windows-w5-identity-proof.v1",
+  "service_name": "EngineeringGateW5I726f541fb4d2",
+  "service_token_sid": "S-1-5-19",
+  "uninstall": {
+    "data_dir": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\data",
+    "data_preserved": true,
+    "ok": true,
+    "socket_dir": "C:\\ProgramData\\EngineeringGate-W5-Identity-925fcf19ab3d4979988dfdc49abd5aad\\run"
+  }
+}

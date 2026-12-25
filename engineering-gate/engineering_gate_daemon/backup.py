@@ -72,7 +72,8 @@ def _validate_operations_manifest(path):
     _validate_operations_database(path)
 
 def _validate_review_database(path):
-    with sqlite3.connect(path) as db:
+    db = sqlite3.connect(path)
+    try:
         if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok': raise ValueError('review backup integrity check failed')
         tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         if tables!={'metadata','semantic_cache','review_evidence'}: raise ValueError('review backup tables are malformed')
@@ -81,6 +82,8 @@ def _validate_review_database(path):
             if name not in triggers or needle not in triggers[name] or 'RAISE(ABORT' not in triggers[name]: raise ValueError('review backup append-only trigger is missing or malformed')
         row=db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
         if row is None or row[0]!='1': raise ValueError('review backup schema version is unsupported')
+    finally:
+        db.close()
 
 def _validate_review_manifest(source):
     validate_owned_file(source,uid=current_uid(),gid=current_gid(),mode=0o600,label='review backup file')
@@ -90,7 +93,8 @@ def _validate_review_manifest(source):
     _validate_review_database(source)
 
 def _validate_verification_database(path):
-    with sqlite3.connect(path) as db:
+    db = sqlite3.connect(path)
+    try:
         if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok': raise ValueError('verification backup integrity check failed')
         expected={'frozen':('task_id','revision','plan_digest','payload','snapshot','manifest'),'evidence':('id','task_id','revision','plan_digest','snapshot','manifest','accepted','payload','created')}
         if {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} != set(expected)|{'sqlite_sequence'}: raise ValueError('verification backup tables are malformed')
@@ -105,6 +109,8 @@ def _validate_verification_database(path):
                       'evidence_no_delete':('BEFORE DELETE','RAISE(ABORT')}
         if any(any(token not in sql[name] for token in tokens) for name,tokens in required_sql.items()):
             raise ValueError('verification backup append-only triggers are malformed')
+    finally:
+        db.close()
 
 def _validate_verification_manifest(source):
     validate_owned_file(source,uid=current_uid(),gid=current_gid(),mode=0o600,label='verification backup file')

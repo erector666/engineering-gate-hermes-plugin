@@ -1,0 +1,28 @@
+name: W5 Windows packaging
+on:
+  workflow_dispatch:
+  push:
+    branches: [w5-windows-packaging]
+jobs:
+  proof:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pywin32 cryptography pytest
+      - name: W4 conformance and W5 proof
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "engineering-gate"
+          python -m pytest -q tests/w0_windows tests/windows_w1_w2 tests/platform tests/test_platform_neutral_actor_identity.py
+          python scripts/windows_w4_scm_proof.py --output artifacts/w4-scm-evidence.json
+          python scripts/windows_w5_install_proof.py --output artifacts/w5-install-evidence.json
+          python scripts/windows_w5_identity_proof.py --output artifacts/w5-identity-evidence.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w5-windows-lifecycle-evidence
+          path: artifacts/*-evidence.json
+          if-no-files-found: warn
