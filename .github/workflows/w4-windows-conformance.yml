@@ -25,3 +25,16 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}\engineering-gate
         run: python -m pytest -q tests/w0_windows tests/windows_w1_w2 tests/platform tests/test_platform_neutral_actor_identity.py
+      - name: Prove shared authority SCM lifecycle
+        if: always() && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PYTHONPATH: ${{ github.workspace }}\engineering-gate
+        run: python scripts/windows_w4_scm_proof.py --output evidence/windows-w4/scm-proof-github-actions.json
+      - name: Upload W4 SCM proof evidence
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-w4-scm-proof
+          path: evidence/windows-w4/scm-proof-github-actions.json
+          if-no-files-found: warn
