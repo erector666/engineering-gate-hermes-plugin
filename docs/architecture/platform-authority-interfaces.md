@@ -18,10 +18,15 @@ portable.
 `engineering_gate_platform.authority.AuthorityPlatform` defines:
 
 - `current_identity()`
-- `validate_private_dir()` / `validate_private_file()`
-- `create_private_file()` / `replace_private_file()`
+- `ensure_private_dir()` / `validate_private_dir()` / `validate_private_file()`
+- `read_private_file()` / `create_private_file()` / `ensure_private_file()` / `replace_private_file()`
 - `acquire_lock()` / `release_lock()`
 - `listen()` / `connect()`
+- `process_start_token()` / `process_is_alive()`
+- `identity_from_actor()` / configured service identity checks
+- `create_snapshot()` / `verify_snapshot()` / `material_workspace_digest()`
+- `unittest_selectors()` / `workspace_lock()`
+- `dispatch_execution()` / `dispatch_verification()`
 
 `PosixAuthorityPlatform` wraps the existing proven Linux primitives without
 changing their behavior. `WindowsAuthorityPlatform` reuses the W1-W3 named-pipe
@@ -92,3 +97,29 @@ worker under Job Object limits. Evidence is validated by the W3 supervisor and
 mapped back to the shared verification report shape. Workspace execution is
 serialized through platform file locks: POSIX `flock` and native Windows
 locking on the runtime workspace lock file.
+
+## Native Windows private-file ownership (elevated runner)
+
+On an elevated Windows process, newly created files and directories are owned
+by `BUILTIN\Administrators`, not by the process user SID. The authority
+therefore routes first creation of private config/database files through
+`ensure_private_file()` and explicitly applies the intended owner SID after
+granting the private DACL. Windows private directories grant `(OI)(CI)F` to
+the owner and SYSTEM so SQLite journal/WAL children inherit private access;
+files keep non-inheritable `F`. `replace_private_file()` uses a random temp
+sibling, fsync, private ACL/owner setup, then atomic replace.
+
+The elevated GitHub Actions Windows conformance workflow runs:
+
+```text
+tests/w0_windows tests/windows_w1_w2 tests/platform tests/test_platform_neutral_actor_identity.py
+```
+
+Run `51712440852` (commit `eae5d48`, 2026-12-25) passed on `windows-latest`
+with **32 passed, 2 skipped** before the W1/W2 contract files were added to the
+workflow. The full supported Linux regression at the same code commit passed:
+**572 passed, 0 failed, 7 skipped**.
+
+W4 still requires the shared authority service lifecycle proof under the Windows
+SCM and W5/W6 packaging, operations, and end-to-end conformance before it can be
+classified complete.

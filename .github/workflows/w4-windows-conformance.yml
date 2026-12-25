@@ -24,4 +24,4 @@ jobs:
         shell: pwsh
         env:
           PYTHONPATH: ${{ github.workspace }}\engineering-gate
-        run: python -m pytest -q tests/w0_windows tests/platform tests/test_platform_neutral_actor_identity.py
+        run: python -m pytest -q tests/w0_windows tests/windows_w1_w2 tests/platform tests/test_platform_neutral_actor_identity.py
