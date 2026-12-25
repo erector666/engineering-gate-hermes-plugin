@@ -11,6 +11,7 @@ import sqlite3
 import stat
 
 from .paths import validate_owned_dir, validate_owned_file
+from .actor_identity import is_actor_id
 
 
 class ApprovalStoreError(RuntimeError):
@@ -180,7 +181,7 @@ class ApprovalStore:
             raise ApprovalStoreError("plan_revision is invalid")
         if not _digest(plan_digest) or type(approval_request_id) is not str or not approval_request_id:
             raise ApprovalStoreError("plan digest or approval request is invalid")
-        if type(approver_uid) is not int or approver_uid < 0 or type(approver_gid) is not int or approver_gid < 0:
+        if not is_actor_id(approver_uid) or type(approver_gid) is not int or approver_gid < 0:
             raise ApprovalStoreError("approver identity is invalid")
         if type(policy_version) is not str or not policy_version.strip() or len(policy_version) > 256:
             raise ApprovalStoreError("policy version is invalid")

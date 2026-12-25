@@ -3,6 +3,7 @@ import json, os, sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
 from .paths import validate_owned_file
+from .actor_identity import is_actor_id
 from engineering_gate_core.operations_policy import TaskBudget
 
 class OperationsStore:
@@ -45,7 +46,7 @@ class OperationsStore:
     def telemetry(self,task_id): return [{'event':e,'payload':json.loads(p),'created':t} for e,p,t in self.db.execute('SELECT event,payload,created FROM telemetry WHERE task_id=? ORDER BY id',(task_id,))]
     def assign_builder_owner(self,task_id,owner_uid,*,authority_uid,now=None):
         """Durably assign a task to a configured builder by a trusted approver authority."""
-        if type(owner_uid) is not int or owner_uid < 0 or type(authority_uid) is not int or authority_uid < 0:
+        if not is_actor_id(owner_uid) or not is_actor_id(authority_uid):
             raise PermissionError('invalid task ownership assignment')
         self.db.execute('BEGIN IMMEDIATE')
         try:
@@ -63,7 +64,7 @@ class OperationsStore:
             raise
     def require_builder_owner(self,task_id,uid):
         """Require a trusted owner assignment; never claim ownership from first use."""
-        if type(uid) is not int or uid < 0: raise PermissionError('invalid builder peer UID')
+        if not is_actor_id(uid): raise PermissionError('invalid builder peer UID')
         row=self.db.execute("SELECT payload FROM telemetry WHERE task_id=? AND event='owner_assigned' ORDER BY id DESC LIMIT 1",(task_id,)).fetchone()
         if row is None:
             raise PermissionError('task has no trusted owner assignment')

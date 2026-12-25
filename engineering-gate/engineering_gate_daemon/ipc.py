@@ -11,6 +11,7 @@ import struct
 import time
 
 from .paths import validate_owned_dir
+from .actor_identity import is_valid_sid
 
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 65536
@@ -35,12 +36,17 @@ class IpcUnavailableError(OSError):
 
 
 class PeerIdentity:
-    __slots__ = ("pid", "uid", "gid")
+    __slots__ = ("pid", "uid", "gid", "sid")
 
-    def __init__(self, pid, uid, gid):
+    def __init__(self, pid, uid, gid, sid=None):
         self.pid = pid
         self.uid = uid
         self.gid = gid
+        self.sid = sid
+
+    @property
+    def actor_id(self):
+        return self.sid if self.sid is not None else self.uid
 
 
 def _strict_object(pairs):
@@ -147,7 +153,8 @@ def validate_payload(operation, payload):
         except ValueError as exc: raise ProtocolError("oversight.read filter is invalid") from exc
         return
     if operation=='task.assign_owner':
-        if set(payload)!={'task_id','owner_uid'} or type(payload.get('task_id')) is not str or not payload['task_id'] or len(payload['task_id'])>256 or type(payload.get('owner_uid')) is not int or isinstance(payload.get('owner_uid'),bool) or payload['owner_uid']<0: raise ProtocolError('task.assign_owner payload is invalid')
+        owner = payload.get('owner_uid')
+        if set(payload)!={'task_id','owner_uid'} or type(payload.get('task_id')) is not str or not payload['task_id'] or len(payload['task_id'])>256 or not ((type(owner) is int and 0 <= owner <= 2**32-2) or is_valid_sid(owner)): raise ProtocolError('task.assign_owner payload is invalid')
         return
     if operation=='operations.status':
         if set(payload)!={'task_id'} or type(payload['task_id']) is not str or not payload['task_id'] or len(payload['task_id'])>256: raise ProtocolError('operations.status payload is invalid')

@@ -49,7 +49,8 @@ def verify_cancellation_marker(path, public_key, *, task_id, plan_revision, plan
         raise CancellationError('cancellation binding mismatch')
     if type(payload.get('reason')) is not str or not payload['reason'].strip() or len(payload['reason']) > 512:
         raise CancellationError('invalid cancellation reason')
-    if type(payload.get('actor_uid')) is not int or payload['actor_uid'] < 0:
+    actor = payload.get('actor_uid')
+    if not ((type(actor) is int and actor >= 0) or (type(actor) is str and len(actor) <= 184 and re.fullmatch(r'S-1-(?:[0-9]+-){0,14}[0-9]+', actor, re.ASCII))):
         raise CancellationError('invalid cancellation actor')
     if type(payload.get('issued_at')) is not str or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z', payload['issued_at']):
         raise CancellationError('invalid cancellation timestamp')

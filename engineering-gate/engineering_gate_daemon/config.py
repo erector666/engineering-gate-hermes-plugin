@@ -10,6 +10,7 @@ from engineering_gate_core.governance_policy import HumanApprovalPolicy, RiskLev
 from engineering_gate_core.operations_policy import OperationalPolicy, TaskBudget
 
 from .paths import validate_owned_file
+from .actor_identity import is_actor_id
 
 CONFIG_VERSION = "engineering-gate-daemon-config-v1"
 DEFAULT_POLICY_VERSION = "missing-policy-v0"
@@ -19,22 +20,25 @@ DEFAULT_POLICY = HumanApprovalPolicy(DEFAULT_POLICY_VERSION, tuple(RiskLevel), 3
 @dataclass(frozen=True)
 class DaemonConfig:
     protocol_version: int
-    approver_uids: frozenset[int]
-    builder_uids: frozenset[int]
+    approver_uids: frozenset[int | str]
+    builder_uids: frozenset[int | str]
     policy: HumanApprovalPolicy
     review_policy: ReviewMilestonePolicy = ReviewMilestonePolicy("phase6-review-v1")
     operations_policy: OperationalPolicy = OperationalPolicy()
     escalation_policy: EscalationPolicy = EscalationPolicy("phase7-escalation-v1")
-    oversight_uids: frozenset[int] = frozenset()
+    oversight_uids: frozenset[int | str] = frozenset()
 
     def role_for_uid(self, uid):
-        if type(uid) is not int:
+        return self.role_for_actor(uid)
+
+    def role_for_actor(self, actor_id):
+        if not is_actor_id(actor_id):
             return None
-        if uid in self.approver_uids:
+        if actor_id in self.approver_uids:
             return "approver"
-        if uid in self.builder_uids:
+        if actor_id in self.builder_uids:
             return "builder"
-        if uid in self.oversight_uids:
+        if actor_id in self.oversight_uids:
             return "oversight"
         return None
 
@@ -49,13 +53,13 @@ def _parse_roles(raw):
     parsed = {}
     for role in ("approver", "builder", "oversight"):
         values = raw.get(role, [])
-        if type(values) is not list or any(not _valid_uid(uid) for uid in values):
-            raise ValueError(f"daemon config role {role!r} must be a list of integer UIDs")
+        if type(values) is not list or any(not (is_actor_id(value) and (type(value) is str or _valid_uid(value))) for value in values):
+            raise ValueError(f"daemon config role {role!r} must contain valid UIDs or Windows SIDs")
         if len(set(values)) != len(values):
-            raise ValueError(f"daemon config role {role!r} contains duplicate UIDs")
+            raise ValueError(f"daemon config role {role!r} contains duplicate identities")
         parsed[role] = frozenset(values)
     if (parsed["approver"] & parsed["builder"]) or (parsed["oversight"] & (parsed["approver"] | parsed["builder"])):
-        raise ValueError("daemon config role UIDs must be disjoint")
+        raise ValueError("daemon config role identities must be disjoint")
     return parsed
 
 

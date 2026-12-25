@@ -28,3 +28,9 @@ changing their behavior. `WindowsAuthorityPlatform` reuses the W1-W3 named-pipe
 primitive, checks native reparse points and private owner/DACL allow lists, and
 uses Windows file locking. Its private-file/pipe/lock smoke test passes on
 native Windows 11 with Python 3.14.
+
+Actor identity is represented without duplicating governance logic: POSIX peers
+use integer UIDs, while native Windows peers use kernel-authenticated SID
+strings. Daemon role configuration, approval receipts, ownership assignment,
+and cancellation payloads accept either form; all lifecycle, policy, approval,
+review, verification, budget, and audit rules stay in the shared implementation.
