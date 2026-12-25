@@ -111,13 +111,16 @@ def record_mutation_authorization(state: TaskStateRecord, authorization: Mutatio
 
 
 def capture_workspace_identity(path: str) -> WorkspaceIdentity:
-    if os.name != "posix":
-        raise TransitionError("stable workspace identity is unavailable on this platform")
     candidate = Path(path)
-    if not candidate.is_absolute() or candidate.resolve(strict=True) != candidate:
+    try:
+        canonical = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise TransitionError("workspace root must be canonical and absolute") from exc
+    if not candidate.is_absolute() or canonical != candidate:
         raise TransitionError("workspace root must be canonical and absolute")
     info = candidate.lstat()
-    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+    reparse = bool(getattr(info, "st_file_attributes", 0) & 0x400)
+    if (stat.S_ISLNK(info.st_mode) or reparse or not stat.S_ISDIR(info.st_mode)
             or type(info.st_dev) is not int or type(info.st_ino) is not int):
         raise TransitionError("workspace root has no stable directory identity")
     return WorkspaceIdentity(str(candidate), info.st_dev, info.st_ino)

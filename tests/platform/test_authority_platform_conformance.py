@@ -152,3 +152,12 @@ def test_shared_daemon_initialization_conforms(tmp_path):
     for item in (paths.daemon_private_key, paths.daemon_public_key, paths.approvals,
                  paths.reviews, paths.permits, paths.operations, paths.state):
         platform.validate_private_file(item, identity=identity, mode=0o600 if item != paths.daemon_public_key else 0o644)
+
+
+def test_shared_workspace_identity_conforms(tmp_path):
+    from engineering_gate_core.workflow import capture_workspace_identity
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    identity = capture_workspace_identity(str(workspace))
+    assert identity.canonical_path == str(workspace)
+    assert type(identity.device) is int and type(identity.inode) is int

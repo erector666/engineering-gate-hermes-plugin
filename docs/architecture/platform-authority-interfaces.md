@@ -54,3 +54,8 @@ process start token and liveness check from the selected backend (POSIX
 `STILL_ACTIVE`). Configured role actors are mapped to platform listener
 identities, and a native Windows probe verifies the shared daemon can start,
 serve authenticated health over its named pipe, and report running status.
+
+Workspace identity capture in the governance core now works on both POSIX and
+Windows: canonical absolute directory resolution, symlink/reparse rejection,
+and stable directory device/inode identity are required without a POSIX-only
+platform gate.
