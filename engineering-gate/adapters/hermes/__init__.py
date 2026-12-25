@@ -82,6 +82,16 @@ def _write(ctx, args, **kwargs):
         _fallback()
         adapter, binding = _adapter(_profile_home(ctx))
         result = adapter.write_file(args, **binding)
+        if not isinstance(result, dict) or not result.get("ok"):
+            failure = result if isinstance(result, dict) else {
+                "error": "Engineering Gate daemon authorization unavailable."}
+            try:
+                command = _fallback()
+                if command is not None:
+                    failure = {**failure, "fallback_command": command}
+            except Exception:
+                failure = {"error": "Engineering Gate fallback configuration is invalid."}
+            return json.dumps(failure, sort_keys=True, separators=(",", ":"))
         return json.dumps(result, sort_keys=True, separators=(",", ":"))
     except Exception:
         result = {"error": "Engineering Gate daemon authorization unavailable."}
@@ -91,7 +101,7 @@ def _write(ctx, args, **kwargs):
                 result["fallback_command"] = command
         except Exception:
             result["error"] = "Engineering Gate fallback configuration is invalid."
-        return json.dumps(result)
+        return json.dumps(result, sort_keys=True, separators=(",", ":"))
 
 
 def register(ctx) -> None:
