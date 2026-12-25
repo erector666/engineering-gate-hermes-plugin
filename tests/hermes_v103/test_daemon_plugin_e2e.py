@@ -1,6 +1,6 @@
 """Real Hermes 1.0.3 loader/dispatcher proof; requires HERMES_SOURCE_ROOT."""
 from __future__ import annotations
-import json, os, pwd, subprocess, sys
+import json, os, pwd, shutil, subprocess, sys
 from pathlib import Path
 import pytest
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,12 +15,15 @@ def _dispatch(stack, home, config, call_name, args, *, bypass=False):
     code = r'''
 import json, os, sys
 from hermes_cli.plugins import get_plugin_manager
-from hermes_cli.plugins_manifest import PluginManifest
+from hermes_cli.plugins_discovery import collect_directory_manifests
 from tools.registry import registry
 import model_tools
-home, plugin_dir, call_name, args_json, bypass = sys.argv[1:]
+home, call_name, args_json, bypass = sys.argv[1:]
 manager = get_plugin_manager()
-manager._load_plugin(PluginManifest(name="engineering-gate", version="1.0.0", path=plugin_dir, source="project"))
+manifests = [m for m in collect_directory_manifests() if m.name == "engineering-gate"]
+assert len(manifests) == 1 and manifests[0].source == "user", [(m.name, m.source, m.path) for m in manifests]
+assert str(manifests[0].path) == os.path.join(home, "plugins", "engineering-gate")
+manager._load_plugin(manifests[0])
 loaded = manager._plugins["engineering-gate"]
 assert loaded.error is None, loaded.error
 assert "gate_write_file" in loaded.tools_registered
@@ -33,7 +36,8 @@ print(json.dumps({"result": result, "dbs": [p for p in os.listdir(home) if p in 
     env = dict(stack.env)
     env["HERMES_HOME"] = str(home)
     env["PYTHONPATH"] = os.pathsep.join([str(HERMES_SOURCE), str(stack.repo / "engineering-gate"), os.environ.get("HERMES_TEST_PYTHONPATH", "")])
-    p = subprocess.run([os.environ.get("HERMES_TEST_PYTHON", PYTHON), "-c", code, str(home), str(stack.repo / "engineering-gate"), call_name,
+    env.setdefault("ENGINEERING_GATE_FALLBACK_COMMAND", "engineering-gate approval-cli pending")
+    p = subprocess.run([os.environ.get("HERMES_TEST_PYTHON", PYTHON), "-c", code, str(home), call_name,
                         json.dumps(args), str(bypass).lower()], env=env,
                        preexec_fn=drop(NOBODY.pw_uid, NOBODY.pw_gid, [SERVICE.pw_gid]),
                        capture_output=True, text=True, timeout=45)
@@ -48,6 +52,13 @@ def test_real_hermes_plugin_load_and_dispatch_to_daemon(tmp_path):
         home = stack.root / "hermes-home"
         home.mkdir(mode=0o700)
         os.chown(home, NOBODY.pw_uid, NOBODY.pw_gid)
+        plugins_dir = home / "plugins"
+        plugins_dir.mkdir(mode=0o700)
+        installed_plugin = plugins_dir / "engineering-gate"
+        shutil.copytree(stack.repo / "engineering-gate", installed_plugin,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for item in (plugins_dir, installed_plugin, *installed_plugin.rglob("*")):
+            os.chown(item, NOBODY.pw_uid, NOBODY.pw_gid)
         config = {"socket_path": str(stack.paths.socket), "daemon_key_fingerprint": stack.fingerprint,
                   **binding}
         path = home / "engineering-gate-daemon.json"
@@ -107,7 +118,9 @@ def test_real_hermes_plugin_load_and_dispatch_to_daemon(tmp_path):
         path.write_text(json.dumps(config)); os.chown(path, NOBODY.pw_uid, NOBODY.pw_gid); os.chmod(path, 0o600)
         replay = _dispatch(stack, home, config, "gate_write_file",
                            {"path": "src/out.txt", "content": "replay"})
-        assert json.loads(replay["result"])["ok"] is False
+        replay_result = json.loads(replay["result"])
+        assert replay_result["ok"] is False
+        assert replay_result["fallback_command"] == "engineering-gate approval-cli pending"
         forged = dict(config, plan_digest="0" * 64)
         path.write_text(json.dumps(forged)); os.chown(path, NOBODY.pw_uid, NOBODY.pw_gid); os.chmod(path, 0o600)
         forged_result = _dispatch(stack, home, forged, "gate_write_file",
