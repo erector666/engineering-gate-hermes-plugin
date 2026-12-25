@@ -1,0 +1,97 @@
+{
+  "cleanup": {
+    "data_removed": true,
+    "pth_removed": true,
+    "root_removed": true,
+    "service_deleted": true,
+    "tasks_deleted": []
+  },
+  "environment": {
+    "native_windows": true,
+    "platform": "Windows-2025Server-10.0.26100-SP0",
+    "python": "3.13.17 (tags/v3.13.17:64e080d, Oct 21 2026, 14:08:53) [MSC v.1944 64 bit (AMD64)]"
+  },
+  "limitations": [
+    "Requires native elevated Windows; SCM and token observations are host-specific."
+  ],
+  "observations": {
+    "admin_sid": "S-1-5-21-1326781838-1725453237-3268527573-500",
+    "cleanup_task_create": {
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW45c6650f83ab4C\" has successfully been created.\n"
+    },
+    "cleanup_task_delete": {
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW45c6650f83ab4C\" was successfully deleted.\n"
+    },
+    "cleanup_task_result": {
+      "mode": "cleanup",
+      "ok": true,
+      "removed": {
+        "data": true,
+        "run": true
+      }
+    },
+    "cleanup_task_run": {
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "SUCCESS: Attempted to run the scheduled task \"EngineeringGateW45c6650f83ab4C\".\n"
+    },
+    "health": {
+      "last_errors": [],
+      "response": {
+        "code": "ok",
+        "data": {
+          "daemon_key_fingerprint": "be521467fca66a4bc67b76b7607ecb35f301e0e1848f18b87369fe09dc6fa699",
+          "protocol_version": 1,
+          "release_version": "unknown",
+          "schema_version": 5
+        },
+        "error": null,
+        "ok": true,
+        "request_id": "d0ef6820c2314db6bd87371bb2647a9d",
+        "version": 1
+      }
+    },
+    "provision_task_create": {
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW45c6650f83ab4\" has successfully been created.\n"
+    },
+    "provision_task_delete": {
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW45c6650f83ab4\" was successfully deleted.\n"
+    },
+    "provision_task_result": {
+      "config_path": "C:\\ProgramData\\EngineeringGate-W4-SCM-15f56c8d318645768648dd69ae49d0bd\\data\\daemon-config.json",
+      "data_dir": "C:\\ProgramData\\EngineeringGate-W4-SCM-15f56c8d318645768648dd69ae49d0bd\\data",
+      "mode": "provision",
+      "ok": true
+    },
+    "provision_task_run": {
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "SUCCESS: Attempted to run the scheduled task \"EngineeringGateW45c6650f83ab4\".\n"
+    },
+    "python": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe",
+    "root": "C:\\ProgramData\\EngineeringGate-W4-SCM-15f56c8d318645768648dd69ae49d0bd",
+    "running_service": {
+      "pid": 6972,
+      "query_exit": 0,
+      "query_output": "\nSERVICE_NAME: EngineeringGateW43f9a97cc494c \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 6972\n        FLAGS              : \n",
+      "state_running": true,
+      "stderr": "",
+      "token_user_sid": "S-1-5-18"
+    },
+    "service_account_expected": "LocalSystem",
+    "service_name": "EngineeringGateW43f9a97cc494c",
+    "service_stopped": true,
+    "stop_query": "\nSERVICE_NAME: EngineeringGateW43f9a97cc494c \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 1  STOPPED \n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n"
+  },
+  "overall_status": "verified_scm_service",
+  "schema": "engineering-gate.windows-w4-scm-proof.v1",
+  "started_at": "2026-12-25T04:11:31.755455+00:00"
+}
