@@ -19,6 +19,7 @@ jobs:
           python -m pytest -q tests/w0_windows tests/windows_w1_w2 tests/platform tests/test_platform_neutral_actor_identity.py
           python scripts/windows_w4_scm_proof.py --output artifacts/w4-scm-evidence.json
           python scripts/windows_w5_install_proof.py --output artifacts/w5-install-evidence.json
+          python scripts/windows_w5_identity_proof.py --output artifacts/w5-identity-evidence.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

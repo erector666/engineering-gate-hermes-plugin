@@ -3,6 +3,7 @@ from __future__ import annotations
 import json, os, subprocess, sys, time, uuid
 
 SYSTEM = "S-1-5-18"
+LOCAL_SERVICE = "S-1-5-19"
 
 HELPER = r'''import json, sys, traceback
 from pathlib import Path
@@ -27,7 +28,7 @@ try:
  from engineering_gate_platform.windows import WindowsAuthorityPlatform
  from engineering_gate_daemon.config import config_payload, load_config
  from engineering_gate_daemon.paths import DaemonPaths
- p=WindowsAuthorityPlatform(expected_service_sid="S-1-5-18"); ident=p.configured_service_identity("w5-bootstrap")
+ p=WindowsAuthorityPlatform(); ident=p.current_identity()
  if mode in ("provision", "inspect"):
   data=Path(sys.argv[4]); run=Path(sys.argv[5]); approvers=json.loads(sys.argv[6]); builders=json.loads(sys.argv[7]); oversight=json.loads(sys.argv[8]); preserve=sys.argv[9]=="1"
   if mode=="provision":
@@ -95,24 +96,35 @@ marker.write_text(json.dumps(result,sort_keys=True),encoding="utf-8")
 '''
 
 
-def run_bootstrap(root, mode, *, data_dir=None, socket_dir=None, approvers=(), builders=(), oversight=(), preserve=True, cleanup=(), source=None, output=None):
+def run_bootstrap(root, mode, *, service_sid=SYSTEM, data_dir=None, socket_dir=None, approvers=(), builders=(), oversight=(), preserve=True, cleanup=(), source=None, output=None):
     if os.name != "nt": raise RuntimeError("SYSTEM bootstrap requires native Windows")
+    users = {SYSTEM: "SYSTEM", LOCAL_SERVICE: r"NT AUTHORITY\LocalService"}
+    if service_sid not in users: raise ValueError("unsupported Windows service SID")
     root.mkdir(parents=True, exist_ok=True)
-    helper = root / ("w5_helper_" + uuid.uuid4().hex + ".py")
-    cmd = root / ("w5_task_" + uuid.uuid4().hex + ".cmd")
-    marker = root / ("w5_result_" + uuid.uuid4().hex + ".json")
-    helper.write_text(HELPER, encoding="utf-8")
+    work = root / (".bootstrap-" + uuid.uuid4().hex)
+    work.mkdir()
+    helper, cmd, marker = work / "helper.py", work / "task.cmd", work / "result.json"
     task = "EngineeringGateW5" + uuid.uuid4().hex[:16]
-    args = [str(root), str(marker), mode]
-    if mode in ("provision", "inspect"):
-        args = [str(root), str(marker), mode, str(data_dir), str(socket_dir), json.dumps(list(approvers)), json.dumps(list(builders)), json.dumps(list(oversight)), "1" if preserve else "0"]
-    elif mode in ("cleanup", "check"): args += [str(x) for x in cleanup]
-    elif mode in ("backup", "restore"): args += [str(data_dir), str(socket_dir)] + ([str(source)] if mode=="restore" else [])
-    elif mode == "audit-export": args += [str(data_dir), str(output)]
-    command = subprocess.list2cmdline([sys.executable, str(helper), *args])
-    cmd.write_text("@echo off\r\n" + command + "\r\n", encoding="utf-8")
     try:
-        subprocess.run(["schtasks", "/Create", "/TN", task, "/SC", "ONCE", "/ST", "23:59", "/SD", "01/01/2030", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F", "/TR", str(cmd)], check=True, capture_output=True, text=True, timeout=30)
+        who = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], check=True, capture_output=True, text=True, timeout=10).stdout
+        admin_sid = who.strip().strip('"').split('","')[-1].strip('"')
+        if not admin_sid.startswith("S-1-"): raise RuntimeError("unable to identify current administrator SID")
+        if service_sid != SYSTEM:
+            subprocess.run(["icacls", str(root), "/grant", f"*{service_sid}:(OI)(CI)RX", "/T", "/C", "/Q"], check=True, capture_output=True, text=True, timeout=60)
+        subprocess.run(["icacls", str(work), "/inheritance:r", "/grant:r", f"*{admin_sid}:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", f"*{service_sid}:(OI)(CI)M"], check=True, capture_output=True, text=True, timeout=15)
+        helper.write_text(HELPER, encoding="utf-8")
+        args = [str(root), str(marker), mode]
+        if mode in ("provision", "inspect"):
+            args = [str(root), str(marker), mode, str(data_dir), str(socket_dir), json.dumps(list(approvers)), json.dumps(list(builders)), json.dumps(list(oversight)), "1" if preserve else "0"]
+        elif mode in ("cleanup", "check"): args += [str(x) for x in cleanup]
+        elif mode in ("backup", "restore"): args += [str(data_dir), str(socket_dir)] + ([str(source)] if mode=="restore" else [])
+        elif mode == "audit-export": args += [str(data_dir), str(output)]
+        command = subprocess.list2cmdline([sys.executable, str(helper), *args])
+        cmd.write_text("@echo off\r\n" + command + "\r\n", encoding="utf-8")
+        create = ["schtasks", "/Create", "/TN", task, "/SC", "ONCE", "/ST", "23:59", "/SD", "01/01/2030", "/RU", users[service_sid]]
+        if service_sid == SYSTEM: create += ["/RL", "HIGHEST"]
+        create += ["/F", "/TR", str(cmd)]
+        subprocess.run(create, check=True, capture_output=True, text=True, timeout=30)
         subprocess.run(["schtasks", "/Run", "/TN", task], check=True, capture_output=True, text=True, timeout=30)
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
@@ -123,5 +135,8 @@ def run_bootstrap(root, mode, *, data_dir=None, socket_dir=None, approvers=(), b
             time.sleep(.2)
         raise TimeoutError("SYSTEM bootstrap marker timed out")
     finally:
-        subprocess.run(["schtasks", "/Delete", "/TN", task, "/F"], capture_output=True, text=True, timeout=30)
-        helper.unlink(missing_ok=True); cmd.unlink(missing_ok=True); marker.unlink(missing_ok=True)
+        try:
+            subprocess.run(["schtasks", "/Delete", "/TN", task, "/F"], capture_output=True, text=True, timeout=30)
+        finally:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)

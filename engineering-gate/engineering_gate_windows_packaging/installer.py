@@ -14,6 +14,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 SYSTEM = "S-1-5-18"
+LOCAL_SERVICE = "S-1-5-19"
 VERSION_RE = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 
 
@@ -119,10 +120,10 @@ def _write_json(path, value):
     os.replace(tmp, path)
 
 
-def _task(root, mode, data_dir=None, socket_dir=None, approvers=(), builders=(), oversight=(), preserve=True):
+def _task(root, mode, data_dir=None, socket_dir=None, approvers=(), builders=(), oversight=(), preserve=True, service_sid=SYSTEM):
     from .bootstrap import run_bootstrap
     return run_bootstrap(Path(root), mode, data_dir=data_dir, socket_dir=socket_dir,
-                         approvers=approvers, builders=builders, oversight=oversight, preserve=preserve)
+                         approvers=approvers, builders=builders, oversight=oversight, preserve=preserve, service_sid=service_sid)
 
 
 def _stage_release(prefix, version, manifests):
@@ -140,8 +141,8 @@ def _stage_release(prefix, version, manifests):
 def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringGateSharedAuthority", service_sid=SYSTEM,
             approver_sids=(), builder_sids=(), oversight_sids=(), manifests=None, allow_existing_config=False):
     _windows_admin()
-    if service_sid != SYSTEM:
-        raise PlatformUnavailable("only LocalSystem service_sid S-1-5-18 is supported")
+    if service_sid not in (SYSTEM, LOCAL_SERVICE):
+        raise PlatformUnavailable("service_sid must be LocalSystem S-1-5-18 or LocalService S-1-5-19")
     version = _version(version)
     if not approver_sids:
         raise ValueError("at least one approver SID is required for installer health access")
@@ -161,15 +162,16 @@ def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringG
         import win32service, win32serviceutil
         win32serviceutil.InstallService("engineering_gate_windows.shared_authority_service.SharedAuthorityService", service_name,
             "Engineering Gate Shared Authority", startType=win32service.SERVICE_DEMAND_START,
-            errorControl=win32service.SERVICE_ERROR_NORMAL, userName=None)
+            errorControl=win32service.SERVICE_ERROR_NORMAL,
+            userName=r"NT AUTHORITY\LocalService" if service_sid == LOCAL_SERVICE else None)
         installed = True
         for key, value in (("data_dir", data_dir), ("socket_dir", socket_dir), ("service_sid", service_sid), ("release_version", version)):
             win32serviceutil.SetServiceCustomOption(service_name, key, str(value))
-        _task(prefix, "provision", data_dir, socket_dir, approver_sids, builder_sids, oversight_sids, allow_existing_config)
+        _task(prefix, "provision", data_dir, socket_dir, approver_sids, builder_sids, oversight_sids, allow_existing_config, service_sid)
         win32serviceutil.StartService(service_name)
         from engineering_gate_daemon.ipc import request
         from engineering_gate_platform.windows import WindowsAuthorityPlatform
-        authority = WindowsAuthorityPlatform(expected_service_sid=SYSTEM)
+        authority = WindowsAuthorityPlatform(expected_service_sid=service_sid)
         deadline, last = time.monotonic() + 60, None
         while time.monotonic() < deadline:
             try:
@@ -232,7 +234,7 @@ def diagnose(prefix):
     results, errors = {}, []
     state = _read_state(prefix)
     try:
-        _task(Path(prefix), "inspect", state["data_dir"], state["socket_dir"], preserve=True)
+        _task(Path(prefix), "inspect", state["data_dir"], state["socket_dir"], preserve=True, service_sid=state["service_sid"])
         results["protected_data"] = {"ok": True}
     except Exception as exc: errors.append("protected data: " + str(exc))
     try:
@@ -250,7 +252,7 @@ def diagnose(prefix):
         from engineering_gate_daemon.ipc import request
         from engineering_gate_platform.windows import WindowsAuthorityPlatform
         h = request(str(Path(state["socket_dir"]) / "gate.sock"), operation="health", payload={}, request_id=uuid.uuid4().hex,
-                    platform=WindowsAuthorityPlatform(expected_service_sid=SYSTEM))
+                    platform=WindowsAuthorityPlatform(expected_service_sid=state["service_sid"]))
         results["ipc_health"] = h
         if not h.get("ok"): errors.append("IPC health failed")
         elif h.get("data", {}).get("release_version") != state["version"]: errors.append("IPC release_version mismatch")
@@ -286,7 +288,7 @@ def _health_version(state, expected, timeout=60):
     deadline, last = time.monotonic()+timeout, None
     while time.monotonic()<deadline:
         try:
-            last=request(str(Path(state["socket_dir"])/"gate.sock"),operation="health",payload={},request_id=uuid.uuid4().hex,platform=WindowsAuthorityPlatform(expected_service_sid=SYSTEM))
+            last=request(str(Path(state["socket_dir"])/"gate.sock"),operation="health",payload={},request_id=uuid.uuid4().hex,platform=WindowsAuthorityPlatform(expected_service_sid=state["service_sid"]))
             if last.get("ok") and last.get("data",{}).get("release_version")==expected: return last
         except Exception as exc: last=repr(exc)
         time.sleep(.25)
@@ -315,9 +317,9 @@ def upgrade(prefix, version):
     from engineering_gate_windows_packaging.bootstrap import run_bootstrap
     backup_path=None
     try:
-        run_bootstrap(prefix,"inspect",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]))
+        run_bootstrap(prefix,"inspect",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]),service_sid=old["service_sid"])
         if not _stop_service(service): raise RuntimeError("service did not stop")
-        backed=run_bootstrap(prefix,"backup",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]))
+        backed=run_bootstrap(prefix,"backup",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]),service_sid=old["service_sid"])
         backup_path=backed["backup_path"]
         _set_release(service,state,version)
         import win32serviceutil
@@ -362,7 +364,7 @@ def _protected_operation(prefix, mode, **kwargs):
     from engineering_gate_windows_packaging.bootstrap import run_bootstrap
     if not _stop_service(service): raise RuntimeError("service did not stop")
     try:
-        result=run_bootstrap(Path(prefix),mode,data_dir=Path(state["data_dir"]),socket_dir=Path(state["socket_dir"]),**kwargs)
+        result=run_bootstrap(Path(prefix),mode,data_dir=Path(state["data_dir"]),socket_dir=Path(state["socket_dir"]),service_sid=state["service_sid"],**kwargs)
     finally:
         import win32serviceutil
         win32serviceutil.StartService(service)
@@ -374,5 +376,5 @@ def restore(prefix,source): return _protected_operation(prefix,"restore",source=
 def audit_export(prefix,output):
     _windows_admin(); state=_read_state(prefix)
     from engineering_gate_windows_packaging.bootstrap import run_bootstrap
-    return run_bootstrap(Path(prefix),"audit-export",data_dir=Path(state["data_dir"]),output=Path(output))
+    return run_bootstrap(Path(prefix),"audit-export",data_dir=Path(state["data_dir"]),output=Path(output),service_sid=state["service_sid"])
 
