@@ -43,6 +43,9 @@ remain.
   request before reporting resumption.
   `make_hermes_intervention_adapter(service, binding_provider, **kwargs)` returns
   a `HermesInterventionAdapter` with the bridge's deliver/resume hooks wired.
+  Interaction tests exercise the real `GateApprovalService.request` +
+  `ApprovalSidecar` prompt flow against a fake Telegram bot and verify the task
+  remains `awaiting_approval` with no receipt created by delivery.
 
 The broker never creates an approval receipt, permit or governance mutation;
 `approve` is an explicit caller-provided daemon boundary. Delivery and resume

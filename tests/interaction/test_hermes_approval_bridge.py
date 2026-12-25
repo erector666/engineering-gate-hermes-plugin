@@ -171,3 +171,88 @@ def test_factory_wires_bridge_into_contract_adapter_hooks(tmp_path):
     decision = HumanDecision("req-1", request.digest(), "human-1", "reject",
                              decided_at=time.time())
     assert adapter.resume(request, decision)["resumed"] is True
+
+
+def test_real_gate_approval_service_prompt_flow_through_bridge(tmp_path):
+    from types import SimpleNamespace
+    from adapters.hermes.approval import GateApprovalService, canonical_approval_packet
+    from engineering_gate_core.models import (
+        AcceptanceCriterion, ApprovalRequest, Evidence, InspectionEvidenceRef,
+        NormalizedOperation, OperationKind, Plan, PlanReview, RequesterIdentity,
+        ReviewVerdict,
+    )
+    from engineering_gate_core.state_store import StateStore
+    from engineering_gate_core.workflow import Event, capture_workspace_identity, new_task
+
+    profile_home = tmp_path / "profile"
+    profile_home.mkdir(mode=0o700)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    store = StateStore(profile_home / "engineering-gate-state.sqlite3")
+    task_id = "task-live"
+    store.create(new_task(task_id, "Approve live task", RequesterIdentity("telegram:42")))
+    store.transition(task_id, Event.INSPECTION_RECORDED, InspectionEvidenceRef("i", "ok"))
+    store.transition(task_id, Event.ANALYSIS_RECORDED, Evidence("a", "ok"))
+    identity = capture_workspace_identity(str(workspace))
+    plan = Plan(
+        "Approve live task",
+        (NormalizedOperation(OperationKind.WRITE, "A", "target"),),
+        (AcceptanceCriterion("c1", "task", "write accepted"),),
+        ("verify",), workspace_root=str(workspace), workspace_identity=identity,
+    )
+    store.transition(task_id, Event.PLAN_RECORDED, plan)
+    store.transition(task_id, Event.BLAST_RADIUS_RECORDED, Evidence("b", "one target"))
+    store.transition(task_id, Event.PLAN_REVIEW_PASSED, PlanReview(ReviewVerdict.APPROVED))
+    current = store.load(task_id)
+    request_record = ApprovalRequest(task_id, current.revision, current.plan_digest, "live-request")
+    store.transition(task_id, Event.APPROVAL_REQUESTED, request_record)
+    current = store.load(task_id)
+
+    class FakeBot:
+        sent = []
+        async def send_message(self, chat_id, text, reply_markup=None):
+            self.sent.append((chat_id, text, reply_markup))
+            return SimpleNamespace(message_id=1000 + len(self.sent),
+                                   chat=SimpleNamespace(id=chat_id))
+
+    bot = FakeBot()
+    service = GateApprovalService(
+        profile_home, bot=bot, render_plan=lambda plan: "{}",
+        state_store_provider=lambda profile: store,
+    )
+    service.profile_id = "default"
+    packet_body, packet_digest = canonical_approval_packet(current, "default")
+
+    def binding_provider(request):
+        return {
+            "profile_id": "default", "session_id": "sess-1",
+            "telegram_user_id": 42, "telegram_chat_id": 42,
+            "task_id": task_id, "plan_revision": int(current.revision),
+            "plan_payload": current.plan, "plan_digest": str(current.plan_digest),
+            "workspace_identity": {"canonical_path": identity.canonical_path,
+                                   "device": identity.device, "inode": identity.inode},
+            "approval_request_id": current.approval_request.request_id,
+            "timeout_seconds": 2, "approval_state": current,
+            "approval_packet_body": packet_body, "approval_packet_digest": packet_digest,
+        }
+
+    bridge = HermesGateApprovalBridge(
+        service, binding_provider, poll_interval=0.01, max_wait=5.0,
+    )
+    request = InterventionRequest(
+        request_id="live-approval", task_id=task_id,
+        plan_revision=int(current.revision), plan_digest=str(current.plan_digest),
+        kind="approval", prompt="Approve exact live plan revision",
+        expires_at=time.time() + 300,
+        fallback_command="engineering-gate approval-cli pending",
+    )
+    delivered = bridge.deliver(request)
+    assert delivered["delivered"] is True
+    assert delivered["prompt_message_id"].isdigit()
+    assert len(bot.sent) >= 2
+    nonce = delivered["reference"]
+    record = service.sidecar.get(nonce, profile_id="default")
+    assert record["delivered"] is True and record["state"] == "pending"
+    # No receipt, permit or task-state mutation was created by bridge delivery.
+    assert store.load(task_id).approval is None
+    assert store.load(task_id).state.value == "awaiting_approval"
