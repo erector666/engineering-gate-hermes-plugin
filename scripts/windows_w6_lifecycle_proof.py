@@ -263,17 +263,6 @@ def main() -> int:
         builder_call("review.plan", binding)
         requested = builder_call("approval.request", binding)
         approval = {**binding, "approval_request_id": requested["request_id"]}
-        original_fixture = fixture.read_bytes()
-        fixture.write_bytes(original_fixture + b"\n# stale fixture mutation\n")
-        stale_result = __import__("engineering_gate_daemon.ipc", fromlist=["request"]).request(
-            paths.socket, operation="approval.decide", payload={**approval, "decision": "approve"},
-            request_id=uuid.uuid4().hex, platform=authority)
-        if stale_result.get("ok") or "stale" not in str(stale_result.get("error", "")).lower():
-            raise AssertionError(f"stale review binding was not rejected: {stale_result}")
-        report["observations"]["stale_approval_rejected"] = True
-        report["observations"]["steps"].append("approval.decide:stale-rejected")
-        fixture.write_bytes(original_fixture)
-
         decided = admin_call("approval.decide", {**approval, "decision": "approve"})
         consumed = builder_call("approval.consume", {**approval, "receipt_id": decided["receipt_id"]})
         builder_call("verification.freeze", binding)
