@@ -136,3 +136,21 @@ def test_real_hermes_plugin_load_and_dispatch_to_daemon(tmp_path):
                             {"path": "src/out.txt", "content": "missing-config"})
         assert json.loads(missing["result"])["error"]
         assert (stack.workspace / "src/out.txt").read_text() == before
+
+        # Human intervention path: pending approval returns authenticated CLI fallback;
+        # after the valid human decision, the same Gate call automatically resumes.
+        pending = stack.seed_approval_task("hermes-pending-resume")
+        pending_config = {"socket_path": str(stack.paths.socket), "daemon_key_fingerprint": stack.fingerprint,
+                          **pending}
+        path.write_text(json.dumps(pending_config)); os.chown(path, NOBODY.pw_uid, NOBODY.pw_gid); os.chmod(path, 0o600)
+        denied_pending = _dispatch(stack, home, pending_config, "gate_write_file",
+                                   {"path": "src/out.txt", "content": "resumed-by-human-decision"})
+        denied_result = json.loads(denied_pending["result"])
+        assert denied_result["ok"] is False
+        assert denied_result["fallback_command"] == "engineering-gate approval-cli pending"
+        assert (stack.workspace / "src/out.txt").read_text() == before
+        stack.approve_and_consume(pending)
+        resumed = _dispatch(stack, home, pending_config, "gate_write_file",
+                            {"path": "src/out.txt", "content": "resumed-by-human-decision"})
+        assert json.loads(resumed["result"])["ok"] is True
+        assert (stack.workspace / "src/out.txt").read_text() == "resumed-by-human-decision"
