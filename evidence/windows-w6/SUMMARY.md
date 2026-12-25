@@ -1,7 +1,9 @@
 # W6 Windows conformance — shared governance and negative-case evidence
 
 - Workflow: `.github/workflows/w6-windows-conformance.yml`
-- Latest GitHub Actions run: `51724210439` (commit `b548443`, 2026-12-25)
+- Latest GitHub Actions run: `51724465947` (commit `86baa0e`, 2026-12-25)
+- W1/W2 SCM proof rerun on this baseline: `verified_scm_service`
+- W3 verification-worker proof rerun on this baseline: `verified_w3_verification`
 - W4/W5 regression proofs: W4 conformance `58 passed, 2 skipped`; W4 SCM
   `verified_scm_service`; W5 lifecycle `verified_w5_install`
 - W6 shared governance conformance on Windows: `160 passed, 18 skipped,

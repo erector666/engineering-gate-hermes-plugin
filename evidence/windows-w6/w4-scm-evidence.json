@@ -19,12 +19,12 @@
     "cleanup_task_create": {
       "returncode": 0,
       "stderr": "",
-      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4a5487af334afC\" has successfully been created.\n"
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4f6cb351ce3beC\" has successfully been created.\n"
     },
     "cleanup_task_delete": {
       "returncode": 0,
       "stderr": "",
-      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4a5487af334afC\" was successfully deleted.\n"
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4f6cb351ce3beC\" was successfully deleted.\n"
     },
     "cleanup_task_result": {
       "mode": "cleanup",
@@ -37,61 +37,61 @@
     "cleanup_task_run": {
       "returncode": 0,
       "stderr": "",
-      "stdout": "SUCCESS: Attempted to run the scheduled task \"EngineeringGateW4a5487af334afC\".\n"
+      "stdout": "SUCCESS: Attempted to run the scheduled task \"EngineeringGateW4f6cb351ce3beC\".\n"
     },
     "health": {
       "last_errors": [],
       "response": {
         "code": "ok",
         "data": {
-          "daemon_key_fingerprint": "de73ae3e0f18dda1e6f463cde33bf8f25a5ccabe3bf9e0cf7db01fd75ec71cd6",
+          "daemon_key_fingerprint": "22d55bb1efff3f471fccd4f30d0ba3be48177ccce9e4490dafa2c0dbe9aa8d82",
           "protocol_version": 1,
           "release_version": "unknown",
           "schema_version": 5
         },
         "error": null,
         "ok": true,
-        "request_id": "36485d70618f497abcaf63bc462a27db",
+        "request_id": "9e30e88a5f0448798e4106943d131a2b",
         "version": 1
       }
     },
     "provision_task_create": {
       "returncode": 0,
       "stderr": "",
-      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4a5487af334af\" has successfully been created.\n"
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4f6cb351ce3be\" has successfully been created.\n"
     },
     "provision_task_delete": {
       "returncode": 0,
       "stderr": "",
-      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4a5487af334af\" was successfully deleted.\n"
+      "stdout": "SUCCESS: The scheduled task \"EngineeringGateW4f6cb351ce3be\" was successfully deleted.\n"
     },
     "provision_task_result": {
-      "config_path": "C:\\ProgramData\\EngineeringGate-W4-SCM-b0c71e5b395d45d3a4e65d0544ca1c3f\\data\\daemon-config.json",
-      "data_dir": "C:\\ProgramData\\EngineeringGate-W4-SCM-b0c71e5b395d45d3a4e65d0544ca1c3f\\data",
+      "config_path": "C:\\ProgramData\\EngineeringGate-W4-SCM-2519ceb9aa6749db81bbf6a1a5d82f71\\data\\daemon-config.json",
+      "data_dir": "C:\\ProgramData\\EngineeringGate-W4-SCM-2519ceb9aa6749db81bbf6a1a5d82f71\\data",
       "mode": "provision",
       "ok": true
     },
     "provision_task_run": {
       "returncode": 0,
       "stderr": "",
-      "stdout": "SUCCESS: Attempted to run the scheduled task \"EngineeringGateW4a5487af334af\".\n"
+      "stdout": "SUCCESS: Attempted to run the scheduled task \"EngineeringGateW4f6cb351ce3be\".\n"
     },
     "python": "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe",
-    "root": "C:\\ProgramData\\EngineeringGate-W4-SCM-b0c71e5b395d45d3a4e65d0544ca1c3f",
+    "root": "C:\\ProgramData\\EngineeringGate-W4-SCM-2519ceb9aa6749db81bbf6a1a5d82f71",
     "running_service": {
-      "pid": 9116,
+      "pid": 816,
       "query_exit": 0,
-      "query_output": "\nSERVICE_NAME: EngineeringGateW43096e9a33417 \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 9116\n        FLAGS              : \n",
+      "query_output": "\nSERVICE_NAME: EngineeringGateW48dc92fe87ee2 \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 4  RUNNING \n                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)\n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n        PID                : 816\n        FLAGS              : \n",
       "state_running": true,
       "stderr": "",
       "token_user_sid": "S-1-5-18"
     },
     "service_account_expected": "LocalSystem",
-    "service_name": "EngineeringGateW43096e9a33417",
+    "service_name": "EngineeringGateW48dc92fe87ee2",
     "service_stopped": true,
-    "stop_query": "\nSERVICE_NAME: EngineeringGateW43096e9a33417 \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 1  STOPPED \n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n"
+    "stop_query": "\nSERVICE_NAME: EngineeringGateW48dc92fe87ee2 \n        TYPE               : 10  WIN32_OWN_PROCESS  \n        STATE              : 1  STOPPED \n        WIN32_EXIT_CODE    : 0  (0x0)\n        SERVICE_EXIT_CODE  : 0  (0x0)\n        CHECKPOINT         : 0x0\n        WAIT_HINT          : 0x0\n"
   },
   "overall_status": "verified_scm_service",
   "schema": "engineering-gate.windows-w4-scm-proof.v1",
-  "started_at": "2026-12-25T04:26:02.772880+00:00"
+  "started_at": "2026-12-25T04:28:18.405456+00:00"
 }
