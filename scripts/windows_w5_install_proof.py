@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Elevated native Windows end-to-end proof for W5 install/uninstall."""
+"""Elevated native Windows end-to-end proof for W5 lifecycle operations."""
 from __future__ import annotations
 import argparse, ctypes, json, os, subprocess, uuid
 from pathlib import Path
@@ -13,7 +13,7 @@ def main():
     if os.name != "nt" or not ctypes.windll.shell32.IsUserAnAdmin():
         report["error"] = "native Windows elevated administrator required"; out.write_text(json.dumps(report, indent=2)); return 2
     import win32api, win32security, win32serviceutil
-    from engineering_gate_windows_packaging.installer import install, health, uninstall
+    from engineering_gate_windows_packaging.installer import install, health, uninstall, upgrade, rollback, backup, restore, audit_export
     token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
     admin = win32security.ConvertSidToStringSid(win32security.GetTokenInformation(token, win32security.TokenUser)[0]); token.Close()
     root = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / ("EngineeringGate-W5-" + uuid.uuid4().hex)
@@ -27,6 +27,27 @@ def main():
         if not h.get("ok"): raise RuntimeError("health checks failed: " + json.dumps(h.get("errors")))
         if h["checks"]["ipc_health"].get("data", {}).get("release_version") != "5.0.0": raise RuntimeError("health release_version mismatch")
         if h["checks"]["manifest"].get("version") != "5.0.0": raise RuntimeError("manifest verification mismatch")
+        protected = run_bootstrap = None
+        from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+        protected = run_bootstrap(root,"inspect",data_dir=data,socket_dir=run)
+        initial_digest=protected.get("config_sha256"); initial_schemas=protected.get("schema_versions")
+        upgraded=upgrade(prefix,"5.0.1"); hu=health(prefix)
+        if not hu.get("ok") or hu["checks"]["ipc_health"].get("data",{}).get("release_version")!="5.0.1": raise RuntimeError("upgrade health/version failed")
+        after_upgrade=run_bootstrap(root,"inspect",data_dir=data,socket_dir=run)
+        if after_upgrade.get("config_sha256")!=initial_digest or after_upgrade.get("schema_versions")!=initial_schemas: raise RuntimeError("upgrade changed protected config/schema")
+        if any(isinstance(v,dict) and v.get("integrity_check")!="ok" for v in after_upgrade.get("schema_versions",{}).values()): raise RuntimeError("upgrade left protected database integrity failure")
+        rolled=rollback(prefix); hr=health(prefix)
+        if not hr.get("ok") or hr["checks"]["ipc_health"].get("data",{}).get("release_version")!="5.0.0": raise RuntimeError("rollback health/version failed")
+        after_rollback=run_bootstrap(root,"inspect",data_dir=data,socket_dir=run)
+        if after_rollback.get("config_sha256")!=initial_digest or after_rollback.get("schema_versions")!=initial_schemas: raise RuntimeError("rollback changed protected config/schema")
+        if any(isinstance(v,dict) and v.get("integrity_check")!="ok" for v in after_rollback.get("schema_versions",{}).values()): raise RuntimeError("rollback left protected database integrity failure")
+        backed=backup(prefix); bpath=backed.get("result",{}).get("backup_path")
+        if not bpath or not backed.get("result",{}).get("backup_exists"): raise RuntimeError("backup file missing")
+        restored=restore(prefix,bpath)
+        if not restored.get("ok") or not health(prefix).get("ok"): raise RuntimeError("restore or post-restore health failed")
+        audit_path=root/"audit-export.json"; audited=audit_export(prefix,audit_path)
+        audit=json.loads(audit_path.read_text(encoding="utf-8"))
+        if audit.get("schema")!="engineering-gate.audit-export.v1" or not isinstance(audit.get("tables"),dict) or not isinstance(audit.get("counts"),dict): raise RuntimeError("audit export structure invalid")
         query = subprocess.run(["sc.exe", "queryex", name], capture_output=True, text=True, check=True)
         import re
         match = re.search(r"PID\s*:\s*(\d+)", query.stdout, re.I)
@@ -38,9 +59,12 @@ def main():
         finally: proc.Close()
         if sid != SYSTEM: raise RuntimeError("service process is not LocalSystem")
         report["install"] = installed; report["health"] = h; report["service_token_sid"] = sid
+        report["upgrade"]={"result":upgraded,"health":hu,"protected_data_unchanged":True}
+        report["rollback"]={"result":rolled,"health":hr,"protected_data_unchanged":True}
+        report["backup"]={"result":backed,"path":bpath,"exists":True}; report["restore"]=restored
+        report["audit_export"]={"result":audited,"path":str(audit_path),"counts":audit["counts"]}
         removed = uninstall(prefix)
         if not removed.get("data_preserved"): raise RuntimeError("uninstall did not report preserved data")
-        from engineering_gate_windows_packaging.bootstrap import run_bootstrap
         preserved = run_bootstrap(root, "check", cleanup=(data, data / "daemon-config.json"))
         if not preserved.get("exists") or not all(preserved["exists"].values()): raise RuntimeError("uninstall did not preserve data/config")
         if Path(installed["state"]["release"]).exists() or (prefix / "install-state.json").exists() or Path(installed["state"]["release_pth"]).exists(): raise RuntimeError("release or .pth remains after uninstall")

@@ -50,12 +50,52 @@ try:
     if item.name in ("daemon-config.json","daemon-private.pem","daemon-public.pem") and item.exists():
      p.validate_private_file(item,identity=ident,mode=0o600 if item.name!="daemon-public.pem" else 0o644); checked.append(item.name)
    result.update(ok=True,config_exists=paths.config.exists(),approver_count=len(cfg.approver_uids),checked_files=checked)
+   import hashlib, sqlite3
+   result["config_sha256"]=hashlib.sha256(paths.config.read_bytes()).hexdigest()
+   schemas={}
+   for name in ("state","approvals","permits","verification","reviews","operations"):
+    dbpath=getattr(paths,name)
+    if dbpath.exists():
+     db=sqlite3.connect("file:"+str(dbpath)+"?mode=ro",uri=True)
+     try:
+      row=db.execute("SELECT value FROM metadata WHERE key='schema_version'").fetchone()
+      schemas[name]={"schema_version":row[0] if row else None,"integrity_check":db.execute("PRAGMA integrity_check").fetchone()[0]}
+     except sqlite3.Error: schemas[name]=None
+     finally: db.close()
+   result["schema_versions"]=schemas
+ elif mode in ("backup", "restore"):
+  data=Path(sys.argv[4]); run=Path(sys.argv[5]); paths=DaemonPaths(data,run)
+  from engineering_gate_daemon.backup import backup_state, restore_state
+  if mode=="backup":
+   target=backup_state(paths); result.update(ok=True,backup_path=str(target),backup_exists=target.is_file())
+  else:
+   report=restore_state(paths,Path(sys.argv[6])); result.update(ok=True,report=report)
+ elif mode=="audit-export":
+  import sqlite3
+  data=Path(sys.argv[4]); output=Path(sys.argv[5]); output.parent.mkdir(parents=True,exist_ok=True)
+  specs={"approvals.sqlite3":{"approval_audit":"*","approval_receipts":"receipt_id,task_id,plan_revision,plan_digest,approval_request_id,approver_uid,approver_gid,policy_version,decision,issued_at,expires_at,consumed_at","policy_waivers":"waiver_id,task_id,plan_revision,plan_digest,approval_request_id,policy_version,risk_level,decision,issued_at,expires_at,consumed_at"},"permits.sqlite3":{"permit_audit":"*"},"reviews.sqlite3":{"review_evidence":"id,cache_key,payload_digest,created_at"},"verification.sqlite3":{"evidence":"id,task_id,revision,plan_digest,accepted,created"},"operations.sqlite3":{"telemetry":"id,task_id,event,created","tasks":"task_id,revision,digest,risk,budget,started,status,reason,corrections,no_progress,review_failures,model_calls,tokens,cost,cancelled,escalation_required,escalation_verified"}}
+  exported={}; counts={}
+  for filename,tables in specs.items():
+   dbpath=data/filename
+   if not dbpath.exists(): continue
+   db=sqlite3.connect("file:"+str(dbpath)+"?mode=ro",uri=True); db.row_factory=sqlite3.Row
+   try:
+    for table,columns in tables.items():
+     exists=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone()
+     if not exists: continue
+     cols="*" if columns=="*" else columns
+     rows=[dict(r) for r in db.execute("SELECT "+cols+" FROM \""+table+"\" ORDER BY rowid LIMIT 10000")]
+     exported[table]=rows; counts[table]=len(rows)
+   finally: db.close()
+  payload={"schema":"engineering-gate.audit-export.v1","tables":exported,"counts":counts}
+  output.write_text(json.dumps(payload,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+  result.update(ok=True,output=str(output),counts=counts)
 except Exception as e: result.update(error=type(e).__name__+": "+str(e),trace=traceback.format_exc()[-3000:])
 marker.write_text(json.dumps(result,sort_keys=True),encoding="utf-8")
 '''
 
 
-def run_bootstrap(root, mode, *, data_dir=None, socket_dir=None, approvers=(), builders=(), oversight=(), preserve=True, cleanup=()):
+def run_bootstrap(root, mode, *, data_dir=None, socket_dir=None, approvers=(), builders=(), oversight=(), preserve=True, cleanup=(), source=None, output=None):
     if os.name != "nt": raise RuntimeError("SYSTEM bootstrap requires native Windows")
     root.mkdir(parents=True, exist_ok=True)
     helper = root / ("w5_helper_" + uuid.uuid4().hex + ".py")
@@ -67,6 +107,8 @@ def run_bootstrap(root, mode, *, data_dir=None, socket_dir=None, approvers=(), b
     if mode in ("provision", "inspect"):
         args = [str(root), str(marker), mode, str(data_dir), str(socket_dir), json.dumps(list(approvers)), json.dumps(list(builders)), json.dumps(list(oversight)), "1" if preserve else "0"]
     elif mode in ("cleanup", "check"): args += [str(x) for x in cleanup]
+    elif mode in ("backup", "restore"): args += [str(data_dir), str(socket_dir)] + ([str(source)] if mode=="restore" else [])
+    elif mode == "audit-export": args += [str(data_dir), str(output)]
     command = subprocess.list2cmdline([sys.executable, str(helper), *args])
     cmd.write_text("@echo off\r\n" + command + "\r\n", encoding="utf-8")
     try:

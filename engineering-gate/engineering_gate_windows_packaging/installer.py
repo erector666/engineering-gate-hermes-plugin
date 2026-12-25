@@ -125,6 +125,17 @@ def _task(root, mode, data_dir=None, socket_dir=None, approvers=(), builders=(),
                          approvers=approvers, builders=builders, oversight=oversight, preserve=preserve)
 
 
+def _stage_release(prefix, version, manifests):
+    release = Path(prefix) / "releases" / version
+    release.parent.mkdir(parents=True, exist_ok=True)
+    if release.exists(): raise FileExistsError(release)
+    _copy_tree(ROOT / "engineering-gate", release / "engineering-gate")
+    _copy_tree(manifests, release / "manifests")
+    mf = _manifest(release, version)
+    verify_release(release)
+    return release, mf
+
+
 def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringGateSharedAuthority", service_sid=SYSTEM,
             approver_sids=(), builder_sids=(), oversight_sids=(), manifests=None, allow_existing_config=False):
     _windows_admin()
@@ -140,16 +151,10 @@ def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringG
     for ancestor in [prefix, *prefix.parents]:
         if ancestor.exists(): _no_reparse(ancestor)
     release = prefix / "releases" / version
-    release.parent.mkdir(parents=True, exist_ok=True)
-    if release.exists(): raise FileExistsError(release)
     pth = Path(sys.base_prefix) / "Lib" / "site-packages" / ("engineering_gate_release_" + re.sub(r"[^A-Za-z0-9_]", "_", service_name) + ".pth")
     installed = False
     try:
-        release.mkdir()
-        _copy_tree(ROOT / "engineering-gate", release / "engineering-gate")
-        _copy_tree(manifests, release / "manifests")
-        mf = _manifest(release, version)
-        verify_release(release)
+        release, mf = _stage_release(prefix, version, manifests)
         if pth.exists(): raise FileExistsError(pth)
         pth.write_text(str(release / "engineering-gate") + "\n", encoding="utf-8")
         import win32service, win32serviceutil
@@ -174,7 +179,7 @@ def install(prefix, version, *, data_dir, socket_dir, service_name="EngineeringG
             time.sleep(.25)
         else: raise RuntimeError(f"service health failed: {last}")
         state = {"version": version, "release": str(release), "service_name": service_name, "data_dir": str(data_dir),
-                 "socket_dir": str(socket_dir), "service_sid": service_sid, "release_pth": str(pth), "staged_file_count": len(mf["files"])}
+                 "socket_dir": str(socket_dir), "service_sid": service_sid, "release_pth": str(pth), "staged_file_count": len(mf["files"]), "manifests": str(manifests)}
         _write_json(prefix / "current.json", state)
         _write_json(prefix / "install-state.json", state)
         return {"ok": True, "state": state, "health": last}
@@ -259,8 +264,114 @@ def uninstall(prefix):
     _stop_service(state["service_name"])
     win32serviceutil.RemoveService(state["service_name"])
     Path(state["release_pth"]).unlink(missing_ok=True)
-    shutil.rmtree(state["release"], ignore_errors=False)
-    for name in ("current.json", "install-state.json"):
+    releases = Path(prefix) / "releases"
+    if releases.exists():
+        _no_reparse(releases)
+        for child in list(releases.iterdir()):
+            _no_reparse(child)
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        releases.rmdir()
+    for name in ("current.json", "install-state.json", "upgrade-state.json"):
         (Path(prefix) / name).unlink(missing_ok=True)
     return {"ok": True, "data_preserved": True, "data_dir": state["data_dir"], "socket_dir": state["socket_dir"]}
+
+
+def _health_version(state, expected, timeout=60):
+    from engineering_gate_daemon.ipc import request
+    from engineering_gate_platform.windows import WindowsAuthorityPlatform
+    deadline, last = time.monotonic()+timeout, None
+    while time.monotonic()<deadline:
+        try:
+            last=request(str(Path(state["socket_dir"])/"gate.sock"),operation="health",payload={},request_id=uuid.uuid4().hex,platform=WindowsAuthorityPlatform(expected_service_sid=SYSTEM))
+            if last.get("ok") and last.get("data",{}).get("release_version")==expected: return last
+        except Exception as exc: last=repr(exc)
+        time.sleep(.25)
+    raise RuntimeError(f"service health did not report release {expected}: {last}")
+
+
+def _set_release(service, state, version):
+    import win32serviceutil
+    release=Path(state["prefix"])/"releases"/version
+    verify_release(release)
+    Path(state["release_pth"]).write_text(str(release/"engineering-gate")+"\n",encoding="utf-8")
+    win32serviceutil.SetServiceCustomOption(service,"release_version",version)
+    state.update(version=version,release=str(release))
+
+
+def _lifecycle_state(prefix, state):
+    value=dict(state); value["prefix"]=str(Path(prefix).absolute()); return value
+
+
+def upgrade(prefix, version):
+    _windows_admin(); version=_version(version); prefix=Path(prefix).absolute(); old=_read_state(prefix)
+    from engineering_gate_packaging.manifests import load_manifests
+    manifests=Path(old.get("manifests", ROOT/"packaging"/"manifests")); load_manifests(manifests)
+    new_release,mf=_stage_release(prefix,version,manifests)
+    state=_lifecycle_state(prefix,old); service=old["service_name"]; previous=old["version"]
+    from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    backup_path=None
+    try:
+        run_bootstrap(prefix,"inspect",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]))
+        if not _stop_service(service): raise RuntimeError("service did not stop")
+        backed=run_bootstrap(prefix,"backup",data_dir=Path(old["data_dir"]),socket_dir=Path(old["socket_dir"]))
+        backup_path=backed["backup_path"]
+        _set_release(service,state,version)
+        import win32serviceutil
+        win32serviceutil.StartService(service); h=_health_version(state,version)
+    except BaseException:
+        try:
+            _stop_service(service); _set_release(service,state,previous)
+            import win32serviceutil
+            win32serviceutil.StartService(service); _health_version(state,previous)
+        finally:
+            shutil.rmtree(new_release,ignore_errors=True)
+        raise
+    result=dict(state); result.pop("prefix",None); result.update(previous_version=previous,previous_release=old["release"],backup_path=backup_path,staged_file_count=len(mf["files"]))
+    _write_json(prefix/"current.json",result); _write_json(prefix/"install-state.json",result)
+    _write_json(prefix/"upgrade-state.json",{"version":version,"previous_version":previous,"backup_path":backup_path})
+    return {"ok":True,"state":result,"health":h,"backup_path":backup_path}
+
+
+def rollback(prefix, version=None):
+    _windows_admin(); prefix=Path(prefix).absolute(); old=_read_state(prefix)
+    target=_version(version) if version else old.get("previous_version")
+    if not target: raise ValueError("no previous release recorded")
+    target_release=prefix/"releases"/target; verify_release(target_release)
+    service=old["service_name"]; state=_lifecycle_state(prefix,old); current=old["version"]
+    if not _stop_service(service): raise RuntimeError("service did not stop")
+    try:
+        _set_release(service,state,target); import win32serviceutil
+        win32serviceutil.StartService(service); h=_health_version(state,target)
+    except BaseException:
+        try:
+            _stop_service(service); _set_release(service,state,current)
+            import win32serviceutil
+            win32serviceutil.StartService(service); _health_version(state,current)
+        finally: raise
+    result=dict(state); result.pop("prefix",None); result.update(previous_version=current,previous_release=old["release"])
+    _write_json(prefix/"current.json",result); _write_json(prefix/"install-state.json",result)
+    return {"ok":True,"state":result,"health":h}
+
+
+def _protected_operation(prefix, mode, **kwargs):
+    _windows_admin(); state=_read_state(prefix); service=state["service_name"]
+    from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    if not _stop_service(service): raise RuntimeError("service did not stop")
+    try:
+        result=run_bootstrap(Path(prefix),mode,data_dir=Path(state["data_dir"]),socket_dir=Path(state["socket_dir"]),**kwargs)
+    finally:
+        import win32serviceutil
+        win32serviceutil.StartService(service)
+    h=_health_version(state,state["version"]); return {"ok":True,"result":result,"health":h}
+
+
+def backup(prefix): return _protected_operation(prefix,"backup")
+def restore(prefix,source): return _protected_operation(prefix,"restore",source=source)
+def audit_export(prefix,output):
+    _windows_admin(); state=_read_state(prefix)
+    from engineering_gate_windows_packaging.bootstrap import run_bootstrap
+    return run_bootstrap(Path(prefix),"audit-export",data_dir=Path(state["data_dir"]),output=Path(output))
 

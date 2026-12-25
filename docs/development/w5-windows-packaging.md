@@ -1,38 +1,36 @@
-# W5 native Windows packaging — install/uninstall slice
+# W5 native Windows packaging
 
 Use `PYTHONPATH=engineering-gate python -m engineering_gate_windows_packaging.cli`
 on an elevated native Windows host.
 
-## Implemented slice
+## Commands
 
-- `install`: validates component manifests and semantic version, stages a release
-  under `<prefix>\releases\<version>` with SHA-256/size manifest, writes a
-  per-service `.pth`, provisions protected data/config as LocalSystem through a
-  disposable SYSTEM scheduled task, installs `SharedAuthorityService`, sets
-  `data_dir`/`socket_dir`/`service_sid`/`release_version`, starts it and waits
-  for shared named-pipe health.
-- `uninstall`: stops/removes the service, removes the release `.pth` and staged
-  release/state/current pointer, and preserves protected data/config/keys.
-- `health` / `diagnose`: verifies release manifest integrity, probes protected
-  data as SYSTEM, checks SCM `RUNNING` state and shared IPC health/release
-  version.
+- `install` validates component manifests and semantic version, stages a release
+  with a SHA-256/size manifest, provisions protected data/config as LocalSystem,
+  installs the service and waits for IPC health.
+- `upgrade --version X.Y.Z` stages and validates a release, validates protected
+  state as SYSTEM, takes a SYSTEM backup, switches release and service version,
+  and requires health to report the target version. A failed activation restores
+  the old release pointer/version and restarts the old service.
+- `rollback [--version X.Y.Z]` activates a verified requested release or the
+  previous release recorded in install state. It preserves protected state.
+- `backup` and `restore --source PATH` run daemon backup/restore as SYSTEM while
+  the service is stopped, then restart and health-check it.
+- `audit-export --output PATH` exports bounded audit tables using read-only
+  SQLite connections. Receipt and waiver integrity digests are excluded; review
+  evidence includes metadata only, and telemetry payloads are excluded.
+- `uninstall` removes service/release pointers and preserves protected data.
+- `health` / `diagnose` verify manifest integrity, protected data, SCM state and
+  IPC release version.
 
-State is tracked with JSON pointers (`current.json`, `install-state.json`), not
-Windows symlinks. Only `service_sid=S-1-5-18` LocalSystem is currently accepted;
-other service identities fail closed.
+Install state is tracked with JSON pointers, not Windows symlinks. Only
+`service_sid=S-1-5-18` LocalSystem is currently accepted. SYSTEM task helper
+cleanup/check modes remain import-free.
 
-## Verified proof
+## Native proof
 
-- Raw evidence: `evidence/windows-w5/install-proof-github-actions.json`.
-- GitHub Actions run `51718234946` (commit `716a21c`): `verified_w5_install`.
-- Service token SID `S-1-5-18`; IPC health `ok: true`, release version `5.0.0`;
-  uninstall preserved data/config and removed release/service/pth.
-- Same workflow run: W4 W1/W2 conformance 58 passed, 2 skipped; W4 SCM proof
-  `verified_scm_service`.
-
-## Remaining W5 work
-
-- `upgrade` and `rollback` with protected state/config preservation and state
-  backup.
-- `backup`, `restore`, and audit export commands.
-- Dedicated non-LocalSystem service identity support and installation proof.
+`scripts/windows_w5_install_proof.py` exercises install 5.0.0, upgrade to
+5.0.1, rollback to 5.0.0, backup/restore, audit export, uninstall preservation,
+and cleanup. The GitHub Actions artifact is
+`w5-windows-lifecycle-evidence` (raw file `w5-install-evidence.json`). Run the
+proof on an elevated Windows host; it cannot be fully exercised on non-Windows.
