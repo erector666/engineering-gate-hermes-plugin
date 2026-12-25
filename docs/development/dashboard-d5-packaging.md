@@ -20,6 +20,23 @@ tests remain pending.
   loopback-only server binding and only the dashboard state directory writable.
 - `dashboard_health(state_dir, registry_path)`: read-only checks for state
   directory permissions, registry validity and read model presence.
+- `validate_dashboard_identity(user, group, forbidden_uids=())`: requires a
+  dedicated non-root account with a dedicated primary group, non-login shell
+  and no UID conflict with governance role UIDs.
+
+The optional dashboard requires a dedicated OS identity. Provision it before
+`dashboard-provision`, for example:
+
+```sh
+groupadd --system engineering-gate-dashboard
+useradd --system --gid engineering-gate-dashboard --home-dir /nonexistent \
+  --shell /usr/sbin/nologin engineering-gate-dashboard
+```
+
+`dashboard-provision` validates this identity and refuses root/missing/login
+accounts or conflicting UIDs; it returns `dashboard_uid`/`dashboard_gid` so the
+same UID can be added to daemon `oversight` config (`config_payload(...,
+oversight_uids=(uid,))`).
 
 The packaging CLI now exposes `dashboard-provision` and `dashboard-health`.
 `dashboard-provision` resolves `prefix/current`, creates the local operator
@@ -40,8 +57,8 @@ dashboard state directory and operator registry.
 
 ## Remaining release work
 
-- Provision/validate a dedicated dashboard OS identity and oversight UID in
-  daemon configuration.
+- Wire the validated dashboard UID through packaging `install`/`upgrade` CLI
+  options into daemon `oversight_uids` configuration.
 - Add disposable installation smoke test covering optional dashboard units and
   systemd reload/start behavior.
 - Document browser access and token delivery in the unified install guide.

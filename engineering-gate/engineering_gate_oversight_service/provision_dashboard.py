@@ -68,7 +68,7 @@ def create_operator_registry(state_dir, registry_path, *, operator_id="dashboard
 
 
 def dashboard_units(release, *, data_dir, socket_dir, state_dir, registry_path,
-                    user, group="engineering-gate", host="127.0.0.1", port=8765,
+                    user, group="engineering-gate-dashboard", host="127.0.0.1", port=8765,
                     stale_after=30, unit_prefix="engineering-gate"):
     """Generate hardened optional indexer/server units (loopback GET/HEAD only)."""
     if host not in ("127.0.0.1", "localhost"):
@@ -108,6 +108,25 @@ def dashboard_units(release, *, data_dir, socket_dir, state_dir, registry_path,
     )
     return {f"{unit_prefix}-dashboard-indexer.service": indexer,
             f"{unit_prefix}-dashboard-server.service": server}
+
+
+def validate_dashboard_identity(user, group, *, forbidden_uids=()):
+    """Require a dedicated non-login account for the optional dashboard units."""
+    import grp, pwd
+    if type(user) is not str or not user or type(group) is not str or not group:
+        raise ValueError("dashboard user and group are required")
+    try:
+        account = pwd.getpwnam(user)
+        group_entry = grp.getgrnam(group)
+    except KeyError as exc:
+        raise ValueError("dashboard OS identity is not provisioned") from exc
+    if account.pw_uid == 0 or account.pw_gid != group_entry.gr_gid:
+        raise ValueError("dashboard identity must be a non-root account with its dedicated primary group")
+    if account.pw_uid in set(int(uid) for uid in forbidden_uids):
+        raise ValueError("dashboard identity conflicts with a governance role UID")
+    if account.pw_shell not in ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false"):
+        raise ValueError("dashboard identity must use a non-login shell")
+    return {"user": user, "group": group, "uid": account.pw_uid, "gid": group_entry.gr_gid}
 
 
 def dashboard_health(state_dir, registry_path):

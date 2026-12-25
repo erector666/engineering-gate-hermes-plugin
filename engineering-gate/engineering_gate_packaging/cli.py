@@ -68,13 +68,14 @@ def migrate_hermes(source, data_dir, *, dry_run=False):
 def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_path,
                         operator_id="dashboard-operator", task_scopes=("*",), token=None,
                         overwrite=False, user="engineering-gate-dashboard",
-                        group="engineering-gate", host="127.0.0.1", port=8765,
+                        group="engineering-gate-dashboard", host="127.0.0.1", port=8765,
                         unit_prefix="engineering-gate", apply_system=False,
                         systemd_dir="/etc/systemd/system"):
-    from engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units
+    from engineering_gate_oversight_service.provision_dashboard import create_operator_registry, dashboard_units, validate_dashboard_identity
     from .dashboard import write_dashboard_config
     from .installer import _current, _system_apply
     release=_current(prefix)
+    identity=validate_dashboard_identity(user,group)
     created=create_operator_registry(state_dir,registry_path,operator_id=operator_id,
                                      task_scopes=task_scopes,token=token,overwrite=overwrite)
     units=dashboard_units(release,data_dir=data_dir,socket_dir=socket_dir,state_dir=state_dir,
@@ -87,7 +88,8 @@ def dashboard_provision(prefix, *, data_dir, socket_dir, state_dir, registry_pat
     write_dashboard_config(prefix,data_dir=data_dir,socket_dir=socket_dir,state_dir=state_dir,
         registry_path=registry_path,user=user,group=group,host=host,port=port,unit_prefix=unit_prefix)
     return {"ok":True,"registry":created["registry"],"operator_id":created["operator_id"],
-            "token":created["token"],"units":sorted(units),"applied":bool(apply_system)}
+            "token":created["token"],"units":sorted(units),"applied":bool(apply_system),
+            "dashboard_uid":identity["uid"],"dashboard_gid":identity["gid"]}
 
 def dashboard_health_cli(state_dir, registry_path):
     from engineering_gate_oversight_service.provision_dashboard import dashboard_health
@@ -97,7 +99,7 @@ def dashboard_health_cli(state_dir, registry_path):
 def main(argv=None):
     p=argparse.ArgumentParser(prog="engineering-gate-packaging"); p.add_argument("command",choices=("health","diagnose","version","list-components","install","uninstall","upgrade","rollback","migrate-hermes","dashboard-provision","dashboard-health"))
     p.add_argument("--prefix",default="/opt/engineering-gate"); p.add_argument("--version"); p.add_argument("--data-dir",default="/var/lib/engineering-gate"); p.add_argument("--socket-dir",default="/var/lib/engineering-gate-run"); p.add_argument("--systemd-dir",default="/etc/systemd/system"); p.add_argument("--unit-prefix",default="engineering-gate"); p.add_argument("--manifests",default=str(_DEFAULT_MANIFESTS)); p.add_argument("--apply-system",action="store_true"); p.add_argument("--purge",action="store_true"); p.add_argument("--restore-backup",action="store_true"); p.add_argument("--source"); p.add_argument("--dry-run",action="store_true")
-    p.add_argument("--dashboard-state-dir"); p.add_argument("--dashboard-registry"); p.add_argument("--dashboard-operator",default="dashboard-operator"); p.add_argument("--dashboard-task-scope",action="append",default=[]); p.add_argument("--dashboard-token"); p.add_argument("--dashboard-overwrite",action="store_true"); p.add_argument("--dashboard-user",default="engineering-gate-dashboard"); p.add_argument("--dashboard-group",default="engineering-gate"); p.add_argument("--dashboard-host",default="127.0.0.1"); p.add_argument("--dashboard-port",type=int,default=8765)
+    p.add_argument("--dashboard-state-dir"); p.add_argument("--dashboard-registry"); p.add_argument("--dashboard-operator",default="dashboard-operator"); p.add_argument("--dashboard-task-scope",action="append",default=[]); p.add_argument("--dashboard-token"); p.add_argument("--dashboard-overwrite",action="store_true"); p.add_argument("--dashboard-user",default="engineering-gate-dashboard"); p.add_argument("--dashboard-group",default="engineering-gate-dashboard"); p.add_argument("--dashboard-host",default="127.0.0.1"); p.add_argument("--dashboard-port",type=int,default=8765)
     a=p.parse_args(argv)
     if a.command in ("health","diagnose"): out=_health(a.data_dir,a.manifests)
     elif a.command=="version": out={"packaging":"1.0.0","components":{k:v["version"] for k,v in load_manifests(a.manifests).items()}}

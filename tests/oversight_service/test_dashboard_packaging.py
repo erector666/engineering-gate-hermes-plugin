@@ -69,6 +69,7 @@ def test_dashboard_cli_provisions_registry_and_checks_health(tmp_path, capsys):
                  "--data-dir", str(tmp_path / "data"), "--socket-dir", str(tmp_path / "run"),
                  "--dashboard-state-dir", str(state), "--dashboard-registry", str(registry),
                  "--dashboard-operator", "audit-reader", "--dashboard-task-scope", "team-*",
+                 "--dashboard-user", "nobody", "--dashboard-group", "nogroup",
                  "--dashboard-token", "t" * 40])
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and out["ok"] and out["operator_id"] == "audit-reader"
@@ -131,7 +132,8 @@ def test_dashboard_refresh_regenerates_units_for_active_release(tmp_path):
     state = tmp_path / "dashboard-state"
     registry = tmp_path / "operators.json"
     dashboard_provision(prefix, data_dir=tmp_path / "data", socket_dir=tmp_path / "run",
-                        state_dir=state, registry_path=registry, token="v" * 40)
+                        state_dir=state, registry_path=registry, token="v" * 40,
+                        user="nobody", group="nogroup")
     upgrade(prefix, "1.0.1", manifests=root / "packaging/manifests")
     systemd = tmp_path / "systemd"
     systemd.mkdir(mode=0o755)
@@ -146,3 +148,16 @@ def test_dashboard_refresh_regenerates_units_for_active_release(tmp_path):
     assert "WorkingDirectory=" + str(release) in indexer
     assert "EG_RELEASE_VERSION=1.0.1" in indexer
     assert "127.0.0.1" in (systemd / "engineering-gate-dashboard-server.service").read_text()
+
+
+def test_dashboard_identity_rejects_root_missing_and_conflicting_uids():
+    import pytest
+    from engineering_gate_oversight_service.provision_dashboard import validate_dashboard_identity
+    info = validate_dashboard_identity("nobody", "nogroup")
+    assert info["uid"] != 0 and info["gid"] != 0
+    with pytest.raises(ValueError):
+        validate_dashboard_identity("root", "root")
+    with pytest.raises(ValueError):
+        validate_dashboard_identity("missing-dashboard-user-xyz", "nogroup")
+    with pytest.raises(ValueError):
+        validate_dashboard_identity("nobody", "nogroup", forbidden_uids=(info["uid"],))
